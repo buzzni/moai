@@ -463,6 +463,39 @@ explains when footnotes, math, diagrams, snippets and pictures help and what
 terminal surfaces show. Run `moai init` and `moai skill install` in each project
 to refresh the block and skills after an upgrade.
 
+### How work is split
+
+The split rule decides how a request becomes work and how workers carry it. Pick it
+in your user config, or inspect the effective value with `moai split` or
+`moai split --json`:
+
+```toml
+[split]
+rule = "pstack" # or "default"
+```
+
+- **`default`** — what moai has always done. One epic holds three to seven issues;
+  a worker takes the whole epic in one worktree and the epic is reviewed once at its
+  end. Leaving the table out keeps it.
+- **`pstack`** — Lauren Tan's pstack: one issue is one pull request, one change
+  with its own evidence. Members are planned in landing order with `after:` lines
+  for the dependency graph ([workflow](workflow.md#plan-something-bigger)), each body
+  carries unit, live and perf verification boxes, and the supervisor sends one
+  worker per member. A member with no blocker branches from the base branch; a
+  member whose one blocker is a picked-up issue may stack on that issue's branch —
+  `moai ready --json` lists it under `stackable` with the parent in `on`. Each member
+  is verified by an agent that did not write it, and the stack lands bottom-up.
+
+A repository can recommend a rule in its own `.moai/config.toml`; your user setting
+wins. A value moai does not know falls back to `default` with one warning from
+`moai split`. Only moai's own rules are accepted; new ones ship with moai.
+
+The rule lives in the skills, not in the AGENTS block: the `moai` skill sends a pstack
+plan to `references/split-pstack.md`, and the supervisor skill sends a pstack round
+to `references/supervise-pstack.md` and its workers to `references/worker-pstack.md`.
+Run `moai skill install` after an upgrade to plant them. Under `default` none of them
+is read, and `moai ready` prints exactly what it printed before.
+
 ### One round
 
 1. **Make the supervisor — one per repository.** In one Claude Code session in

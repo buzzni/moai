@@ -145,6 +145,27 @@ A plan is markdown: `# Epic title` opens an epic and `- [p1] issue title #tag`
 puts an issue under it. Each issue gets an id under the epic's own,
 `<epic>.<body>`, so a [member](glossary.md#member) cannot leave its epic later.
 
+An `after:` line right under an issue says what blocks it — the number of an issue in
+the same epic (1 is the first) or an existing id, separated by commas. It becomes the
+issue's `blocked_by`, as `moai link` would write it, so `moai ready` holds the issue
+back until its blockers are done:
+
+    moai add --from - <<'PLAN'
+    # Snapshot recovery
+    - [p1] write the snapshot atomically
+    - [p1] recover a truncated last line
+      after: 1
+    - [p2] report recovered lines in status
+      after: 2, moai-ab12
+    PLAN
+
+A number may point forward as well as back. A missing number, an issue waiting on
+itself, a circle of waits, an id that does not exist and a backlog item are refused
+with the line number, before anything is written; `--dry-run` shows the graph.
+`moai show <epic> --as-plan` writes the same lines back. Which rule decides how to
+split the work — one epic of three to seven issues, or one pull request per issue —
+is the [split rule](agents.md#how-work-is-split).
+
 Ask the person when it is due in the same breath as the plan. A
 [deadline](glossary.md#deadline) is never required, but always asked about; with no
 answer, leave it empty rather than make one up. The answer goes at the end of the line
