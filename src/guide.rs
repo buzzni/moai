@@ -5692,7 +5692,9 @@ A slow start or a folder question can still bring Claude Code up there. When `ag
 `agent_session.value` is that `sessionId`, the session is open: do not hand out its line, and do not
 start it again. Otherwise it gets the lines of 8, and so do the sessions left, the supervisor among
 them. Tell the person how many opened, what herdr said, and which pane stands without Claude Code in
-it; close nothing — that pane is theirs to close.
+it; close nothing — that pane is theirs to close. With the line of 8 for a session whose pane was
+opened, tell the person to look at that pane before typing the line: if Claude Code came up there
+with that session, it is already open, and the line is not typed.
 
 Then, as a separate call per pane, look once: when its box is empty ("Is the input box empty"
 above — the session map reads the resumed session `alive`, and `agent get` gives the same
@@ -11722,6 +11724,13 @@ stop sending outside work while a release runs",
             herdr.contains("Before that session gets the lines of 8, look once at its new pane")
                 && herdr.contains("do not hand out its line, and do not\nstart it again"),
             "시간이 다한 시작이 띄운 세션에 8 의 줄을 또 낸다"
+        );
+        // 뒤늦게 뜬 Claude 는 한 번의 look 이 놓칠 수 있다 — 줄을 받은 사람이 치기 전에 그 칸을 보게 말한다.
+        assert!(
+            herdr.replace('\n', " ").contains(
+                "tell the person to look at that pane before typing the line: if Claude Code came up there with that session, it is already open, and the line is not typed"
+            ),
+            "연 칸의 세션에 8 의 줄을 줄 때 치기 전에 그 칸을 보라고 안 이른다"
         );
         assert_eq!(herdr.matches("--timeout").count(), 1, "시간 한도를 건드린다");
         assert!(herdr.contains("**never lengthen it with `--timeout`**"));

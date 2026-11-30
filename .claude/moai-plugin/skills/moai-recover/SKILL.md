@@ -533,7 +533,9 @@ A slow start or a folder question can still bring Claude Code up there. When `ag
 `agent_session.value` is that `sessionId`, the session is open: do not hand out its line, and do not
 start it again. Otherwise it gets the lines of 8, and so do the sessions left, the supervisor among
 them. Tell the person how many opened, what herdr said, and which pane stands without Claude Code in
-it; close nothing — that pane is theirs to close.
+it; close nothing — that pane is theirs to close. With the line of 8 for a session whose pane was
+opened, tell the person to look at that pane before typing the line: if Claude Code came up there
+with that session, it is already open, and the line is not typed.
 
 Then, as a separate call per pane, look once: when its box is empty ("Is the input box empty"
 above — the session map reads the resumed session `alive`, and `agent get` gives the same
