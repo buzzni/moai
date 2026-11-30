@@ -522,9 +522,16 @@ fn the_hook_does_not_stop_a_read_of_the_text_while_nothing_is_held() {
 //
 // **시험은 사람의 `~/.cache` 를 쓰지 않는다** — 매번 캐시 자리를 scratch 로 주고(`XDG_CACHE_HOME`), `HOME` 도 거기로 돌린다.
 
-/// 캐시를 scratch 에 둔 부름.
+/// 아무도 안 듣는 로컬 주소 — 잡았다 놓은 포트다. 받기가 망으로 나가지 않게 모든 부름이 이 자리를 원천으로 받는다.
+fn closed_url() -> String {
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    format!("http://127.0.0.1:{port}/mirror")
+}
+
+/// 캐시를 scratch 에 둔 부름. **시험은 망을 쓰지 않는다** — 원천을 닫힌 포트로 덮어, 무거운 파일을 받으려는 부름도 안 나간다.
 fn run_cached(cwd: &Path, cache: &Path, args: &[&str]) -> Output {
     Command::new(BIN)
+        .env("MOAI_PSTACK_URL", closed_url())
         .args(args)
         .current_dir(cwd)
         .env("MOAI_CONFIG", cwd.join("no-such-config.toml"))
@@ -753,15 +760,21 @@ fn path_takes_the_names_show_takes_and_directories_and_never_touches_the_disk_fo
 }
 
 #[test]
-fn a_directory_that_holds_only_fetched_later_files_prints_a_skipped_line_too() {
+fn a_directory_that_holds_only_fetched_later_files_prints_one_skipped_line_when_the_source_is_down() {
     let (dir, cache) = (Bare::new("path-cwd"), Bare::new("path-cache"));
     let got = run_cached(&dir.0, &cache.0, &["pstack", "path", "pstack/assets"]);
     assert!(got.status.success(), "{}", text(&got.stderr));
     assert!(!PathBuf::from(line(&got)).exists());
-    assert_eq!(text(&got.stderr).trim_end(), "Skipped: pstack/assets — not fetched yet");
-    // 일부만 안 받은 디렉터리는 알림 없이 JSON 의 skipped 가 말한다.
+    let err = text(&got.stderr);
+    let skipped: Vec<&str> = err.lines().filter(|l| l.starts_with("Skipped:")).collect();
+    assert_eq!(skipped.len(), 1, "{err}");
+    assert!(skipped[0].starts_with("Skipped: pstack/assets") && skipped[0].contains("offline"), "{err}");
+    // 일부만 안 받은 디렉터리도 한 줄이고, 파일 수를 댄다.
     let mixed = run_cached(&dir.0, &cache.0, &["pstack", "path", "pstack/skills/statechart"]);
-    assert!(text(&mixed.stderr).is_empty(), "{}", text(&mixed.stderr));
+    assert!(mixed.status.success());
+    let err = text(&mixed.stderr);
+    assert_eq!(err.lines().filter(|l| l.starts_with("Skipped:")).count(), 1, "{err}");
+    assert!(err.contains("Skipped: pstack/skills/statechart (") && err.contains(" files) — "), "{err}");
 }
 
 #[test]
@@ -781,16 +794,21 @@ fn the_errors_point_at_show_which_still_works() {
 }
 
 #[test]
-fn a_file_that_is_fetched_later_prints_its_path_and_a_skipped_line() {
+fn a_file_that_is_fetched_later_prints_its_path_and_a_skipped_line_when_the_source_is_down() {
     let (dir, cache) = (Bare::new("path-cwd"), Bare::new("path-cache"));
     let got = run_cached(&dir.0, &cache.0, &["pstack", "path", "pstack/assets/logo.png"]);
     assert!(got.status.success(), "{}", text(&got.stderr));
     let printed = line(&got);
     assert!(printed.ends_with("pstack/assets/logo.png") || printed.ends_with("pstack\\assets\\logo.png"), "{printed}");
     assert!(!PathBuf::from(&printed).exists());
-    assert_eq!(text(&got.stderr).trim_end(), "Skipped: pstack/assets/logo.png — not fetched yet");
+    let err = text(&got.stderr);
+    assert_eq!(err.lines().filter(|l| l.starts_with("Skipped: pstack/assets/logo.png — offline")).count(), 1, "{err}");
     let json = text(&run_cached(&dir.0, &cache.0, &["pstack", "path", "pstack/assets/logo.png", "--json"]).stdout);
-    assert!(json.contains(r#""skipped":["pstack/assets/logo.png"]"#), "{json}");
+    assert!(
+        json.contains(r#""fetched":[]"#)
+            && json.contains(r#""skipped":[{"path":"pstack/assets/logo.png","why":"offline"#),
+        "{json}"
+    );
 }
 
 /// 풀린 트리가 upstream 글의 길 약속을 지킨다 — 라우터가 말하는 상대 링크가 (아직 못 받는 파일을 빼고) 모두 선다.

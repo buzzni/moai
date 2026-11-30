@@ -4767,8 +4767,9 @@ Options:
   unsupported.
 
   ls takes a head, read as a path prefix or under pstack/, pstack/skills/,
-  pstack/skills/poteto-mode/ and pstack/docs/. --json gives one object for the
-  status, an array of {path, bytes, where} for ls, and {path, bytes, sha256,
+  pstack/skills/poteto-mode/ and pstack/docs/. A cache row also says fetched
+  or missing. --json gives one object for the status, an array of {path,
+  bytes, where} for ls (cache rows add fetched), and {path, bytes, sha256,
   where, upstream, mode, text} for show. It needs no tracker, whatever
   [split] rule says. status, ls and show write nothing.
 
@@ -4781,10 +4782,22 @@ Options:
   else ~/.cache. A second call writes nothing and prints the same line; a
   file that is gone or changed is written again alone, and nothing else in the
   tree is touched. Two calls at once get the same path. A link where the key
-  directory belongs is refused, not followed. A cache file (too heavy to
-  carry) is not fetched yet: its path is printed with a Skipped: line on
-  stderr. --json gives {root, pstack, path, commit, digest, wrote, written,
-  skipped}. Without a cache directory it stops with a reason.
+  directory belongs is refused, not followed.
+
+  A cache file (a statechart script, a guide picture, the logo) is fetched
+  when the name points at it or at a directory above it (skills/statechart,
+  docs/guide/images, assets): only the missing files, each from
+  https://raw.githubusercontent.com/cursor/plugins/<pin>/<upstream path>.
+  MOAI_PSTACK_URL replaces that base, for a mirror. A file whose sha256 is not
+  the manifest's, or that is longer than its bytes, is dropped and never
+  stands in the tree. A line on stderr says what is being fetched, and when
+  something could not be, one Skipped: line gives the count and the first
+  reason; the exit is still 0 and the path is still printed, so a run offline
+  goes on. Call it again and only what is missing is asked for. A path with no
+  name fetches nothing. After a fetch, show prints the file from the tree,
+  checked against its sha256. --json gives {root, pstack, path, commit,
+  digest, wrote, written, fetched, skipped: [{path, why}]}. Without a cache
+  directory it stops with a reason.
 ```
 
 ## `moai pstack ls`

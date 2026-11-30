@@ -23,6 +23,11 @@
 //! 디렉터리를 세운다(가리키는 밖은 건드리지 않는다). 내용이 있는 **보통 파일**이 디렉터리 자리를 막고 있거나 디렉터리가
 //! 파일 자리를 막고 있으면 지우지 않고 어느 것인지 대며 멈춘다 — 사람이 둔 것일 수 있다. 표식 읽기도 링크를 따라가지 않는다.
 //!
+//! **받아 온 파일도 이 트리에 산다**(moai-usre.4z5). `cache` 갈래 줄(statechart 스크립트·그림·로고)은 푸는 몫이 아니라
+//! [`super::fetch`] 가 받아 [`place`] 로 둔다 — 파일마다 sha256 을 견준 뒤 temp+rename 이라, 반쯤 받은 파일이 트리 이름으로
+//! 서지 않는다. [`repair`] 는 `embed`·`overlay` 줄만 보므로 받은 파일을 지우지 않는다. 읽는 쪽([`fetched`])은 트리의 파일을
+//! **sha256 으로 다시 견준 바이트만** 낸다 — 누가 바꿔 둔 파일을 원문인 양 내지 않는다.
+//!
 //! 이 길은 트래커가 아니다 — `store::with_write` 와 무관하고 `.moai` 를 열지 않는다. 지난 열쇠의 디렉터리는 지우지 않는다.
 
 use super::{DIGEST, ENTRIES, Entry, Kind, PIN_COMMIT, rules};
@@ -53,6 +58,12 @@ pub fn dir() -> Option<PathBuf> {
 #[cfg(test)]
 pub fn dir() -> Option<PathBuf> {
     Some(crate::scratch::base().join(format!("moai-pstack-cache-{}", std::process::id())))
+}
+
+/// 이 바이너리의 열쇠 디렉터리 자리 — 캐시 자리를 모르면 `None`. **디스크를 안 건드린다**: 읽는 쪽(`ls`·`show`)이 푼 적이 있는지
+/// 보려고 쓴다.
+pub fn root() -> Option<PathBuf> {
+    Some(dir()?.join(key()))
 }
 
 /// 푼 트리 — 열쇠 디렉터리와, 이번 부름이 디스크에 쓴 것의 수. 새로 지었으면 temp 디렉터리·파일·표식을 센 값이고, 고쳤으면
@@ -144,6 +155,54 @@ fn replace(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
         ));
     }
     done.map_err(at_path(path))
+}
+
+/// 바이트열의 sha256 을 소문자 hex 로 — 받은 파일과 트리의 파일을 `MANIFEST.tsv` 의 칸과 견주는 자.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().fold(String::with_capacity(64), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
+}
+
+/// 트리 안에 줄 하나를 둔다 — 받은 `cache` 줄의 자리다. 부모 디렉터리는 얕은 것부터 [`fix_dir`] 로 세운다(링크는 따라가지
+/// 않고 뗀다) 그다음 [`replace`] 가 temp 에 쓰고 한 번 rename 한다. 두 프로세스가 같은 줄을 둬도 같은 바이트로 끝난다.
+/// 바이트가 줄의 sha256 과 맞는지는 **부르는 쪽이 이미 견주었다**.
+pub fn place(root: &Path, e: &Entry, bytes: &[u8]) -> io::Result<()> {
+    let parts: Vec<&str> = e.path.split('/').collect();
+    let mut dir = root.to_path_buf();
+    for part in &parts[..parts.len() - 1] {
+        dir.push(part);
+        fix_dir(&dir)?;
+    }
+    replace(&dir.join(parts[parts.len() - 1]), bytes, e.mode)
+}
+
+/// 트리의 `cache` 줄 파일 — 보통 파일이고 sha256 이 줄과 같을 때만 그 바이트다. 링크·디렉터리·FIFO 는 읽지 않고, 바이트가
+/// 다르면 `None` 이다(**읽은 바이트를 견주니** 견준 것과 낸 것이 같다).
+pub fn fetched(root: &Path, e: &Entry) -> Option<Vec<u8>> {
+    let path = at(root, e.path);
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    // 상한을 둔다 — 줄이 말하는 바이트를 넘는 파일은 읽지도 않는다.
+    if !meta.is_file() || meta.len() != e.len {
+        return None;
+    }
+    let got = std::fs::read(&path).ok()?;
+    (got.len() as u64 == e.len && sha256_hex(&got) == e.sha256).then_some(got)
+}
+
+/// [`fetched`] 의 짝 — 받아 둔 파일이 실행 비트를 잃었는가(`755` 줄만, 유닉스만). 바이트는 맞는데 비트만 빠졌으면 다시 받지
+/// 않고 그 자리에서 고친다.
+#[cfg(unix)]
+pub fn lost_exec_bit(root: &Path, e: &Entry) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    e.mode & 0o100 != 0
+        && std::fs::symlink_metadata(at(root, e.path)).is_ok_and(|m| m.permissions().mode() & 0o100 == 0)
+}
+#[cfg(not(unix))]
+pub fn lost_exec_bit(_root: &Path, _e: &Entry) -> bool {
+    false
 }
 
 /// 표식의 글.
