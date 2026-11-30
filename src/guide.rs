@@ -11693,6 +11693,10 @@ stop sending outside work while a release runs",
             assert!(never.contains(gone), "되살리기의 하지 않는 것에 herdr 의 {gone} 가 없다");
         }
         assert!(never.contains("`.result.pane.pane_id`"), "herdr 에서 친 칸을 split 이 낸 id 로만 댄다고 안 적었다");
+        assert!(
+            never.replace('\n', " ").contains("`$HERDR_PANE_ID`, is named in one place, to read its layout and split it"),
+            "제 칸 $HERDR_PANE_ID 를 레이아웃 읽기와 쪼개기 한 자리에만 댄다고 안 적었다"
+        );
         assert!(!text.contains("`moai-herdr`"), "되살리기가 심기지 않았을 수 있는 moai-herdr 를 댄다");
         let rule = &text[text.find("\n## Is the input box empty\n").expect("빈 입력 칸의 절이 없다")..];
         let rule = &rule[..rule.find("\n## 1. Find the dead").unwrap()];
