@@ -179,17 +179,16 @@ workspace: the names in their sidebar are theirs.
 
 ## Clear a worker's window
 
-Before you send a worker its next work, you may clear its window (`/clear`) yourself — all of
-these first:
+Before you send a worker its next work, you may clear its window (`/clear`) yourself. If you
+labelled that pane ("Label the pane"), **take the label off first**: a pane that loses its pair
+after the clear can no longer be reached, and the label would stay on its border. Then all of these:
 
 1. **Its report is checked** — the supervisor's 5 held all three checks and the
    `Report-checked:` note is written
 2. **It reads `idle`** — in `ListAgents` and in its row of the session map
-3. **Its input box is empty** (above), read just before
+3. **Its input box is empty** (above), read just before the next line, after the label is off
 
-If you labelled that pane ("Label the pane"), **take the label off first**: a pane that loses its
-pair after the clear can no longer be reached, and the label would stay on its border. Then, once, to
-that pane:
+Then, once, to that pane:
 
     herdr agent prompt <pane> /clear
 
@@ -239,7 +238,8 @@ and hands the worker the same work twice. Tell the person it waits for them inst
    still look once (3): the text may stand in the box
 3. As a separate call, look once: `herdr agent get <pane>` reads `working` — the worker took it.
    `blocked` is a worker that took it and waits on the person (a permission prompt, say): it went
-   in, so do not send it again. A turn short enough to be over already reads `done` or `idle`; then
+   in, so do not send it again. A turn short enough to be over already reads `done` or `idle` — or
+   that is the state from before herdr noticed the work, so look once more after your next step; then
    the message stands in the conversation and not in the box:
 
        herdr pane read <pane> --source visible --format ansi --lines 30
@@ -268,7 +268,7 @@ take:
 
 `agent get` gives `agent_status` and `agent_session`; `unknown` is not proof the worker ended. The
 screen says why it stopped — a permission prompt, a question (`AskUserQuestion`), an API or
-rate-limit error, or a process that ended (a shell prompt where the box was). **Tell the person**
+rate-limit error, or a process that ended (a shell prompt where the box was, or under its last box). **Tell the person**
 which pane it is (its id and the worker's name) and what it waits on — "pane `wQ:p3`, worker-1 waits
 for a Bash permission". Do not answer the prompt, do not press a key, and do not look again in a
 loop. A process that ended is a dead session: bringing it back is `moai-recover`, once the person
@@ -277,7 +277,9 @@ asks for it.
 **One wait in the background per worker you sent work to.** Once the work is sent — by `SendMessage`
 or by "When a message does not arrive" — look once as its own call with `herdr agent get <pane>`.
 A look right after the send can still read the state from before herdr noticed the work (`idle` or
-`done`): look once more after your next step, as its own call. Only when it reads `working`, start this with the Bash tool's `run_in_background` and a Bash `timeout`
+`done`): look once more after your next step, as its own call. If it reads `blocked`, the worker
+already waits on the person: look once as above and tell the person; start no wait, and once they say
+they answered, look once and start it only if it then reads `working`. Only when it reads `working`, start this with the Bash tool's `run_in_background` and a Bash `timeout`
 of 3660000 (Bash ends a background command after 30 minutes unless told otherwise):
 
     herdr agent wait <pane> --until blocked --timeout 3600000
