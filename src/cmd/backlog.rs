@@ -275,7 +275,9 @@ pub fn promote(ctx: &Ctx, args: PromoteArgs) -> R<Vec<String>> {
         crate::cmd::add::check_plan(&drafts, rooted, ctx.lang())?;
         // **기한의 꼴과 위계도 진짜의 자로 잰다**(리뷰) — 데려간 기한이 데려간 마일스톤보다 늦거나, 계획의 `@날짜` 가
         // 펼칠 에픽(`-e`)이나 그 마일스톤을 넘으면 진짜가 물린다.
-        crate::cmd::add::check_plan_rows(&load.issues, &repo.config, &drafts, into, rooted, ctx.lang())?;
+        // `after:` 가 아카이브로 간 줄을 대면 진짜처럼 그것도 있는 줄로 읽는다(`add --from` 과 한 자).
+        let blockers = super::archived_for(&repo.root, &load.issues, &crate::cmd::add::named_blockers(&drafts))?;
+        crate::cmd::add::check_plan_rows(&load.issues, &blockers, &repo.config, &drafts, into, rooted, ctx.lang())?;
         // **거절은 `--json` 보다 먼저다.** 못 할 일을 하겠다고 말하면 모양이
         // 무엇이든 거절이고, 뒤에 두면 연습이 조용히 "된다" 고 낸다.
         let known = crate::cmd::add::is_milestone(&load.issues, stone.as_deref());
@@ -406,8 +408,10 @@ pub fn promote(ctx: &Ctx, args: PromoteArgs) -> R<Vec<String>> {
                 member_body: for_members.as_deref(),
             };
 
-            let (mut entries, made) =
-                crate::cmd::add::create_drafts(issues, cfg, reserved, &drafts, into, rooted, &heir, &by, &at, lang)?;
+            let blockers = super::archived_for(&repo.root, issues, &crate::cmd::add::named_blockers(&drafts))?;
+            let (mut entries, made) = crate::cmd::add::create_drafts(
+                issues, &blockers, cfg, reserved, &drafts, into, rooted, &heir, &by, &at, lang,
+            )?;
 
             // **어느 쪽에서 봐도 이어진다.** 펼친 계획에서 "어디서 나왔나" 를
             // 물을 수도, 담아 둔 생각에서 "무엇이 됐나" 를 물을 수도 있다.
@@ -501,14 +505,9 @@ pub fn promote(ctx: &Ctx, args: PromoteArgs) -> R<Vec<String>> {
         });
     }
     let mut out = vec![paint(style::HEAD, crate::i18n::say(ctx.lang(), "backlog.unfolded"))];
-    out.extend(
-        drafts
-            .iter()
-            .zip(&made)
-            .map(|(d, i)| {
-                crate::cmd::add::line_of(d, Some(&i.id), i.starts_on.as_deref(), i.due_on.as_deref(), &i.blocked_by)
-            }),
-    );
+    out.extend(drafts.iter().zip(&made).map(|(d, i)| {
+        crate::cmd::add::line_of(d, Some(&i.id), i.starts_on.as_deref(), i.due_on.as_deref(), &i.blocked_by)
+    }));
     out.push(String::new());
     out.push(crate::cmd::add::tally(&drafts, ctx.lang()));
     // **만든 줄에서 읽는다** — 어디에 섰는지를 두 번 셈하지 않는다. 뿌리가 없으면(`-e`)

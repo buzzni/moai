@@ -35452,6 +35452,55 @@ fn plan_after_lines_become_blocked_by() {
     }
 }
 
+/// **`after:` 가 댄 이미 선 줄은 `moai link` 와 같은 자로 잰다**(moai-bpz4 리뷰) — 아카이브로 간 줄은 있는 줄로 받고,
+/// 새 줄이 든 에픽처럼 고리를 닫는 줄은 쓰기 전에 거절한다(연습도 같다). 되뽑기는 끊긴 참조를 안 내고 그 멤버를 대,
+/// 되뽑은 틀이 도로 들어간다.
+#[test]
+fn plan_after_ids_are_measured_like_link() {
+    let s = init("plan-after-link");
+    let old = add(s.path(), &["옛 바탕"]);
+    assert!(at(s.path(), "2026-01-01T00:00:00Z", &["mv", &old, "done"]).status.success());
+    ok_at(s.path(), "2026-10-01T00:00:00Z", &["archive"]);
+    assert!(!issues(s.path()).contains(&old), "아카이브로 안 갔다");
+    let plan = format!("# 새 판\n- 위\n  after: {old}\n");
+    let dry = from_stdin(s.path(), &["add", "--from", "-", "--dry-run"], &plan);
+    assert!(dry.status.success(), "연습이 아카이브의 막는 줄을 없다고 했다: {}", String::from_utf8_lossy(&dry.stderr));
+    let made = from_stdin(s.path(), &["add", "--from", "-", "--json"], &plan);
+    assert!(made.status.success(), "아카이브의 막는 줄을 없다고 했다: {}", String::from_utf8_lossy(&made.stderr));
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&made.stdout).unwrap();
+    let epic = rows[0]["id"].as_str().unwrap().to_string();
+    let member = rows[1]["id"].as_str().unwrap().to_string();
+    assert_eq!(rows[1]["blocked_by"], serde_json::json!([old]));
+
+    // 제 에픽에 막힌 멤버 — 에픽은 멤버를, 멤버는 에픽을 기다려 둘 다 안 끝난다. `link` 가 고리로 거절하는 그것이다.
+    let thought = ok(s.path(), &["backlog", "add", "생각", "-q"]).trim().to_string();
+    let before = issues(s.path());
+    let into = format!("- 둘\n  after: {epic}\n");
+    for dry_run in [true, false] {
+        let mut args = vec!["backlog", "promote", thought.as_str(), "-e", epic.as_str(), "--from", "-"];
+        if dry_run {
+            args.push("--dry-run");
+        }
+        let out = from_stdin(s.path(), &args, &into);
+        assert!(!out.status.success(), "{args:?} 가 제 에픽에 막힌 멤버를 받았다");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.contains(&epic) && err.contains("둘"), "{args:?}: {err}");
+    }
+    assert_eq!(issues(s.path()), before, "거절한 쓰기가 스냅샷을 바꿨다");
+
+    // 되뽑기 — 지운 막는 줄은 안 내고 그 멤버를 댄다. 아카이브의 막음은 그대로 내고, 도로 넣으면 들어간다.
+    let gone = add(s.path(), &["지울 것"]);
+    ok(s.path(), &["link", &gone, "--blocks", &member]);
+    ok(s.path(), &["rm", &gone]);
+    let again: serde_json::Value =
+        serde_json::from_str(&ok(s.path(), &["show", &epic, "--as-plan", "--json"])).unwrap();
+    let md = again["plan"].as_str().unwrap();
+    assert!(md.contains(&format!("after: {old}")) && !md.contains(&gone), "{md}");
+    assert_eq!(again["lossy"], serde_json::json!([member]));
+    let back = from_stdin(s.path(), &["add", "--from", "-", "--dry-run"], md);
+    assert!(back.status.success(), "되뽑은 틀이 안 들어간다: {}", String::from_utf8_lossy(&back.stderr));
+}
+
 /// **pstack 규칙이면 `ready` 가 쌓을 줄을 따로 낸다**(moai-bpz4.x1t) — 집힌 부모 하나에 막힌 줄이다. 기본 규칙이면 키도
 /// 토막도 없어 출력이 바이트째 같고, 사람의 설정이 저장소의 권고를 이긴다. 남의 줄에는 `owner` 가 선다.
 #[test]

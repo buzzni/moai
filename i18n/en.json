@@ -1142,7 +1142,7 @@
   "refuse.as_plan_with_raw": "`--as-plan` and `--raw` do not go together — a plan taken back out has no bodies",
   "refuse.as_plan_not_an_epic": "`{id}` is {is}. `--as-plan` takes an epic back out",
   "refuse.as_plan_epics": "the epics are `moai show epic`",
-  "show.lossy_title": "{id} does not come back as written when put back in through this format (its title, deadline or start) — fix it before you do",
+  "show.lossy_title": "{id} does not come back as written when put back in through this format (its title, deadline, start or blockers) — fix it before you do",
   "show.removed_with": "`{flag}` cannot be used with `--removed` — it lays the journal's removals out whole, oldest first.",
   "show.removed_with_how": "only `--since` narrows it: `moai show --removed --since <when>`",
   "show.removed_garbled": "unreadable journal lines that may record a removal: {n} — this list may be missing them",

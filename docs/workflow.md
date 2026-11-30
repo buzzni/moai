@@ -159,9 +159,11 @@ back until its blockers are done:
       after: 2, moai-ab12
     PLAN
 
-A number may point forward as well as back. A missing number, an issue waiting on
-itself, a circle of waits, an id that does not exist and a backlog item are refused
-with the line number, before anything is written; `--dry-run` shows the graph.
+A number may point forward as well as back, and an id may name a row `moai archive`
+moved. A missing number, an issue waiting on itself and a circle of waits are refused
+with the line number; an id that does not exist, a backlog item and an id that would
+close a loop — the issue's own epic or milestone, say — are refused by that id. All of
+it is refused before anything is written; `--dry-run` shows the graph.
 `moai show <epic> --as-plan` writes the same lines back. Which rule decides how to
 split the work — one epic of three to seven issues, or one pull request per issue —
 is the [split rule](agents.md#how-work-is-split).

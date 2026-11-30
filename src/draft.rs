@@ -597,20 +597,30 @@ fn resolve_numbers(out: &mut [Draft], numbered: &[Numbered], errors: &mut Vec<St
 /// **이 파일에 둔다.** 형식을 아는 자리가 둘이 되면 되뽑은 것을 도로 넣을 때
 /// 한쪽만 바뀐 형식에서 깨진다 — 짝을 같은 파일에 두고 되돌려 읽는 시험으로 묶는다.
 ///
-/// - 형식이 받는 것만 낸다: 제목·`[pN]`·`#태그`·`@기한`. 막음(`blocked_by`)·담당·본문·
-///   부모는 형식에 자리가 없어 빠진다 — 자식 이슈는 형제로 평평하게 선다. 없는 문법을 지어내면 `add --from` 이 그 줄을
-///   거부해 되뽑은 것이 도로 안 들어간다 (막음은 moai-quxo 의 단계 의존과 함께)
+/// - 형식이 받는 것만 낸다: 제목·`[pN]`·`#태그`·`@기한`, 그리고 멤버의 막음(`blocked_by`)을 `after:` 줄로
+///   (moai-bpz4.87g). 에픽의 막음·담당·본문·부모는 형식에 자리가 없어 빠진다 — 자식 이슈는 형제로 평평하게 선다. 없는
+///   문법을 지어내면 `add --from` 이 그 줄을 거부해 되뽑은 것이 도로 안 들어간다
 /// - 우선순위는 **적힌 것만** 낸다. 기본값을 채워 쓰면 템플릿이 설정의 기본값을
 ///   박제한다
 /// - 멤버는 받은 차례 그대로 적는다 — 차례를 정하는 것은 부르는 쪽이다
 /// - 제목은 [`crate::text::one_line`] 을 지난다. 형식은 한 줄에 하나라 손으로 고친
 ///   파일의 줄바꿈이 든 제목은 다음 줄을 딴 이슈로 만들고, 제어문자는 이 글을
 ///   그대로 찍는 터미널을 다시 칠한다
+///
+/// **시험만 부른다** — 도는 길(`moai show --as-plan`)은 [`render_in`] 으로 어느 막는 줄이 아직 서 있는지를 함께 건넨다.
+#[cfg(test)]
 pub fn render(epic: &Issue, members: &[&Issue]) -> String {
+    render_in(epic, members, &|_| true)
+}
+
+/// [`render`] — `stands` 는 형제 밖의 막는 줄이 `add --from` 이 받는 줄(있고, 담아 둔 생각이 아니다)인가다. 아닌 것을
+/// `after:` 로 내면 되뽑은 틀이 통째로 거절된다(`cmd::add::create_drafts`) — 끊긴 참조(`moai rm` 이 남긴 것)는 안 막으니
+/// 빼고, 그 멤버는 [`lossy_in`] 이 댄다.
+pub fn render_in(epic: &Issue, members: &[&Issue], stands: &dyn Fn(&str) -> bool) -> String {
     let mut out = format!("# {}\n", body(epic));
     for m in members {
         out.push_str(&format!("- {}\n", body(m)));
-        let after = after_words(m, members);
+        let after = after_words(m, members, stands);
         if !after.is_empty() {
             out.push_str(&format!("  {AFTER} {}\n", after.join(", ")));
         }
@@ -619,14 +629,14 @@ pub fn render(epic: &Issue, members: &[&Issue]) -> String {
 }
 
 /// 멤버의 `blocked_by` 를 `after:` 의 낱말로 — 형제면 그 번호(1부터), 아니면 id(moai-bpz4.87g). [`parse_as`] 가 도로
-/// 못 읽는 것(id 꼴이 아닌 값, 제 자신)은 빼고, 그 멤버는 [`lossy`] 가 댄다.
-fn after_words(m: &Issue, members: &[&Issue]) -> Vec<String> {
+/// 못 읽는 것(id 꼴이 아닌 값, 제 자신)과 `add --from` 이 거절할 것(`stands` 가 아닌 줄)은 빼고, 그 멤버는 [`lossy_in`] 이 댄다.
+fn after_words(m: &Issue, members: &[&Issue], stands: &dyn Fn(&str) -> bool) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for b in &m.blocked_by {
         let word = match members.iter().position(|x| &x.id == b) {
             Some(_) if b == &m.id => None,
             Some(j) => Some((j + 1).to_string()),
-            None => (crate::id::is_valid(b) && b != &m.id).then(|| b.clone()),
+            None => (crate::id::is_valid(b) && b != &m.id && stands(b)).then(|| b.clone()),
         };
         if let Some(w) = word.filter(|w| !out.contains(w)) {
             out.push(w);
@@ -702,7 +712,15 @@ fn escape_braces(s: &str) -> String {
 /// 그리고 **에픽보다 늦은 멤버**도 댄다: 에픽을 당긴 쓰기는 멤버를 안 막으므로(moai-ghkp.cb3) 도구가 받는 상태인데,
 /// 그 틀을 그대로 `add --from` 에 넣으면 같은 쓰기 안의 위계가 계획째 물린다. 위계를 재는 자는 쓰기의 것이라
 /// 여기서는 되뽑은 두 날만 견준다 — 틀에 남는 조상은 그 에픽 하나다.
+///
+/// **시험만 부른다** — 도는 길은 [`render_in`] 과 같은 `stands` 를 [`lossy_in`] 에 건넨다.
+#[cfg(test)]
 pub fn lossy<'a>(epic: &'a Issue, members: &[&'a Issue]) -> Vec<&'a str> {
+    lossy_in(epic, members, &|_| true)
+}
+
+/// [`lossy`] — `stands` 는 [`render_in`] 의 그것이다. 둘이 다른 것을 받으면 되뽑기가 뺀 막음을 여기서 못 센다.
+pub fn lossy_in<'a>(epic: &'a Issue, members: &[&'a Issue], stands: &dyn Fn(&str) -> bool) -> Vec<&'a str> {
     std::iter::once(epic)
         .chain(members.iter().copied())
         .filter(|i| {
@@ -716,18 +734,22 @@ pub fn lossy<'a>(epic: &'a Issue, members: &[&'a Issue]) -> Vec<&'a str> {
             // 잴 날은 쓰기의 위계가 재는 그 날이다([`crate::model::Issue::plan_days`]) — 따로 적으면 쓰기의 규칙이 바뀌는 날
             // 이 틀만 옛 규칙으로 남아, 도로 못 넣는 계획을 "넣을 수 있다" 고 낸다.
             let over = !std::ptr::eq(*i, epic) && epic.deadline().is_some_and(|above| i.plan_days().any(|d| d > above));
-            // 막음은 멤버만 낸다([`render`]) — 낸 낱말이 막음보다 적으면(id 꼴이 아닌 값, 제 자신) 도로 넣을 때 빠진다.
-            // 겹친 막음은 하나로 읽히니 센다.
+            // 막음은 멤버만 낸다([`render_in`]) — 낸 낱말이 막음보다 적으면(id 꼴이 아닌 값, 제 자신, 서 있지 않은 줄) 도로
+            // 넣을 때 빠진다. 겹친 막음은 하나로 읽히니 센다. 에픽 줄(`#`)은 `after:` 를 못 받으니 막음이 있으면 통째로 빠진다.
             let wanted: std::collections::BTreeSet<&String> = i.blocked_by.iter().collect();
-            let dropped = !std::ptr::eq(*i, epic) && after_words(i, members).len() != wanted.len();
-            over || dropped || read.map(|d| (d.title, d.priority, d.tags, d.due, d.start))
-                != Some((
-                    crate::text::one_line(&i.title),
-                    i.priority,
-                    i.tags.clone(),
-                    i.due_on.clone(),
-                    i.starts_on.clone(),
-                ))
+            let dropped = match std::ptr::eq(*i, epic) {
+                true => !wanted.is_empty(),
+                false => after_words(i, members, stands).len() != wanted.len(),
+            };
+            over || dropped
+                || read.map(|d| (d.title, d.priority, d.tags, d.due, d.start))
+                    != Some((
+                        crate::text::one_line(&i.title),
+                        i.priority,
+                        i.tags.clone(),
+                        i.due_on.clone(),
+                        i.starts_on.clone(),
+                    ))
         })
         .map(|i| i.id.as_str())
         .collect()
@@ -826,6 +848,14 @@ mod tests {
         d.blocked_by = vec!["엉뚱한 값".into()];
         assert_eq!(render(&epic, &[&d]), "# 에픽\n- 손으로 고친 막음\n");
         assert_eq!(lossy(&epic, &[&d]), vec!["x-aaaa.444"]);
+        // 서 있지 않은 막는 줄(`moai rm` 이 남긴 끊긴 참조)은 `add --from` 이 거절하니 안 내고, 그 멤버를 댄다(리뷰).
+        let gone = |id: &str| id != "x-zzzz";
+        assert_eq!(render_in(&epic, &[&a, &b], &gone), "# 에픽\n- 바탕\n- 위층\n  after: 1\n");
+        assert_eq!(lossy_in(&epic, &[&a, &b], &gone), vec!["x-aaaa.222"]);
+        // 에픽 줄은 `after:` 를 못 받는다 — 막음이 든 에픽은 도로 넣으면 그것을 잃으니 댄다.
+        let mut held = issue("막힌 에픽", Kind::Epic, None, &[]);
+        held.blocked_by = vec!["x-zzzz".into()];
+        assert_eq!(lossy(&held, &[&a]), vec![held.id.as_str()]);
     }
 
     /// **`after:` 없는 큰 계획은 막음 셈을 안 걷는다**(리뷰) — 풀 번호가 없으면 고리 찾기도 없다. 긴 사슬도 한 번에 푼다.
