@@ -515,8 +515,14 @@ fn squash(text: &str) -> String {
 }
 
 fn check_quotes(tree: &Tree, out: &mut Vec<String>) {
-    let upstream: String =
-        tree.files.iter().filter(|(p, _)| *p != MOAI).map(|(_, text)| squash(text)).collect::<Vec<_>>().join("\n");
+    // 인용은 라우터의 플레이북에서 온 것만 센다 — 같은 글이 automations 나 팀 킷 스킬에 있어도 그 줄의 근거는 아니다(moai-4jxv).
+    let upstream: String = tree
+        .files
+        .iter()
+        .filter(|(p, _)| p.starts_with(PLAYBOOKS))
+        .map(|(_, text)| squash(text))
+        .collect::<Vec<_>>()
+        .join("\n");
     let mut seen = BTreeSet::new();
     for row in section(tree.text(MOAI), "## Divergences").lines().filter_map(|l| l.strip_prefix("| ")) {
         let mut cells = row.split(" | ");
@@ -533,7 +539,7 @@ fn check_quotes(tree: &Tree, out: &mut Vec<String>) {
     for (whereat, file, phrase) in UNQUOTED_DIVERGENCES {
         if !seen.contains(whereat) {
             out.push(format!("Divergences has no row `{whereat}`, which this test reads for `{phrase}`"));
-        } else if !squash(tree.text(file)).contains(phrase) {
+        } else if !squash(tree.text(file)).contains(&squash(phrase)) {
             out.push(format!(
                 "Divergences row `{whereat}` rests on `{phrase}` in `{file}`, which the pinned copy no longer has"
             ));
@@ -755,34 +761,111 @@ fn a_row_moved_to_another_section_does_not_count() {
 // ---- 글이 대는 명령 ---------------------------------------------------------------------------------------------------
 //
 // 어댑터와 계획 글이 `moai <명령>` 을 대면 그 명령이 이 바이너리에 있어야 한다(moai-usre.0n0). 명령이 이름을 바꾸거나
-// 사라졌는데 글이 그대로면, 글을 읽은 에이전트가 없는 명령을 친다.
+// 사라졌는데 글이 그대로면, 글을 읽은 에이전트가 없는 명령을 친다. 명령 뒤에 적힌 `--플래그` 와 `moai pstack show <이름>` 의
+// 이름도 같은 까닭으로 본다.
 
 const SPLIT_GUIDE: &str = "src/pstack/guide/split.md";
+const PLAYBOOK: &str = "pstack/skills/poteto-mode/playbooks/multi-phase-plan.md";
 
 fn is_command_word(w: &str) -> bool {
     !w.is_empty() && w.chars().all(|c| c.is_ascii_lowercase() || c == '-') && !w.starts_with('-') && !w.ends_with('-')
 }
 
-/// 글이 코드로 적은 `moai ...` 의 낱말들 — 앞에서부터 소문자와 `-` 뿐인 낱말만 센다(`<id>`·`--json`·`'…'` 앞에서 끊긴다).
-/// 한 줄 코드(`` `moai note` ``)와 울타리 안의 줄만 읽는다 — 문장 속의 "moai changes" 는 명령이 아니다.
-fn command_chains(text: &str) -> BTreeSet<Vec<String>> {
-    let mut segments: Vec<&str> = Vec::new();
+/// 글이 코드로 적은 `moai ...` 한 곳.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
+struct Span {
+    /// 앞에서부터 소문자와 `-` 뿐인 낱말(`<id>`·`--json`·`'…'` 앞에서 끊긴다).
+    chain: Vec<String>,
+    /// 명령 뒤에 적힌 `--플래그`(따옴표 글 앞까지).
+    flags: Vec<String>,
+    /// 명령 뒤 첫 인자 — `pstack show docs/harness/moai.md` 처럼 낱말 꼴이 아닌 이름을 위해.
+    arg: Option<String>,
+}
+
+fn starts_item(line: &str) -> bool {
+    let t = line.trim_start();
+    t.is_empty()
+        || t.starts_with("- ")
+        || t.starts_with("* ")
+        || t.starts_with("| ")
+        || t.starts_with('#')
+        || t.split_once(". ").is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// 코드로 적힌 글의 조각들 — 한 줄 코드(`` `moai note` ``)와 울타리 안의 줄. 문장 속의 "moai changes" 는 명령이 아니다.
+/// 줄바꿈으로 접힌 한 줄 코드가 읽히도록 같은 문단의 줄은 이어 붙인다.
+fn code_segments(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut para = String::new();
     let mut fenced = false;
+    let flush = |para: &mut String, out: &mut Vec<String>| {
+        out.extend(para.split('`').skip(1).step_by(2).map(str::to_string));
+        para.clear();
+    };
     for line in text.lines() {
         if line.trim_start().starts_with("```") {
+            flush(&mut para, &mut out);
             fenced = !fenced;
         } else if fenced {
-            segments.push(line.trim());
+            out.push(line.trim().to_string());
         } else {
-            segments.extend(line.split('`').skip(1).step_by(2));
+            if starts_item(line) {
+                flush(&mut para, &mut out);
+            }
+            para.push_str(line);
+            para.push(' ');
         }
     }
-    segments
-        .into_iter()
-        .filter_map(|seg| seg.strip_prefix("moai "))
-        .map(|rest| rest.split_whitespace().take_while(|w| is_command_word(w)).map(str::to_string).collect::<Vec<_>>())
-        .filter(|chain| !chain.is_empty())
-        .collect()
+    flush(&mut para, &mut out);
+    out
+}
+
+fn parse_span(seg: &str) -> Option<Span> {
+    let mut toks = seg.split_whitespace().peekable();
+    // `MOAI_HERE=1 moai …` 처럼 환경 변수가 앞서는 꼴.
+    while toks
+        .next_if(|t| t.split_once('=').is_some_and(|(k, _)| k.chars().all(|c| c.is_ascii_uppercase() || c == '_')))
+        .is_some()
+    {}
+    if toks.next()? != "moai" {
+        return None;
+    }
+    // `moai -C "<root>" …` 처럼 전역 옵션이 앞서는 꼴.
+    while let Some(t) = toks.next_if(|t| t.starts_with('-')) {
+        if matches!(t, "-C" | "--dir" | "--user") {
+            toks.next();
+        }
+    }
+    let mut chain = Vec::new();
+    while let Some(w) = toks.next_if(|w| is_command_word(w)) {
+        chain.push(w.to_string());
+    }
+    if chain.is_empty() {
+        return None;
+    }
+    let (mut flags, mut arg) = (Vec::new(), None);
+    for t in toks {
+        if t.starts_with('\'') || t.starts_with('"') {
+            break;
+        }
+        if let Some(f) = t.strip_prefix("--") {
+            let f: String = f.chars().take_while(|c| c.is_ascii_lowercase() || *c == '-').collect();
+            if !f.is_empty() {
+                flags.push(format!("--{f}"));
+            }
+        } else if arg.is_none() && !t.starts_with('<') && !t.starts_with('-') {
+            arg = Some(t.to_string());
+        }
+    }
+    Some(Span { chain, flags, arg })
+}
+
+fn spans(text: &str) -> BTreeSet<Span> {
+    code_segments(text).iter().filter_map(|seg| parse_span(seg)).collect()
+}
+
+fn command_chains(text: &str) -> BTreeSet<Vec<String>> {
+    spans(text).into_iter().map(|s| s.chain).collect()
 }
 
 /// 도움말의 `Commands:` 절이 대는 이름들.
@@ -796,11 +879,15 @@ fn listed_commands(help: &str) -> Vec<String> {
         .collect()
 }
 
-/// 글이 댄 명령 가운데 도움말이 모르는 것. `help` 는 `moai <낱말들> --help` 의 stdout 을 주고, 0 으로 안 끝나면 `None`.
-/// 하위 명령은 부모의 `Commands:` 절에 있어야 한다 — 그 절이 없으면 뒤의 낱말은 인자다(`moai show moai`).
-fn missing_commands(chains: &BTreeSet<Vec<String>>, help: &dyn Fn(&[String]) -> Option<String>) -> Vec<String> {
+/// 글이 댄 명령 가운데 도움말이 모르는 것, 그 명령에 없는 `--플래그`. `help` 는 `moai <낱말들> --help` 의 stdout 을 주고,
+/// 0 으로 안 끝나면 `None`. 하위 명령은 부모의 `Commands:` 절에 있어야 한다 — 절에 없어도 `--help` 가 0 으로 끝나면
+/// 별칭이다. 그 절이 없으면 뒤의 낱말은 인자다(`moai show moai`).
+fn missing_commands(spans: &BTreeSet<Span>, help: &dyn Fn(&[String]) -> Option<String>) -> Vec<String> {
     let mut out = Vec::new();
-    for chain in chains {
+    for span in spans {
+        let chain = &span.chain;
+        let mut deepest = 0; // 도움말이 있다고 확인한 가장 긴 앞부분
+        let mut ok = true;
         for k in 1..=chain.len() {
             let Some(parent) = help(&chain[..k - 1]) else {
                 out.push(format!(
@@ -808,43 +895,73 @@ fn missing_commands(chains: &BTreeSet<Vec<String>>, help: &dyn Fn(&[String]) -> 
                     chain[..k - 1].join(" "),
                     chain.join(" ")
                 ));
+                ok = false;
                 break;
             };
             let subs = listed_commands(&parent);
             if subs.is_empty() {
                 break; // 여기서부터는 인자다
             }
-            if !subs.iter().any(|s| *s == chain[k - 1]) {
+            if !subs.iter().any(|s| *s == chain[k - 1]) && help(&chain[..k]).is_none() {
                 out.push(format!(
                     "`moai {}` is named, but `moai {}` has no command `{}`",
                     chain.join(" "),
                     chain[..k - 1].join(" "),
                     chain[k - 1]
                 ));
+                ok = false;
                 break;
             }
-            if help(&chain[..k]).is_none() {
-                out.push(format!("`moai {} --help` does not exit 0", chain[..k].join(" ")));
-                break;
+            deepest = k;
+        }
+        if !ok {
+            continue;
+        }
+        let text = help(&chain[..deepest]).unwrap_or_default();
+        for flag in &span.flags {
+            if !text.contains(flag.as_str()) {
+                out.push(format!(
+                    "`moai {}` is named with `{flag}`, which its help does not list",
+                    chain[..deepest].join(" ")
+                ));
             }
         }
     }
     out
 }
 
-fn moai_help(args: &[String]) -> Option<String> {
-    let dir = std::env::temp_dir().join(format!("moai-pstack-adapter-help-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let out = Command::new(BIN)
+/// `moai pstack show <이름>`·`moai pstack path <이름>` 에 글이 대는 이름.
+fn pstack_names(spans: &BTreeSet<Span>) -> BTreeSet<String> {
+    spans
+        .iter()
+        .filter(|s| s.chain.len() >= 2 && s.chain[0] == "pstack" && (s.chain[1] == "show" || s.chain[1] == "path"))
+        .filter_map(|s| s.chain.get(2).cloned().or_else(|| s.arg.clone()))
+        .collect()
+}
+
+fn run_moai(args: &[String]) -> std::process::Output {
+    Command::new(BIN)
         .args(args)
-        .arg("--help")
-        .current_dir(&dir)
-        .env("MOAI_CONFIG", dir.join("no-such-config.toml"))
+        .current_dir(root())
+        .env("MOAI_CONFIG", root().join("no-such-config.toml"))
         .env("MOAI_LANG", "en")
         .env("NO_COLOR", "1")
         .output()
-        .expect("moai 를 실행하지 못했다");
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+        .expect("moai 를 실행하지 못했다")
+}
+
+/// `moai <args> --help` 의 stdout. 같은 앞부분은 한 번만 부른다.
+fn moai_help(args: &[String]) -> Option<String> {
+    static CACHE: std::sync::Mutex<BTreeMap<Vec<String>, Option<String>>> = std::sync::Mutex::new(BTreeMap::new());
+    if let Some(hit) = CACHE.lock().unwrap().get(args) {
+        return hit.clone();
+    }
+    let mut full = args.to_vec();
+    full.push("--help".into());
+    let out = run_moai(&full);
+    let got = out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned());
+    CACHE.lock().unwrap().insert(args.to_vec(), got.clone());
+    got
 }
 
 #[test]
@@ -852,11 +969,16 @@ fn every_moai_command_the_texts_name_exists() {
     let tree = Tree::load();
     let split = std::fs::read_to_string(root().join(SPLIT_GUIDE)).unwrap();
     for (name, text) in [("moai.md", tree.text(MOAI).to_string()), ("split.md", split)] {
-        let chains = command_chains(&text);
+        let found = spans(&text);
         // 읽은 것이 실제로 있어야 한다 — 빈 목록이 통과하는 것을 막는다.
-        assert!(chains.len() >= 5, "{name}: read only {} commands", chains.len());
-        let missing = missing_commands(&chains, &moai_help);
-        assert!(missing.is_empty(), "{name} names commands this binary lacks:\n{}", missing.join("\n"));
+        assert!(found.len() >= 5, "{name}: read only {} commands", found.len());
+        let missing = missing_commands(&found, &moai_help);
+        assert!(missing.is_empty(), "{name} names commands or flags this binary lacks:\n{}", missing.join("\n"));
+        // 이름을 받는 `pstack show` 는 그 이름이 품은 표에서 풀려야 한다 — 플레이북이 이름을 바꾸면 글이 가리키는 곳이 없어진다.
+        for pname in pstack_names(&found) {
+            let out = run_moai(&["pstack".into(), "show".into(), pname.clone()]);
+            assert!(out.status.success(), "{name} names `moai pstack show {pname}`, which this binary cannot resolve");
+        }
     }
     // 어댑터가 대는 명령 몇 개는 못박아 둔다 — 글이 그것을 안 대게 되면 이 시험이 읽는 곳이 어긋난 것이다.
     let chains = command_chains(tree.text(MOAI));
@@ -866,17 +988,63 @@ fn every_moai_command_the_texts_name_exists() {
         let want: Vec<String> = want.into_iter().map(str::to_string).collect();
         assert!(chains.contains(&want), "moai.md no longer names `moai {}`", want.join(" "));
     }
+    // 글이 가리키는 플레이북 경로도 사본에 있어야 한다.
+    assert!(Tree::load().files.contains_key(PLAYBOOK), "{PLAYBOOK} is not in the copy");
 }
 
 #[test]
 fn a_command_that_does_not_exist_is_named() {
-    let text = "Run `moai no-such-command --json`, then:\n\n```\nmoai pstack no-such-sub <name>\n```\n\nThen `moai pstack path` and `moai note <id> 'x'`.\nThe moai changes nothing.\n";
-    let chains = command_chains(text);
-    assert_eq!(chains.len(), 4, "{chains:?}");
-    let missing = missing_commands(&chains, &moai_help);
+    let text = "Run `moai no-such-command --json`, then:\n\n```\nmoai pstack no-such-sub <name>\nMOAI_HERE=1 moai -C \"<root>\" show --no-such-flag <id>\n```\n\nThen `moai pstack\nshow nope-name` and `moai note <id> 'x'`.\nThe moai changes nothing.\nAn alias works: `moai backlog ls`.\n";
+    let found = spans(text);
+    assert_eq!(found.len(), 6, "{found:#?}");
+    let missing = missing_commands(&found, &moai_help);
     assert!(missing.iter().any(|m| m.contains("no-such-command")), "{missing:?}");
     assert!(missing.iter().any(|m| m.contains("pstack") && m.contains("no-such-sub")), "{missing:?}");
-    assert_eq!(missing.len(), 2, "{missing:?}");
+    assert!(missing.iter().any(|m| m.contains("--no-such-flag")), "{missing:?}");
+    assert_eq!(missing.len(), 3, "{missing:?}"); // `backlog ls` is an alias and a wrapped span is read
+    // 접힌 코드의 이름도 읽힌다.
+    assert!(pstack_names(&found).contains("nope-name"), "{:?}", pstack_names(&found));
+    let out = run_moai(&["pstack".into(), "show".into(), "nope-name".into()]);
+    assert!(!out.status.success());
+}
+
+/// split.md 가 "Multi-phase plan step N" 으로 대는 걸음이 사본의 플레이북에 있다 — 동기화가 걸음을 세로 쪼개거나 합치면 글의 번호가
+/// 엉뚱한 걸음을 가리킨다.
+fn cited_steps(text: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for part in text.split("Multi-phase plan step").skip(1) {
+        let head = part.split(')').next().unwrap_or("").split('\n').next().unwrap_or("");
+        for w in head.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()) {
+            if w.chars().all(|c| c.is_ascii_digit()) || w == "Reply" {
+                out.insert(w.to_string());
+            }
+        }
+    }
+    out
+}
+
+fn steps_missing(split: &str, playbook: &str) -> Vec<String> {
+    cited_steps(split)
+        .into_iter()
+        .filter(
+            |n| if n == "Reply" { !playbook.contains("**Reply:**") } else { !playbook.contains(&format!("\n{n}. ")) },
+        )
+        .collect()
+}
+
+#[test]
+fn the_steps_split_md_cites_are_in_the_playbook() {
+    let tree = Tree::load();
+    let split = std::fs::read_to_string(root().join(SPLIT_GUIDE)).unwrap();
+    let cited = cited_steps(&split);
+    for n in ["1", "2", "3", "4", "5", "Reply"] {
+        assert!(cited.contains(n), "split.md no longer cites step {n} of the playbook");
+    }
+    let missing = steps_missing(&split, tree.text(PLAYBOOK));
+    assert!(missing.is_empty(), "split.md cites steps the pinned playbook lacks: {missing:?}");
+    // 사본이 걸음을 잃으면 붉다.
+    let cut = tree.text(PLAYBOOK).replace("\n5. ", "\n5) ").replace("**Reply:**", "Reply:");
+    assert_eq!(steps_missing(&split, &cut), vec!["5".to_string(), "Reply".to_string()]);
 }
 
 #[test]
