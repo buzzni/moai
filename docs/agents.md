@@ -765,7 +765,7 @@ puts the same lines in the same place, or assembles the message with
 ### In cmux
 
 When the supervisor runs inside a [cmux](https://github.com/manaflow-ai/cmux)
-tab (`$CMUX_SURFACE_ID` is set and `$TMUX` is not) and the `moai-cmux` skill is
+tab (`$CMUX_SURFACE_ID` is set, and `$TMUX` and `HERDR_ENV` are not) and the `moai-cmux` skill is
 planted (`moai skill install --with moai-cmux`), it loads that skill and works on
 the workers' tabs of your cmux (moai-p5sz). Running tmux inside a cmux tab is
 tmux's case — what is typed there goes to tmux; a supervisor started with

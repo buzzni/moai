@@ -410,7 +410,7 @@ takes their reports back the same way. Inside tmux the supervisor can also clear
 paste into and — once the person says yes — open worker panes (`moai-tmux`),
 inside cmux 0.65.0 or later the same with tabs (`moai-cmux`), inside herdr 0.8.0 or
 later the same with panes (`moai-herdr`, which finds a worker's pane through herdr's
-Claude Code integration, and also runs Codex workers), and inside a
+Claude Code integration, and runs Codex workers too), and inside a
 Saycode session the same through Saycode's sessions (`moai-saycode`), which comes
 first.
 When the sessions die together — a restart, an OOM kill — and the person asks to
