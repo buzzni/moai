@@ -424,7 +424,6 @@ const INHERITED: &[&str] = &[
     "`readonly: true`",
     "`readonly: false`",
     "`environment: \"local\"`",
-    "`cloud_base_branch: <b>`",
     "`run_in_background: true`",
     "`resume`",
     "`file_attachments`",
