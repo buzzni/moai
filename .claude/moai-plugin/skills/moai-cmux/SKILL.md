@@ -11,8 +11,9 @@ This is the supervisor's (`moai-supervise`) companion **when it runs inside cmux
 Claude Code's agent teams, and the `tmux` on that `PATH` is cmux in disguise — it passes
 `set-option` by and refuses `load-buffer`. Inside a real tmux — one running in a cmux tab
 included — what you type goes to tmux: that is `moai-tmux`, and none of this applies.
-**Inside herdr** — `HERDR_ENV` is `1` in its shell, a herdr run in a cmux tab included — what you
-type goes to herdr: that is `moai-herdr`, and none of this applies either.
+**Inside herdr** — `HERDR_ENV` is `1` in its shell and `$TMUX` is not set or is that stand-in, a herdr
+run in a cmux tab included — what you type goes to herdr:
+that is `moai-herdr`, and none of this applies either. A real tmux inside herdr (any other `$TMUX`) is `moai-tmux`'s.
 Outside tmux, herdr and cmux none of this applies: the supervisor works through messages
 and the person alone. The cmux app here is **the person's own**: every workspace they have lives
 in it, and every surface you touch is a tab they are looking at.

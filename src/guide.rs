@@ -3792,7 +3792,7 @@ description: Use in Claude Code together with moai-supervise when the supervisor
 
 This is the supervisor's (`moai-supervise`) companion **when it runs inside tmux** — `$TMUX`
 is set in its shell. Without `$TMUX` none of this applies: the supervisor works through
-messages and the person — or, inside cmux, through `moai-cmux`. Nor does it apply when `$TMUX`
+messages and the person — or, inside cmux or herdr, through `moai-cmux` or `moai-herdr`. Nor does it apply when `$TMUX`
 starts with `/tmp/cmux-`: that is cmux's own stand-in (`cmux claude-teams` sets it), and its
 `tmux` is cmux in disguise — that is `moai-cmux`'s, or `moai-herdr`'s when `HERDR_ENV` is `1`. The tmux server here is **the
 person's own**: every session they have lives on it, and every pane you touch is one they are
@@ -4389,7 +4389,7 @@ If any check is unclear or any input is refused, do not type again; ask the pers
 ///
 /// **tmux 가 이긴다.** cmux 탭 안에서 tmux 를 돌리면 `$TMUX` 와 `CMUX_SURFACE_ID` 가 함께 서는데, 그 셸에서 친 것은 tmux
 /// 칸으로 간다 — 그때는 `moai-tmux` 이고 이 글은 서지 않는다. 짝([`SESSIONS`])도 같은 차례로 칸을 고른다. 다만
-/// `/tmp/cmux-` 로 여는 `$TMUX` 는 cmux 가 세운 가짜라 cmux 다(moai-xpa8.1vt, 까닭은 [`SESSIONS`]).
+/// `/tmp/cmux-` 로 여는 `$TMUX` 는 cmux 가 세운 가짜라 cmux 다(moai-xpa8.1vt, 까닭은 [`SESSIONS`]). 단 `HERDR_ENV` 가 `1` 이면 herdr 다(moai-0gl4).
 ///
 /// **surface 는 언제나 짝에서 찾은 UUID 로, `--surface` 를 붙여 겨눈다.** 빼면 cmux 가 `CMUX_SURFACE_ID`(감독 제 탭)에
 /// 친다. `surface:N` 은 cmux 가 물을 때마다 짓는 이름이라 다시 서면 안 남는다. 닫기(`close-*`)·`--force`·포커스 옮기기는
@@ -4436,8 +4436,9 @@ This is the supervisor's (`moai-supervise`) companion **when it runs inside cmux
 Claude Code's agent teams, and the `tmux` on that `PATH` is cmux in disguise — it passes
 `set-option` by and refuses `load-buffer`. Inside a real tmux — one running in a cmux tab
 included — what you type goes to tmux: that is `moai-tmux`, and none of this applies.
-**Inside herdr** — `HERDR_ENV` is `1` in its shell, a herdr run in a cmux tab included — what you
-type goes to herdr: that is `moai-herdr`, and none of this applies either.
+**Inside herdr** — `HERDR_ENV` is `1` in its shell and `$TMUX` is not set or is that stand-in, a herdr
+run in a cmux tab included — what you type goes to herdr:
+that is `moai-herdr`, and none of this applies either. A real tmux inside herdr (any other `$TMUX`) is `moai-tmux`'s.
 Outside tmux, herdr and cmux none of this applies: the supervisor works through messages
 and the person alone. The cmux app here is **the person's own**: every workspace they have lives
 in it, and every surface you touch is a tab they are looking at.
@@ -4866,7 +4867,7 @@ not type: tell the person which pane holds what.";
 /// 잇지 않고, 같은 값을 두 칸이 대면 둘 다 칸이 없다. `agent_session` 이 없는 칸은 herdr 의 Claude 통합이 안 깔린 기계라 짝이
 /// 없다 — 깔 것은 사람이다(그 명령이 `~/.claude/settings.json` 을 고친다).
 ///
-/// **차례는 Saycode → tmux → herdr → cmux 다.** `HERDR_ENV` 가 `1` 이고 `$TMUX` 가 안 섰을 때 이 글이 선다. herdr 칸 안에서
+/// **차례는 Saycode → tmux → herdr → cmux 다.** `HERDR_ENV` 가 `1` 이고 `$TMUX` 가 안 섰거나 cmux 의 가짜(`/tmp/cmux-…`)일 때 이 글이 선다. herdr 칸 안에서
 /// 돈 진짜 tmux 에 친 것은 tmux 로 간다(`moai-tmux`, [`cmux`] 의 "tmux 가 이긴다"와 같다). cmux 탭 안에서 돈 herdr 에 친 것은
 /// herdr 로 간다 — `moai-cmux` 의 첫 문단이 `HERDR_ENV` 가 `1` 이면 물러선다.
 ///
@@ -10483,6 +10484,18 @@ stop sending outside work while a release runs",
         }
         assert!(herdr.contains("a `cmux claude-teams`\nsupervisor inside herdr is yours"), "moai-herdr 가 claude-teams 를 안 집는다");
         assert!(tmux.contains("or `moai-herdr`'s when `HERDR_ENV` is `1`"), "moai-tmux 가 가짜 TMUX 의 herdr 갈래를 안 댄다");
+        assert!(
+            tmux.contains("or, inside cmux or herdr, through `moai-cmux` or `moai-herdr`"),
+            "moai-tmux 의 `$TMUX` 없는 문장이 herdr 를 안 댄다"
+        );
+        assert!(
+            cmux.contains("is not set or is that stand-in, a herdr\nrun in a cmux tab included"),
+            "moai-cmux 의 herdr 문장이 가짜 TMUX 까지 herdr 로 읽지 않는다"
+        );
+        assert!(
+            cmux.contains("A real tmux inside herdr (any other `$TMUX`) is `moai-tmux`'s."),
+            "moai-cmux 의 herdr 문장이 herdr 안의 진짜 tmux 를 tmux 몫으로 안 가른다"
+        );
     }
 
     /// **`moai-herdr` 는 이름 댄 칸만 만지고, 읽기 전용 목록 말고는 칸 없이 부르지 않는다**(2026-12-01 사용자 결정,

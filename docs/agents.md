@@ -765,12 +765,13 @@ puts the same lines in the same place, or assembles the message with
 ### In cmux
 
 When the supervisor runs inside a [cmux](https://github.com/manaflow-ai/cmux)
-tab (`$CMUX_SURFACE_ID` is set, and `$TMUX` and `HERDR_ENV` are not) and the `moai-cmux` skill is
+tab (`$CMUX_SURFACE_ID` is set, `HERDR_ENV` is not `1`, and `$TMUX` is not set or is cmux's stand-in) and the `moai-cmux` skill is
 planted (`moai skill install --with moai-cmux`), it loads that skill and works on
 the workers' tabs of your cmux (moai-p5sz). Running tmux inside a cmux tab is
 tmux's case — what is typed there goes to tmux; a supervisor started with
 `cmux claude-teams` is cmux's case all the same, since that launcher's `$TMUX`
-(`/tmp/cmux-…`) is cmux's own stand-in. **It needs cmux 0.65.0 or
+(`/tmp/cmux-…`) is cmux's own stand-in — unless `HERDR_ENV` is `1`, and then it
+is herdr's case. **It needs cmux 0.65.0 or
 later**: the skill checks `cmux capabilities` once a round, and on an older cmux
 it tells you and goes on as if it were not there. Updating restarts cmux and
 every session in it, so when to update is yours.
@@ -828,11 +829,11 @@ forced, and drafts and permission prompts remain yours (moai-uzhx).
 ### In herdr
 
 When the supervisor runs inside a herdr
-pane (`HERDR_ENV` is `1` and `$TMUX` is not set) and the `moai-herdr` skill is
+pane (`HERDR_ENV` is `1` and `$TMUX` is not set or is cmux's `/tmp/cmux-…` stand-in) and the `moai-herdr` skill is
 planted ([optional skills](#optional-skills) — `moai skill install --with
 moai-herdr`), it loads that skill and works on the workers' panes of your own
-herdr (moai-hjy0). A herdr running in a cmux tab is herdr's case, since its
-shell says `HERDR_ENV`; a real tmux running inside a herdr pane is tmux's case —
+herdr (moai-hjy0). A herdr running in a cmux tab, or a supervisor started with `cmux claude-teams` inside
+herdr, is herdr's case, since its shell says `HERDR_ENV`; a real tmux running inside a herdr pane is tmux's case —
 what is typed there goes to tmux. When several of the skills stand, the order is
 Saycode, tmux, herdr, cmux. **It needs herdr 0.8.0 or later**: the skill checks
 `herdr --version` once a round, and on an older herdr it tells you and goes on as
