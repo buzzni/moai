@@ -225,8 +225,20 @@ impl Writing {
 /// 권하고 사용자 설정이 이긴다. **값은 moai 가 싣는 규칙의 이름뿐이다** — 규칙의 글은 스킬에 있고 여기는 고른 이름만
 /// 든다. 사람이 규칙을 써 넣는 길은 열지 않았다(2026-11-30 사용자 결정): 새 규칙은 moai 가 만들어 이 목록에 더한다.
 pub const SPLIT: &str = "split";
-pub const SPLIT_DEFAULT: &[(&str, &str)] = &[("rule", "default")];
+pub const SPLIT_DEFAULT: &[(&str, &str)] = &[("rule", "default"), ("forge", "local")];
 pub const SPLIT_RULES: &[&str] = &["default", "pstack"];
+/// 풀 요청(PR)의 실체를 고르는 낱말(moai-usre.26c) — `[split] forge`. 바이너리는 이 값으로 동작을 가르지 않는다: 읽는 것은
+/// 에이전트 글이고, 도구는 고른 이름만 댄다.
+pub const SPLIT_FORGES: &[&str] = &["local", "github"];
+
+/// `[split]` 의 키마다 받는 낱말 — 키를 모르면 `None`. [`Split::put`] 의 값 검사와 탈의 글이 이 하나로 간다.
+pub fn split_words(key: &str) -> Option<&'static [&'static str]> {
+    match key {
+        "rule" => Some(SPLIT_RULES),
+        "forge" => Some(SPLIT_FORGES),
+        _ => None,
+    }
+}
 
 /// 고른 규칙. **기본값이 이 설정 전의 moai 다** — 표가 없는 저장소는 무엇도 달라지지 않는다.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -236,6 +248,16 @@ pub enum SplitRule {
     Default,
     /// PR 하나가 단위다 — 의존 그래프, 단위마다 코드를 안 쓴 눈의 검증, 부모 가지에 쌓기, 아래에서부터 착지.
     Pstack,
+}
+
+/// PR 의 실체. **기본값이 이 설정 전의 moai 다** — 멤버 가지가 PR 이고 `--no-ff` 로 든다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Forge {
+    /// PR 은 멤버 가지다 — 병합이 착지다.
+    #[default]
+    Local,
+    /// PR 은 GitHub 의 풀 요청이다 — `gh` 로 열고 착지한다.
+    Github,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -258,7 +280,8 @@ impl Default for Split {
 pub enum SplitTrouble {
     NotATable { found: String },
     NotAWord { key: String, found: String },
-    NotARule { key: String, raw: String },
+    /// 키는 알지만 값이 그 키의 낱말([`split_words`])이 아니다.
+    NotAValue { key: String, raw: String },
     UnknownKey { key: String },
     NotQuoted { key: String, raw: String, line: usize },
 }
@@ -270,23 +293,32 @@ impl Split {
             other => unreachable!("invalid split rule: {other}"),
         }
     }
+    pub fn forge(&self) -> Forge {
+        match self.values["forge"].as_str() {
+            "local" => Forge::Local,
+            "github" => Forge::Github,
+            other => unreachable!("invalid split forge: {other}"),
+        }
+    }
     fn put(
         &mut self,
         key: &str,
         word: Option<&str>,
         found: impl FnOnce() -> String,
     ) -> Result<&'static str, SplitTrouble> {
-        if key != "rule" {
+        let Some(words) = split_words(key) else {
             return Err(SplitTrouble::UnknownKey { key: key.into() });
-        }
+        };
         let Some(word) = word else {
             return Err(SplitTrouble::NotAWord { key: key.into(), found: found() });
         };
-        if !SPLIT_RULES.contains(&word) {
-            return Err(SplitTrouble::NotARule { key: key.into(), raw: word.into() });
+        if !words.contains(&word) {
+            return Err(SplitTrouble::NotAValue { key: key.into(), raw: word.into() });
         }
-        self.values.insert("rule", word.into());
-        Ok("rule")
+        // 키는 `SPLIT_DEFAULT` 의 것이다 — `values` 의 키가 `&'static str` 이라 낱말 목록 쪽 철자를 쓴다.
+        let key = SPLIT_DEFAULT.iter().map(|&(k, _)| k).find(|&k| k == key).expect("split_words knows only default keys");
+        self.values.insert(key, word.into());
+        Ok(key)
     }
     pub fn with_repo(&self, repo: &[crate::config::ModelEntry]) -> (Self, Vec<SplitTrouble>) {
         layered(
@@ -4511,7 +4543,7 @@ mod tests {
         assert_eq!(
             problems,
             [
-                SplitTrouble::NotARule { key: "rule".into(), raw: "PStack".into() },
+                SplitTrouble::NotAValue { key: "rule".into(), raw: "PStack".into() },
                 SplitTrouble::UnknownKey { key: "future".into() },
             ]
         );
@@ -4545,6 +4577,59 @@ mod tests {
             let rule = split.rule();
             assert!(!seen.contains(&rule), "{word} 가 다른 낱말과 같은 규칙으로 읽힌다");
             seen.push(rule);
+        }
+    }
+
+    /// `forge` 는 `rule` 곁의 둘째 키다 — 기본은 `local`, 저장소가 권하고 사람이 이긴다, 키마다 틀린 값을 제 낱말로 댄다
+    /// (moai-usre.26c). 같은 표의 `rule` 은 `forge` 의 탈에 버려지지 않는다.
+    #[test]
+    fn split_forge_is_a_second_key_layered_like_rule() {
+        let parse = |src: &str| Doc::parse(src).unwrap().split();
+        assert_eq!(Split::default().forge(), Forge::Local);
+        assert_eq!(Split::default().values["forge"], "local");
+        let (github, problems) = parse("[split]\nforge = \"github\"\n");
+        assert!(problems.is_empty());
+        assert_eq!((github.forge(), github.rule()), (Forge::Github, SplitRule::Default));
+        assert_eq!(github.written, ["forge"]);
+        // 틀린 값 하나가 같은 표의 옆 키를 버리지 않고, 모르는 키 경고가 `forge` 에 서지 않는다.
+        for bad in ["\"gitlab\"", "\"GitHub\""] {
+            let (split, problems) = parse(&format!("[split]\nrule = \"pstack\"\nforge = {bad}\n"));
+            assert_eq!((split.rule(), split.forge()), (SplitRule::Pstack, Forge::Local));
+            assert_eq!(problems.len(), 1, "{bad}");
+            assert!(matches!(&problems[0], SplitTrouble::NotAValue { key, .. } if key == "forge"), "{bad}");
+        }
+        let (split, problems) = parse("[split]\nrule = \"pstack\"\nforge = 1\n");
+        assert_eq!((split.rule(), split.forge()), (SplitRule::Pstack, Forge::Local));
+        assert_eq!(problems, [SplitTrouble::NotAWord { key: "forge".into(), found: "integer".into() }]);
+
+        let repo = |src: &str| crate::config::Config::parse(&format!("prefix = \"a\"\n{src}")).unwrap().split;
+        let (layered, problems) = Split::default().with_repo(&repo("[split]\nforge = \"github\"\n"));
+        assert!(problems.is_empty());
+        assert_eq!((layered.forge(), layered.repo.as_slice()), (Forge::Github, ["forge".to_string()].as_slice()));
+        // 사람이 `local` 을 적었으면 저장소의 `github` 가 진다 — 키마다 제 출처를 든다.
+        let (mine, _) = parse("[split]\nrule = \"pstack\"\nforge = \"local\"\n");
+        let (layered, _) = mine.with_repo(&repo("[split]\nforge = \"github\"\n"));
+        assert_eq!((layered.forge(), layered.repo.len(), layered.written.len()), (Forge::Local, 0, 2));
+        // 사람이 `rule` 만, 저장소가 `forge` 만 적었으면 둘 다 선다.
+        let (mine, _) = parse("[split]\nrule = \"pstack\"\n");
+        let (layered, _) = mine.with_repo(&repo("[split]\nforge = \"github\"\n"));
+        assert_eq!((layered.rule(), layered.forge()), (SplitRule::Pstack, Forge::Github));
+        assert_eq!((layered.written.as_slice(), layered.repo.as_slice()), (["rule".to_string()].as_slice(), ["forge".to_string()].as_slice()));
+        // 저장소의 따옴표 없는 값은 한 줄로 알리고 기본으로 돈다.
+        let (layered, problems) = Split::default().with_repo(&repo("[split]\nforge = github\n"));
+        assert_eq!(layered.forge(), Forge::Local);
+        assert_eq!(problems, [SplitTrouble::NotQuoted { key: "forge".into(), raw: "github".into(), line: 3 }]);
+    }
+
+    #[test]
+    fn every_split_forge_word_reads_as_its_own_forge() {
+        let mut seen = Vec::new();
+        for &word in SPLIT_FORGES {
+            let mut split = Split::default();
+            assert_eq!(split.put("forge", Some(word), String::new), Ok("forge"), "{word}");
+            let forge = split.forge();
+            assert!(!seen.contains(&forge), "{word} 가 다른 낱말과 같은 forge 로 읽힌다");
+            seen.push(forge);
         }
     }
 
