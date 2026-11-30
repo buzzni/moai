@@ -151,7 +151,7 @@ pub fn picked<'a>(all: &'a [Skill], optional: &[&str]) -> Vec<&'a Skill> {
 /// **이름은 지우지 않는다.** 스킬을 걷어도 줄은 남긴다 — 빼면 그 판이 심은 디렉터리를 다음 판이 못 알아본다. 지금 심는
 /// 스킬과 그 파일이 모두 여기 들었는지는 시험이 잰다(`cmd::skill::tests::every_planted_skill_is_on_the_list`).
 pub const EVER_PLANTED: [(&str, &[&str]); 9] = [
-    ("moai", &["SKILL.md", "references/commands.md"]),
+    ("moai", &["SKILL.md", "references/commands.md", "references/split-pstack.md"]),
     (
         "moai-supervise",
         &[
@@ -214,7 +214,12 @@ pub fn skills() -> Vec<Skill> {
     vec![
         Skill {
             name: main,
-            files: vec![("SKILL.md", crate::guide::skill()), ("references/commands.md", crate::guide::reference())],
+            files: vec![
+                ("SKILL.md", crate::guide::skill()),
+                ("references/commands.md", crate::guide::reference()),
+                // 일 나누는 규칙이 pstack 일 때 갈래 3 이 보내는 곳(moai-bpz4.zuh). 세 벤더가 다 계획하므로 이 스킬에 선다.
+                ("references/split-pstack.md", crate::guide::split_pstack()),
+            ],
             claude_only: false,
         },
         // 감독 스킬은 따로 선다 — `moai` 스킬에 섞으면 감독의 낱말에 `moai` 가 불려 오고, 일꾼이 `moai` 를 부를 때마다

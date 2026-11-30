@@ -119,8 +119,19 @@ moai add --from - <<'PLAN'
 # Epic title
 - [p1] first issue #enhancement
 - [p2] second issue
+  after: 1
 PLAN
 ```
+
+An `after:` line right under an issue names what blocks it — the number of an issue in
+the same epic (1 is the first) or an existing id, separated by commas. It becomes
+`blocked_by`, the same as `moai link`; leave it out when nothing waits.
+
+**Read the split rule first.** `moai split --json` names the rule the person or the
+repository chose. `default` is what this fork describes. Under `pstack`, split as
+`references/split-pstack.md` beside this file says — one issue is one pull request, in
+landing order, with `after:` lines for the dependency graph. Asking once, the milestone
+and the deadline below stand under either rule.
 
 **A running milestone is the person's to fill.** When one is running, ask in the same
 breath as the plan whether this bundle belongs in it, and attach it only on a yes —

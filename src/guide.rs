@@ -594,8 +594,19 @@ moai add --from - <<'PLAN'
 # Epic title
 - [p1] first issue #enhancement
 - [p2] second issue
+  after: 1
 PLAN
 ```
+
+An `after:` line right under an issue names what blocks it — the number of an issue in
+the same epic (1 is the first) or an existing id, separated by commas. It becomes
+`blocked_by`, the same as `moai link`; leave it out when nothing waits.
+
+**Read the split rule first.** `moai split --json` names the rule the person or the
+repository chose. `default` is what this fork describes. Under `pstack`, split as
+`references/split-pstack.md` beside this file says — one issue is one pull request, in
+landing order, with `after:` lines for the dependency graph. Asking once, the milestone
+and the deadline below stand under either rule.
 
 **A running milestone is the person's to fill.** When one is running, ask in the same
 breath as the plan whether this bundle belongs in it, and attach it only on a yes —
@@ -625,6 +636,94 @@ stdin, and only `--from <file>` reads a file. `--body -` and `--from -` cannot b
 read stdin, so either put the plan in a file and stream the body —
 `moai add --from plan.md --body -` — or keep the plan on stdin and pass the body as
 text — `moai add --from - --body '<text>'`."#;
+
+/// pstack 규칙의 계획 글(moai-bpz4.zuh) — `moai` 스킬 곁의 `references/split-pstack.md`. `[split] rule = "pstack"` 일 때만
+/// 읽힌다: 갈래 3([`FORKS`])과 `/moai-plan` 이 이 파일로 보낸다. 기본 규칙의 글은 그대로다.
+///
+/// Lauren Tan 의 pstack(Cursor `pstack` 플러그인의 multi-phase plan·sequence-verifiable-units)을 moai 의 낱말로 옮겼다 —
+/// 계획 파일 대신 에픽과 멤버, 의존 그래프 대신 `after:` 줄(`blocked_by`), 체크박스 대신 멤버 본문의 검증 절.
+const SPLIT_PSTACK: &str = r#"# Splitting by the pstack rule
+
+Read this when `moai split --json` says `"rule": "pstack"`. It replaces fork 3's "one epic
+plus three to seven issues" in `references/commands.md`; asking the person once, the
+running milestone and the deadline stand as fork 3 says. The rule follows Lauren Tan's
+pstack: **one pull request is one change with its own evidence.**
+
+## The unit
+
+- **One member is one pull request** — one change a reviewer can check on its own, with
+  its own evidence. A member that needs two unrelated proofs is two members.
+- **The epic is the program** — why these changes land together and in what order.
+  There is no count to hit: as many members as there are separately verifiable changes.
+- **Skip the plan** when the change is one or two files with an obvious approach: say
+  so and make one issue.
+- Settle an open question with a quick prototype before planning. Ask the person only
+  what no run can settle — a product or preference call.
+
+## Order and the dependency graph
+
+- Write the members in **landing order** — the order they merge.
+- Under a member that builds on another, put an `after:` line: the number of the issue
+  it waits on in the same epic (1 is the first) or an existing id. It becomes
+  `blocked_by`.
+- **A member with no `after:` is independent.** It branches from the base branch and
+  lands on its own, side by side with the others.
+- **A member with one `after:` stacks** on that issue's branch. It can start once that
+  issue is picked up — `moai ready --json` lists it under `stackable` with the parent in
+  `on` — and it lands after the parent.
+- Draw an edge only where the code builds on the other change, not to impose an order
+  you merely prefer. Each edge serialises work.
+- Two members that would edit the same file without building on each other become one
+  member or get an `after:` — otherwise they collide at merge.
+
+```sh
+moai add --from plan.md --body - <<'EPIC'
+<the epic body below>
+EPIC
+```
+
+with `plan.md`:
+
+```
+# Snapshot recovery
+- [p1] write the snapshot atomically
+- [p1] recover a truncated last line
+  after: 1
+- [p2] report recovered lines in status
+  after: 2
+- [p2] document the snapshot format
+```
+
+## The epic body
+
+Besides the usual sections, open with the members in landing order and the graph in
+one list — which are independent, which stack on which, and the files each may touch.
+Name the **review-gated** members (below) and what stays unproven after the last one
+lands.
+
+## Each member's body
+
+Pass the bodies separately (`moai edit <member> -b -`). Each has these sections:
+
+- **Depends on** — the `after:` targets and what it builds on in them; `none` for an
+  independent member.
+- **Files** — the files it may touch. Members that run side by side share none.
+- **The change** — the one change it builds.
+- **What you will see** — the observable result once it lands.
+- **Verification** — three boxes. A member is verified only when all three are ticked:
+  - `- [ ] unit` — the tests that prove it.
+  - `- [ ] live` — drive the real surface (the CLI, the screen, the API) through a
+    concrete scenario with a pass predicate. Tests alone are not enough.
+  - `- [ ] perf` — the metric, the probe, the baseline measured on the base branch first
+    and the number that fails; `n/a: <why>` when nothing measurable moves.
+- **Review-gated** — `yes` when the change alters an interaction a person uses; it then
+  waits for the person's review before it lands. Otherwise `no`.
+"#;
+
+/// [`SPLIT_PSTACK`] — `moai` 스킬이 `references/split-pstack.md` 로 심는다.
+pub fn split_pstack() -> String {
+    SPLIT_PSTACK.to_string()
+}
 
 /// 에이전트가 이슈에 적는 글의 모양(moai-j8aq). **권고다** — 어겨도 아무것도 막히지 않는다.
 /// 훅이 이것을 검사하지 않는 것은 결정이다(사용자, moai-mthy): 글 스타일 검사는 린트이고,
@@ -697,7 +796,7 @@ fn plan_core() -> String {
 
 fn plan_brief_draft() -> String {
     format!(
-        r#"Draft a plan from the interview record at <interview path> and the repository at <root>. Writing: <writing>. Work only in <plan dir>, the absolute task directory supplied by the caller; do not write to the tracker or change repository files.
+        r#"Draft a plan from the interview record at <interview path> and the repository at <root>. Writing: <writing>. Split: <split>. Under `pstack`, read <split reference> first and shape the plan by it: one member is one pull request, members in landing order, `after:` lines under a member for the dependency graph, and each body with the sections it names. Work only in <plan dir>, the absolute task directory supplied by the caller; do not write to the tracker or change repository files.
 {core}
 Write a plan file, an epic body file and one body file per member under <plan dir>. Preserve the mapping from each plan title to its body file. Return first `Model ran: anthropic/<your real model name>`, then `plan: <absolute file>`, `epic body: <absolute file>`, and for each member `<title> <low|medium|high> — <reason>; body: <absolute file>`. Return each unresolved decision as `gap: <what>`; do not ask the user.
 {rubric}"#,
@@ -1637,7 +1736,8 @@ Follow the repository's moai instructions — the moai block in `AGENTS.md`. Whe
 block is loaded, `moai init --print` prints it without writing anything; follow it.
 Search the manual with `moai wiki search`. Start with `moai status` and use `moai ready`
 to find work. For command details, the three forks, writing, hook rules, per-agent verbs,
-and closing steps, read `references/commands.md`.
+and closing steps, read `references/commands.md`. When `moai split --json` says
+`pstack`, split work as `references/split-pstack.md` says.
 "#
     )
 }
@@ -2271,9 +2371,9 @@ description: Plan a request, split an epic, or unfold a backlog with the plannin
 
 The host interviews the person, then a planning subagent drafts a grounded plan. The moai CLI never launches an agent.
 
-1. Read `moai models --json` and `moai writing --json`. Compare the `plan` identifier case-insensitively: a name containing `fable` qualifies; a name containing `opus` qualifies only when `effort_plan` is `xhigh` or `max`. All other names fail. On failure stop before interviewing or creating anything; print one line naming the keys to change (`plan` and, when needed, `effort_plan`), recommending `fable` or `opus` with `effort_plan = "xhigh"`. Identify the source from `written`, then `repo`, else default; the user config overrides repository recommendations. Never substitute a model automatically.
+1. Read `moai models --json`, `moai writing --json` and `moai split --json`. Compare the `plan` identifier case-insensitively: a name containing `fable` qualifies; a name containing `opus` qualifies only when `effort_plan` is `xhigh` or `max`. All other names fail. On failure stop before interviewing or creating anything; print one line naming the keys to change (`plan` and, when needed, `effort_plan`), recommending `fable` or `opus` with `effort_plan = "xhigh"`. Identify the source from `written`, then `repo`, else default; the user config overrides repository recommendations. Never substitute a model automatically.
 2. Inspect the repository, tracker and wiki for what can be learned without asking. Use `AskUserQuestion` to complete the interview: goal and done state, scope and exclusions, acceptance, protected areas and settled design, milestone (including explicit consent to join a running release or a new version), deadline and start, priority, review focus and risks. Ask follow-ups until decisions are settled. Never invent a start or deadline. No answer means no deadline.
-3. Create a unique task directory with `mktemp -d "<scratchpad>/plan.XXXXXXXX"` before an epic exists. Save the interview, including the person's answers verbatim, as `<plan dir>/interview.md`. Pass the absolute plan directory and interview path, root and `Writing:` detail to the subagent. Keep all drafts and combined bodies there, even after an epic is created; do not reuse the directory for another plan. Call `Agent(subagent_type: "general-purpose", model: <plan>, effort: <effort_plan>, description: "draft plan", prompt: <draft brief>)` with this brief. If `Agent` refuses the `plan` name (it takes only the names it can raise a subagent on), stop and tell the person which key to change, as in 1 — never substitute another model:
+3. Create a unique task directory with `mktemp -d "<scratchpad>/plan.XXXXXXXX"` before an epic exists. Save the interview, including the person's answers verbatim, as `<plan dir>/interview.md`. Pass the absolute plan directory and interview path, root, `Writing:` detail and `Split:` rule to the subagent; under `pstack` also pass the absolute path of the `moai` skill's `references/split-pstack.md` (beside this skill's directory, `../moai/references/split-pstack.md`). Keep all drafts and combined bodies there, even after an epic is created; do not reuse the directory for another plan. Call `Agent(subagent_type: "general-purpose", model: <plan>, effort: <effort_plan>, description: "draft plan", prompt: <draft brief>)` with this brief. If `Agent` refuses the `plan` name (it takes only the names it can raise a subagent on), stop and tell the person which key to change, as in 1 — never substitute another model:
 
 {brief}
 
@@ -7385,6 +7485,30 @@ stop sending outside work while a release runs",
             assert!(supervise.contains(head), "감독이 {head} 를 안 읽는다");
         }
         assert!(worker().contains(RAISE_HEAD), "일꾼이 {RAISE_HEAD} 를 안 낸다");
+    }
+
+    /// **pstack 계획 글은 기본 갈래 옆에 선다**(moai-bpz4.zuh). 갈래 3·`/moai-plan`·`moai` 스킬이 `moai split --json` 을
+    /// 읽고 그 파일로 보내며, 그 파일의 예시 계획은 `add --from` 이 실제로 읽는 꼴이다. AGENTS 블록은 안 바뀐다 — 바꾸면
+    /// 업데이트 뒤 모든 저장소의 `moai init --check` 가 낡았다고 한다.
+    #[test]
+    fn the_pstack_split_sits_beside_the_default_fork() {
+        let pointer = "references/split-pstack.md";
+        assert!(FORKS.contains("moai split --json") && FORKS.contains(pointer), "갈래 3 이 규칙을 안 읽는다");
+        assert!(skill().contains(pointer));
+        assert!(plan().contains("moai split --json") && plan().contains("../moai/references/split-pstack.md"));
+        assert!(plan_brief_draft().contains("Split: <split>") && plan_brief_draft().contains("<split reference>"));
+        assert!(!agents().contains("pstack") && !agents().contains("moai split"), "AGENTS 블록이 바뀌었다");
+        let text = split_pstack();
+        for must in ["after:", "stackable", "landing order", "- [ ] unit", "- [ ] live", "- [ ] perf", "Review-gated"] {
+            assert!(text.contains(must), "pstack 글에 {must} 가 없다");
+        }
+        // 예시 계획 — `plan.md` 뒤의 울타리 안 글을 계획으로 읽는다.
+        let after_name = &text[text.find("with `plan.md`:").expect("예시 계획이 없다")..];
+        let open = after_name.find("```\n").unwrap() + 4;
+        let close = open + after_name[open..].find("```").unwrap();
+        let drafts = crate::draft::parse_as(&after_name[open..close], crate::draft::Shape::Plan, crate::i18n::Lang::En)
+            .expect("예시 계획이 안 읽힌다");
+        assert!(drafts.iter().any(|d| !d.after.is_empty()), "예시 계획에 의존이 없다");
     }
 
     #[test]

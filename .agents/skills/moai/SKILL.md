@@ -11,4 +11,5 @@ Follow the repository's moai instructions — the moai block in `AGENTS.md`. Whe
 block is loaded, `moai init --print` prints it without writing anything; follow it.
 Search the manual with `moai wiki search`. Start with `moai status` and use `moai ready`
 to find work. For command details, the three forks, writing, hook rules, per-agent verbs,
-and closing steps, read `references/commands.md`.
+and closing steps, read `references/commands.md`. When `moai split --json` says
+`pstack`, split work as `references/split-pstack.md` says.
