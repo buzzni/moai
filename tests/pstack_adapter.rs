@@ -449,11 +449,15 @@ fn check_adapter(tree: &Tree, out: &mut Vec<String>) {
         }
     }
     let (claude_cells, moai_cells) = (first_cells(claude), first_cells(moai));
-    for cell in &claude_cells {
-        if !moai_cells.contains(cell) && !INHERITED.contains(cell) {
-            out.push(format!(
-                "claude-code.md has a row `{cell}` that moai.md neither answers nor takes as it is — add a row to moai.md or list it in INHERITED"
-            ));
+    // 같은 이름의 절 안에서 견준다 — 다른 절(Divergences)에 같은 글자가 있어도 그 절의 줄이 지워지면 붉어진다.
+    for h in headings(claude) {
+        let here = first_cells(section(moai, h));
+        for cell in first_cells(section(claude, h)) {
+            if !here.contains(&cell) && !INHERITED.contains(&cell) {
+                out.push(format!(
+                    "claude-code.md has a row `{cell}` under `{h}` that moai.md neither answers there nor takes as it is — add a row to moai.md or list it in INHERITED"
+                ));
+            }
         }
     }
     for cell in INHERITED {
@@ -699,4 +703,13 @@ fn a_cursor_word_in_a_team_kit_skill_is_read_too() {
     let tree = tree.with(MOAI, |t| t.replace("`AskQuestion`", "`AskNothing`"));
     let problems = drift(&tree);
     assert!(says(&problems, &["AskQuestion", "deslop"]), "{problems:?}");
+}
+
+#[test]
+fn a_row_moved_to_another_section_does_not_count() {
+    // Bugbot 의 줄이 Cursor-only features 에서 지워져도 Divergences 의 같은 글자가 대신하지 못한다.
+    let tree =
+        Tree::load().with(MOAI, |t| t.replace("| Bugbot | With forge `github`", "| Bugbots | With forge `github`"));
+    let problems = drift(&tree);
+    assert!(says(&problems, &["`Bugbot`", "## Cursor-only features"]), "{problems:?}");
 }

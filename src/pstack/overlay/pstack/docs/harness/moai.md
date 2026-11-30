@@ -10,7 +10,7 @@ State lives in moai. The tracker (`moai`, backed by `.moai/issues.jsonl`) holds 
 
 | Cursor | moai |
 | --- | --- |
-| `AskQuestion` | `AskUserQuestion` stays for the three things you ask: before you pick up a row that is someone else's or nobody's (hook rule 5), a plan before it becomes an epic (`/moai-plan`), and the budget question of `setup-pstack`, a skill the person started to be asked. Everything else you can undo, so choose, then say what you chose and why. When the message that started you says `Person: away`, ask nothing: choose by your own recommendation and leave a `Decided alone:` note (see Tracker). |
+| `AskQuestion` | `AskUserQuestion` stays for the three things you ask: before you pick up a row that is someone else's or nobody's (hook rule 5), a plan before it becomes an epic (`/moai-plan`), and the questions of `setup-pstack` (budget, roles, offers), a skill the person started to be asked. Everything else you can undo, so choose, then say what you chose and why. What cannot be undone stops, as the stop rule in Tracker says, with or without `Person: away`. When the message that started you says `Person: away`, ask nothing: choose by your own recommendation and leave a `Decided alone:` note (see Tracker). |
 | Open a todolist, or copy steps into the todolist tool | A `Playbook:` note on the issue you hold. See Tracker. Never `TodoWrite`. |
 | Run another pstack skill (`/name` or "the **name** skill") | `Read` `<pstack>/skills/<name>/SKILL.md` and follow it, or print it with `moai pstack show <name>`. When you tell the user to type one, do not write `/pstack:<name>`. Write `moai pstack show <name>`. The one command the user types is `/moai-pstack`, which stands where `/poteto-mode` stands. |
 
@@ -57,7 +57,7 @@ pstack's role names below are the left column. Each is a line in the rule `setup
 - Detect. Run `moai models` and show its table with where each value came from. The detected models are still the `model` values the `Agent` tool lists.
 - Budget. Ask for `large`, `medium`, or `small` as written, unless the message says `Person: away`. Then ask nothing and leave the current values. moai has nowhere to record the budget, so a re-run asks again. Move `effort`, `effort_complex`, `effort_plan`, and `review_grade` along the ladder `xhigh`, `high`, `medium`, `low`. Start from moai's built-in value of each key: `effort` is `medium`, `effort_complex` is `high`, `effort_plan` is `xhigh`, and `review_grade` is `xhigh`. `large` keeps it, `medium` lowers it one step, `small` lowers it two, and a value at the bottom stays there.
 - Write. Edit the `[models]` table of the file at `path` in `moai models --json`, by hand, because `moai models` only reads. The four level keys take the budget's values on every run, so a second run with another budget changes them. Keep every model key, every other table, and every other line of the file. Never write a file under `~/.claude/rules/`.
-- Offers. Steps 7 and 8, the verification skill and the formal verification skill, stand as written. Offer once each and move on after a no.
+- Offers. Steps 7 and 8, the verification skill and the formal verification skill, stand as written. Offer once each and move on after a no. A role changed in step 3(c) is written to its matching moai key. moai writes neither `inherit-parent` nor `auto`: to drop a role to its default, leave its key out.
 
 ## Paths
 
@@ -99,7 +99,7 @@ A decision row is one note, with the phase, the decision, the reason, the eviden
 moai note <id> 'Decision: <phase> | <decision> | <why> | <evidence> | <result>'
 ```
 
-The `start` row has the same shape. Its phase is `start`. Its decision names the span of earlier notes this run did not write, and its evidence names this run. The note carries its own timestamp, so there is no `ts` cell. Everything else in show-me-your-work stands, including the audit and the cross-model review.
+The `start` row has the same shape. Its phase is `start`. Its decision names the span of earlier notes this run did not write, and its evidence names this run. The note carries its own timestamp, so there is no `ts` cell. Everything else in show-me-your-work stands, including the audit. The cross-model review stands as far as the `Agent` tool reaches: it reaches Claude models only, so use the `review` role and say that no other vendor was reachable. Never start another agent program for review (`AGENTS.md`).
 
 When the message that started you says `Person: away`, the person is asleep and has delegated. Upstream's worker rule says never to call a tool that shows a person a question, and this is the same side of it. Decide by your own recommendation, then leave a note on the issue.
 
@@ -107,7 +107,7 @@ When the message that started you says `Person: away`, the person is asleep and 
 moai note <id> 'Decided alone: <what you chose> — <why>, and what the other way was'
 ```
 
-Stop only for what cannot be undone: deleting what is not yours, rewriting history someone else has, a release, or anything outside the repository. This is upstream `worker.md`'s list (a deploy, deleted data, a force-push to a shared branch, a message to someone outside the run) in moai's words. Upstream's Autonomy section lets other external actions proceed, such as team chat or ticket updates. In moai, anything outside the repository that you cannot undo waits.
+Stop only for what cannot be undone: deleting data or files that are not yours, rewriting history someone else has, a release, or anything outside the repository. This is upstream `worker.md`'s list (a deploy, deleted data, a force-push to a shared branch, a message to someone outside the run) in moai's words. Upstream's Autonomy section lets other external actions proceed, such as team chat or ticket updates. In moai, anything outside the repository that you cannot undo waits.
 
 ## Forge
 
@@ -118,7 +118,7 @@ Stop only for what cannot be undone: deleting what is not yours, rewriting histo
 | pstack | moai |
 | --- | --- |
 | Opening a PR | Small commits on `worktree-<id>`, each with the issue id in its subject. Write the title and the body once, as one note on the unit: the first line `PR: type(scope): subject`, then the `##` headings of Opening a PR, in order, 40 lines at most. |
-| Landing it | Land only code that was tested on the base it lands on. First merge the base branch into the unit's own worktree (`git -C <root>/.worktrees/<id> merge <base branch>`), resolve conflicts there, and run the repository's own test command there, never in the shared root. Then, in the base branch's checkout, merge in one call, never with `--no-commit`: `git merge --no-ff worktree-<id> -m "<type(scope): subject> (<id>)"`. Where the repository states its own merge subject, use it. Never squash. |
+| Landing it | Land only code that was tested on the base it lands on. First merge the base branch into the unit's own worktree (`git -C <root>/.worktrees/<id> merge <base branch>`), resolve conflicts there, and run the repository's own test command there, never in the shared root. Take the patch id again (`git diff <base branch>...HEAD | git patch-id --verbatim`). The same id keeps the unit's `Verified:` note. A different id, as after a conflict resolution, needs one new verifier on the `review` model and its own `Verified:` note before the merge. Then, in the base branch's checkout, merge in one call, never with `--no-commit`: `git merge --no-ff worktree-<id> -m "<type(scope): subject> (<id>)"`. Where the repository states its own merge subject, use it. Never squash. |
 | CI, `watch-pr`, `gh`, Bugbot, `--auto`, retargeting a PR | `Skipped in moai: <step>. forge is local.` Run the repository's own test command at the head where a step waits on CI. |
 | Babysit | The only blocker is a conflict. `git merge-tree --write-tree <base> <branch>` says whether the merge would conflict. Report the branch that needs the base merged in and stop, as Babysit says; moai never rebases to resolve it. |
 | Shipping: land the contiguous verified run from the bottom | The same walk, with `--no-ff` merges in place of `gh pr merge`. Read the result back with `git log --first-parent -1 <base>` and `moai show <id>`, in place of `gh pr view`. |
@@ -155,7 +155,7 @@ Every place moai differs from pstack, and why. The first column says where, the 
 | PR | A GitHub PR | Forge `local`: a branch merged with `--no-ff`; `github`: as upstream | Person's decision: forge is a setting |
 | Autopilot-full, step 3 | Owners run "never stacked" | A unit that builds on exactly one parent stacks on its branch; any other unit runs off the base branch | moai has no cloud agents; the supervise skill's flow, dependencies drawn with `after:` |
 | Autopilot-stack, step 1 | Stop at verified; do not merge | With forge `local`, the worker lands a verified unit after its parent has landed, bottom-up, unless it is review-gated, which waits for the person. With `github`, PRs are opened ready and left for the person to land. | moai sits between Autopilot-full and Autopilot-stack here; the supervise skill's flow. |
-| Opening a PR | "Rebase into small, landable commits" | Commit small as you build. A rebase happens only to restack a unit onto its moved parent or the base | Repository rule: `--no-ff`, no squash, no history rewrite (`CLAUDE.md`) |
+| Opening a PR | "Rebase into small, landable commits" | Commit small as you build. A rebase happens only to restack a unit onto its moved parent or the base | moai's landing flow: `--no-ff` merges, no squash, no history rewrite (the supervise skill) |
 | Models | pstack's roles and `pstack-models.mdc` | moai's roles from `[models]` | Person's decision: `[models]` wins |
 | `setup-pstack` | Writes a rule file | Hand-edits `[models]`; budget starts from moai's built-in levels | Person's decision: `[models]` wins; moai's built-in levels are its own cost choices |
 | `arena`, `interrogate` panels | Roles in the rule file | pstack's defaults, since moai has no such roles | moai has no such role |
@@ -169,9 +169,10 @@ Every place moai differs from pstack, and why. The first column says where, the 
 | Fable exception | Fable runs only when the user named it for this task | A `[models]` role set to `fable` counts as named; the built-in `plan` role is `fable` | Person's decision: `[models]` wins |
 | Verifier setup | The verifier is spawned | A review issue exists first (hook rule 3) | Repository rule: hook rule 3 |
 | Forge | `gh`, or `origin pr` when Origin's CLI resolves the repository | `gh` only; forge `local` needs neither | Not carried: moai's forge setting has two values |
-| Autopilot-full, steps 2 and 5 | An owner rebases its PR onto current trunk and pushes with `--force-with-lease` | With forge `local`, no rebase: the base is merged into the unit's worktree and tested there (Forge). A rebase only restacks a unit onto its moved parent or onto the base after the parent landed (`worker-pstack.md`). With `github` the steps stand as upstream wrote them | Repository rule: this repository forbids history rewrites on shared branches (`CLAUDE.md`) |
+| Autopilot-full, steps 2 and 5 | An owner rebases its PR onto current trunk and pushes with `--force-with-lease` | With forge `local`, no rebase: the base is merged into the unit's worktree and tested there (Forge). A rebase only restacks a unit onto its moved parent or onto the base after the parent landed (`worker-pstack.md`). With `github` the steps stand as upstream wrote them, except that the person lands (see the next row) | moai's landing flow: `--no-ff` merges, no squash, no history rewrite (the supervise skill); a repository may state the same in its own `CLAUDE.md` |
 | Bugbot | Skip a step only when the PR has no Bugbot check or comment | With forge `local`, skip the step | No PR exists to carry a Bugbot check |
 | Resume note and the root agent's store | A file under `/tmp` and the store named in the system prompt | `Next:` and other notes on the issue | Person's decision: state lives in moai |
 | Plan under `Person: away` | The plan is written and handed back | The plan is shown and confirmed; with `Person: away`, the supervisor's delegated approval stands for it | Repository rule: `AGENTS.md` fork 3; the delegation is the person's |
 | Missing model rule | poteto-mode tells the user once per session to rerun `/setup-pstack` | No such notice: moai has no rule file, and `moai models` always answers | Person's decision: `[models]` wins |
+| Cross-model review of a decision trail | A subagent on another vendor's model | The `review` role; no other vendor is reachable from the `Agent` tool | Repository rule: `AGENTS.md` never starts another agent program for review |
 | `max` effort | No role runs above `xhigh` | `max` runs where `[models]` says so | Person's decision: `[models]` wins |
