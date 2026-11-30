@@ -45,20 +45,21 @@ skill: it stands only where it was chosen (`moai skill install --with moai-tmux`
 init`). Inside tmux without it, tell the person that one line plants it, and carry on as if
 outside tmux.
 
-**Inside cmux, load `moai-cmux` instead.** When `CMUX_SURFACE_ID` is set in your shell and
-`$TMUX` is not, `moai-cmux` gives you the same hands on the workers' cmux tabs, at the same
+**Inside cmux, load `moai-cmux` instead.** When `CMUX_SURFACE_ID` is set in your shell,
+`HERDR_ENV` is not `1` and `$TMUX` is not, `moai-cmux` gives you the same hands on the workers' cmux tabs, at the same
 five points, and reads the same session map. It needs cmux 0.65.0 or later and says so itself.
 **A `$TMUX` that starts with `/tmp/cmux-` is cmux's own stand-in**, not a tmux server —
 `cmux claude-teams` sets it for Claude Code's agent teams, and the `tmux` on its `PATH` is cmux
-in disguise — so with it you are inside cmux: `moai-cmux`. When both are set otherwise you run in
+in disguise — so with it you are inside cmux: `moai-cmux`, unless `HERDR_ENV` is `1`, and then it
+is `moai-herdr`. When both are set otherwise you run in
 tmux inside a cmux tab — what you type goes to tmux, so it is
-`moai-tmux`. When `HERDR_ENV` is `1` and `$TMUX` is not, you run in herdr, a cmux tab or not —
-`moai-herdr`, below. **With neither, nothing of either applies.** `moai-cmux` is optional the same
+`moai-tmux`. When `HERDR_ENV` is `1` and `$TMUX` is not set or is that stand-in, you run in herdr, a
+cmux tab or a `cmux claude-teams` session included — `moai-herdr`, below. **With neither, nothing of either applies.** `moai-cmux` is optional the same
 way (`moai skill install --with moai-cmux`); inside cmux without it, tell the person that one
 line plants it, and carry on as if outside cmux.
 
-**Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set,
-`moai-herdr` gives you the same hands on the workers' herdr panes, at the same five points: it finds a
+**Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set or is cmux's stand-in
+(`/tmp/cmux-…`), `moai-herdr` gives you the same hands on the workers' herdr panes, at the same five points: it finds a
 worker's pane from its session, opens new worker panes (2) once the person says yes, labels a pane as
 you send and delivers a message `SendMessage` could not (3), notices a worker that waits on the person (4), and clears a reported window (5).
 It also runs a Codex worker in a herdr pane. It needs herdr 0.8.0 or later and says so itself. Inside herdr in a cmux tab you are in herdr,
@@ -72,8 +73,8 @@ sessions (2), sends the work as a prompt and is told when the turn ends (3), rea
 worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux, or
 inside herdr or cmux; then `moai-tmux`, `moai-herdr` or `moai-cmux` is only for a worker Saycode
 does not list, and `moai-tmux`, `moai-herdr` or `moai-cmux` for the pane labels (the person's decision). **When several stand, Saycode comes first,
-then tmux, then herdr, then cmux** (tmux in a herdr or cmux pane is tmux, above; and a shell in a cmux
-tab with `HERDR_ENV` set is herdr). `moai-saycode`
+then tmux, then herdr, then cmux** (a real tmux in a herdr or cmux pane is tmux, above; and a shell in a cmux
+tab or a `cmux claude-teams` session with `HERDR_ENV` set is herdr). `moai-saycode`
 is optional the same way (`moai skill install --with moai-saycode`); inside Saycode without
 it, tell the person that one line plants it.
 

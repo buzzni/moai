@@ -1,12 +1,15 @@
 ---
 name: moai-herdr
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, to label a worker's pane, to clear its window and to put a message into it that SendMessage could not deliver, to notice a worker that waits on the person (a permission prompt, a question) and say which pane waits on what, to open new worker panes once the person says yes, and to run a Codex worker in a pane of herdr's (find, open, clear, paste the assignment). Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "label the pane", "clear the worker", "worker stalls", "Codex worker", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set or is the /tmp/cmux- stand-in that cmux claude-teams sets) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, to label a worker's pane, to clear its window and to put a message into it that SendMessage could not deliver, to notice a worker that waits on the person (a permission prompt, a question) and say which pane waits on what, to open new worker panes once the person says yes, and to run a Codex worker in a pane of herdr's (find, open, clear, paste the assignment). Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "label the pane", "clear the worker", "worker stalls", "Codex worker", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
 ---
 
 # moai-herdr — the supervisor's eyes on the workers' herdr panes
 
 This is the supervisor's (`moai-supervise`) companion **when it runs inside herdr** —
-`HERDR_ENV` is `1` in its shell and `$TMUX` is not set. Inside a real tmux — one running in a
+`HERDR_ENV` is `1` in its shell and `$TMUX` is not set or is cmux's stand-in. A `$TMUX` that
+starts with `/tmp/cmux-` counts as not set: it is cmux's own stand-in, which `cmux claude-teams`
+sets for Claude Code's agent teams, so a herdr run in a cmux tab or a `cmux claude-teams`
+supervisor inside herdr is yours. Inside a real tmux — any other `$TMUX`, one running in a
 herdr's panes included — what you type goes to tmux: that is `moai-tmux`, and none of this applies.
 Outside both herdr and tmux none of this applies either: the supervisor works through messages
 and the person alone. The herdr here is **the person's own**: every workspace and tab they have
