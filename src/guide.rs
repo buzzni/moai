@@ -4858,7 +4858,7 @@ fn herdr_full() -> String {
     format!(
         r#"---
 name: moai-herdr
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find a worker's herdr pane from its ListAgents session and to tell whether that pane's input box is one the person left empty. Triggers on "herdr", "worker pane", "worker's pane", "일꾼 칸", "일꾼 창".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in, from its ListAgents session and to tell whether that pane's input box is one the person left empty. Triggers on "herdr", "worker pane", "worker's pane", "일꾼 칸", "일꾼 창".
 ---
 
 # moai-herdr — the supervisor's eyes on the workers' herdr panes
@@ -4925,7 +4925,7 @@ person what it said, and go on as if this skill were not here.
 
 - **Read only `alive` rows.** A `dead` row is a record a process left behind
 - `name` is the `ListAgents` name, `cwd` is where the session stands, `sessionId` is the key.
-  **Ignore the `pane` column** — it is for tmux and cmux, and a herdr pane never stands in it
+  **Ignore the `pane` column** — it is for tmux and cmux, and the id of a pane in herdr never stands in it
 - `cwd` is where the session stands: the root, or one of the worktrees `git worktree list` names —
   wherever they stand. A row standing elsewhere is not a worker of this repository, whatever its name
 - **No row at all, and a line saying no record reads alive:** this shell cannot tell live from
@@ -4950,7 +4950,7 @@ Join the two on the id, and on nothing else:
 - **A pane with no `agent_session` has no pair.** herdr's Claude integration fills it
   (see "What never happens"), and without it a worker's pane cannot be found; the worker has no
   pane for this skill
-- **A row no pane claims is not in herdr** — another terminal, or another herdr server: this
+- **A row no pane claims is not in herdr** — another terminal, or a server other than this herdr's: this
   skill has nothing for that worker
 - The row whose pane is `$HERDR_PANE_ID` is your own
 
@@ -9983,24 +9983,44 @@ stop sending outside work while a release runs",
             &["pane", "current"],
         ];
         let mut calls = 0;
+        // herdr 0.8.0 의 맨 위 하위 명령 전부(`herdr --help`) — 하나라도 빠지면 그 명령이 허용 목록 검사를 지나친다.
+        let verbs = [
+            "agent",
+            "pane",
+            "tab",
+            "workspace",
+            "server",
+            "session",
+            "integration",
+            "config",
+            "channel",
+            "worktree",
+            "api",
+            "notification",
+            "status",
+            "completion",
+            "update",
+        ];
         for line in HERDR_EMPTY_BOX.lines().chain(rest.lines()) {
-            // 명령은 줄의 첫 낱말이거나 백틱 조각의 첫 낱말이 `herdr` 다 — 글 가운데의 "a herdr pane" 은 명령이 아니다.
-            let spans = line.split('`').skip(1).step_by(2);
-            for cmd in std::iter::once(line.trim_start()).chain(spans).filter(|c| c.starts_with("herdr ")) {
-                let words: Vec<&str> = cmd.split_whitespace().skip(1).collect();
-                let sub: Vec<&str> = words.iter().copied().take_while(|w| *w != "|").collect();
-                // 줄머리 `herdr` 로 여는 글의 줄(`herdr answers …`)은 낱말 둘째가 동사가 아니라 거른다 — 하위 명령 낱말이거나
-                // `--` 로 여는 것만 명령이다.
-                let verbs =
-                    ["agent", "pane", "tab", "workspace", "server", "session", "integration", "config", "channel"];
+            // 쉘 구분자(`&&`·`||`·`;`·`|`·`$(`·백틱)로 토막 내고, 낱말 `herdr` 가 어디 서든 그 뒤 토막 끝까지를 잰다.
+            // 글 가운데의 "herdr's pane" 은 낱말이 `herdr` 가 아니라 명령이 아니다.
+            let cut = line
+                .replace("&&", " ; ")
+                .replace("||", " ; ")
+                .replace(['|', ';', '`', ')'], " ; ")
+                .replace("$(", " ; ");
+            let words: Vec<&str> = cut.split_whitespace().collect();
+            for at in (0..words.len()).filter(|&at| words[at].trim_matches(|c| "\"'(*".contains(c)) == "herdr") {
+                let sub: Vec<&str> = words[at + 1..].iter().copied().take_while(|w| *w != ";").collect();
+                // `herdr answers …` 같은 글은 낱말 둘째가 하위 명령이 아니라 거른다.
                 let head = sub.first().copied().unwrap_or("");
-                if !(verbs.contains(&head) || head.starts_with("--") || head == "update") {
+                if !(verbs.contains(&head) || head.starts_with("--")) {
                     continue;
                 }
                 calls += 1;
                 assert!(allowed.iter().any(|a| sub.starts_with(a)), "허용 목록에 없는 herdr 줄 — {line}");
-                let list = sub.starts_with(&["agent", "list"]) && sub.len() == 2;
-                let named = line.contains("<pane>") || line.contains("$HERDR_PANE_ID") || line.contains("--current");
+                let list = sub == ["agent", "list"];
+                let named = sub.iter().any(|w| matches!(*w, "<pane>" | "\"$HERDR_PANE_ID\"" | "--current"));
                 assert!(list || sub == ["--version"] || named, "칸을 안 겨눈 herdr 줄 — {line}");
             }
         }

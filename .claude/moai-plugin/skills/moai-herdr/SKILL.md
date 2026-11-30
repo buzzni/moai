@@ -1,6 +1,6 @@
 ---
 name: moai-herdr
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find a worker's herdr pane from its ListAgents session and to tell whether that pane's input box is one the person left empty. Triggers on "herdr", "worker pane", "worker's pane", "일꾼 칸", "일꾼 창".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in, from its ListAgents session and to tell whether that pane's input box is one the person left empty. Triggers on "herdr", "worker pane", "worker's pane", "일꾼 칸", "일꾼 창".
 ---
 
 # moai-herdr — the supervisor's eyes on the workers' herdr panes
@@ -65,7 +65,7 @@ Read `../moai-supervise/references/session-map.md` and run its session map.
 
 - **Read only `alive` rows.** A `dead` row is a record a process left behind
 - `name` is the `ListAgents` name, `cwd` is where the session stands, `sessionId` is the key.
-  **Ignore the `pane` column** — it is for tmux and cmux, and a herdr pane never stands in it
+  **Ignore the `pane` column** — it is for tmux and cmux, and the id of a pane in herdr never stands in it
 - `cwd` is where the session stands: the root, or one of the worktrees `git worktree list` names —
   wherever they stand. A row standing elsewhere is not a worker of this repository, whatever its name
 - **No row at all, and a line saying no record reads alive:** this shell cannot tell live from
@@ -90,7 +90,7 @@ Join the two on the id, and on nothing else:
 - **A pane with no `agent_session` has no pair.** herdr's Claude integration fills it
   (see "What never happens"), and without it a worker's pane cannot be found; the worker has no
   pane for this skill
-- **A row no pane claims is not in herdr** — another terminal, or another herdr server: this
+- **A row no pane claims is not in herdr** — another terminal, or a server other than this herdr's: this
   skill has nothing for that worker
 - The row whose pane is `$HERDR_PANE_ID` is your own
 
