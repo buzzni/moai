@@ -720,6 +720,141 @@ Pass the bodies separately (`moai edit <member> -b -`). Each has these sections:
   waits for the person's review before it lands. Otherwise `no`.
 "#;
 
+/// pstack 규칙의 감독 바퀴(moai-bpz4.e4d) — 감독 스킬 곁의 `references/supervise-pstack.md`. 기본 바퀴는 그대로 서고, 이
+/// 글은 걸음마다 달라지는 것만 적는다. 감독 본문의 "One round" 머리 한 단락이 `moai split --json` 을 읽고 이리 보낸다.
+const SUPERVISE_PSTACK: &str = r#"# A round under the pstack rule
+
+Read this when `moai split --json` says `"rule": "pstack"`. The round in `SKILL.md`
+stands — reclaim, pick, raise, send, check — with these changes.
+
+- **The unit is a member issue, not an epic.** You send one worker per member. The epic
+  is the program and closes with its last member. Measure each member's role and model
+  alone in 2-1; a member is not lifted by its siblings.
+- **Unfold for pstack.** When you unfold a backlog (2-2), add two lines under `Writing:`
+  in the unfolding brief — `Split: pstack` and `Read <split reference> and split by it.`,
+  where `<split reference>` is the absolute path of the `moai` skill's
+  `references/split-pstack.md`. Members then come back as pull requests in landing
+  order, with `after:` lines for the dependency graph.
+- **Pick from `moai ready --json`.** A `ready` row is an independent unit: send it with
+  `Base branch:` the base branch you chose for the round and `Stacked on: none`. A
+  `stackable` row waits on one picked-up parent: send it with the same `Base branch:`
+  and `Stacked on: <on>` once that parent's worker has raised `worktree-<on>`. A row
+  that is in neither list is not sent.
+- **Fan out across seams.** Units whose bodies name the same files do not run side by
+  side; hold one back for the next round, as you do for backlog.
+- **The message** is message 3 with its first line replaced, and one line added right
+  after `Base branch:`:
+
+      You are handed issue <id> — <title> — under the pstack rule. Read <worker steps> and follow it.
+      Stacked on: <parent id | none>
+
+  `<worker steps>` is the absolute path of `references/worker-pstack.md` beside this
+  file.
+- **Check the report** (5) against the unit: a `Verified:` note whose patch id matches
+  the head that landed, and either the merge on the base branch or an open pull request
+  with the unit in `review`. A `waiting: <parent>` report means the parent had not
+  raised its branch yet; send the unit again after the parent's worker reports.
+- **Land bottom-up.** A child never lands before its parent. When a parent lands, tell
+  the worker holding its child to restack onto the base branch, or send the child again
+  if that worker has finished.
+- **No epic-end review.** Each unit was verified by an agent that did not write it.
+"#;
+
+/// pstack 규칙의 일꾼 걸음(moai-bpz4.e4d) — 감독 스킬 곁의 `references/worker-pstack.md`. 감독의 메시지가 이 파일을 걸음
+/// 파일로 댄다. `references/worker.md` 의 규칙은 그대로 서고, 이 파일은 PR 하나를 끝까지 지는 걸음만 바꿔 적는다.
+const WORKER_PSTACK: &str = r#"# One pull request under the pstack rule
+
+The supervisor sent you one member issue, not an epic, because `moai split --json` says
+`pstack`. You carry that one change from its branch to its landing. Read
+`references/worker.md` beside this file first: its rules hold unless a step below
+replaces them — "Stay in the root", the tracker you edit is the root's (4-1), tmux tests
+(4-2), files the work beside you holds (4-3), the model line (9-1), `Next:` (11) and
+the report (12). The steps below replace its 1–3 and 5–10. `<unit>` is your member and
+`<epic>` its epic.
+
+The message carries `Base branch:` and `Stacked on:`. With `Stacked on: none` you branch
+from the base branch and land on it. With `Stacked on: <parent>` you branch from the
+parent's branch, `worktree-<parent>`, and land after the parent.
+
+1. Pick it up in the root and read it:
+
+       moai -C "<root>" mv <unit> in_progress --from todo
+       moai -C "<root>" show <unit>
+
+   Its body is your bar: `Depends on`, `Files`, `The change`, `What you will see`,
+   `Verification` and `Review-gated`. Touch only the files it names. A change outside
+   them is a new member of `<epic>` with an `after:` edge, not a quiet widening.
+2. Raise your worktree from the branch the message names:
+
+       git -C "<root>" worktree add -b worktree-<unit> "<root>/.worktrees/<unit>" <branch>
+
+   `<branch>` is the base branch, or `worktree-<parent>` when stacked. If the parent's
+   branch is not there yet, report `waiting: <parent>` and stop.
+3. Build the one change in small commits that each pass the repository's tests, with
+   `<unit>` in every subject. Deliver in the order that proves it — the failing test
+   first, then the fix.
+4. Tick the boxes yourself, with evidence, one note each:
+
+       moai -C "<root>" note <unit> 'Verification: unit — <what ran and its result>'
+       moai -C "<root>" note <unit> 'Verification: live — <scenario, pass predicate, what you saw>'
+       moai -C "<root>" note <unit> 'Verification: perf — <metric: base value → new value>'
+
+   Write `n/a: <why>` after `perf —` when nothing measurable moves. Tests alone are not
+   the live box: drive the real surface (the CLI, the screen, the API) through the
+   scenario the body names.
+5. Have it verified by an agent that did not write it. Create and pick up the review
+   issue (hook rule 3):
+
+       moai -C "<root>" add 'review — <unit>' -t review --parent <unit> -b '<angle>'
+       moai -C "<root>" mv <review id> in_progress --from todo
+
+   Fill "The review brief" in `references/worker.md` for this unit's diff alone —
+   `git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD` — and raise it as a fresh
+   subagent on the `review` model from `moai models --json`. Its answer must end in a
+   verdict: `PASS`, `PASS+NOTES` or `FAIL`. Record the verdict on the unit with the head
+   it covers and that head's patch id:
+
+       git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD | git patch-id --stable
+       moai -C "<root>" note <unit> 'Verified: <verdict> <head sha> patch-id <patch id>'
+
+   On `FAIL`, fix it in a separate `fix:` commit and verify again with a new subagent.
+   A problem the base already has does not block: note it in one line and go on.
+   Close the review issue with your decision, as hook rule 3 says.
+6. Restack when the parent moves. If `Stacked on:` names a parent whose head changed
+   after you branched, move your commits onto it:
+
+       git -C "<root>/.worktrees/<unit>" rebase --onto worktree-<parent> <old parent head>
+
+   Take the patch id again. The same id keeps the verdict; a different id needs one new
+   verifier (5) before the unit lands.
+7. Land bottom-up. A stacked unit lands only after its parent has landed on the base
+   branch; then restack it onto the base branch (6, with the base branch in place of
+   the parent) and land it.
+   - **When the repository lands work through pull requests** — `gh repo view` resolves
+     it and the person lands work that way — push the branch and open a pull request
+     against its base, ready for review, never a draft. A stacked unit's pull request
+     targets `worktree-<parent>` until the parent lands, then the base branch. Move the
+     unit to `review` (`moai -C "<root>" mv <unit> review --from in_progress`). Landing
+     is the person's, and a review-gated unit waits for their review.
+   - **Otherwise** merge it from the root into the base branch with `--no-ff`, as
+     `references/worker.md` step 8 does, then remove the worktree and branch as its
+     step 9 does.
+8. Close only what landed on the base branch — `moai -C "<root>" mv <unit> done` — never
+   a unit whose pull request is still open. Then write the model line (9-1) and `Next:`
+   (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull
+   request.
+"#;
+
+/// [`SUPERVISE_PSTACK`] — 감독 스킬이 `references/supervise-pstack.md` 로 심는다.
+pub fn supervise_pstack() -> String {
+    SUPERVISE_PSTACK.to_string()
+}
+
+/// [`WORKER_PSTACK`] — 감독 스킬이 `references/worker-pstack.md` 로 심는다.
+pub fn worker_pstack() -> String {
+    WORKER_PSTACK.to_string()
+}
+
 /// [`SPLIT_PSTACK`] — `moai` 스킬이 `references/split-pstack.md` 로 심는다.
 pub fn split_pstack() -> String {
     SPLIT_PSTACK.to_string()
@@ -2901,6 +3036,9 @@ it is the release its epic stands under (`moai show <epic>`). **The worker does 
 read either again** — asked inside a worktree, git answers with that worktree's own branch.
 
 ## One round
+
+**Split rule.** Read `moai split --json` each round. Under `pstack` the unit is one member
+issue, not an epic: follow `references/supervise-pstack.md` beside this file.
 
 **0. Reclaim first — work that lost its place.** When a session dies the row it picked
 up stays `in_progress` and nobody carries it on. Look at this before picking new backlog.
@@ -7485,6 +7623,51 @@ stop sending outside work while a release runs",
             assert!(supervise.contains(head), "감독이 {head} 를 안 읽는다");
         }
         assert!(worker().contains(RAISE_HEAD), "일꾼이 {RAISE_HEAD} 를 안 낸다");
+    }
+
+    /// **pstack 바퀴와 일꾼 걸음은 기본 걸음 옆에 선다**(moai-bpz4.e4d). 감독 본문(긴 것·짧은 것)이 `moai split --json` 을
+    /// 읽고 바퀴 글로, 바퀴 글이 일꾼 걸음으로 보낸다. 일꾼 걸음이 빌려 쓰는 `worker.md` 의 걸음 번호와 절이 실제로 서야
+    /// 한다 — 거기 번호를 바꾸면 여기가 붉어진다. 기본 일꾼 브리프에는 pstack 이 없다.
+    #[test]
+    fn the_pstack_round_sits_beside_the_default_round() {
+        // 심는 글 그대로를 잰다 — 이 모듈의 `worker()`·`supervise()` 는 줄이기 전 원문이다.
+        for text in [super::supervise_full(), super::supervise()] {
+            assert!(text.contains("moai split --json") && text.contains("`references/supervise-pstack.md`"));
+        }
+        let round = supervise_pstack();
+        for must in ["references/worker-pstack.md", "references/split-pstack.md", "Stacked on:", "stackable", "Land bottom-up"]
+        {
+            assert!(round.contains(must), "바퀴 글에 {must} 가 없다");
+        }
+        let steps = worker_pstack();
+        for must in [
+            "Stacked on:",
+            "git patch-id --stable",
+            "'Verified: <verdict> <head sha> patch-id <patch id>'",
+            "rebase --onto worktree-<parent>",
+            "-t review --parent <unit>",
+            "Verification: live",
+            "never a draft",
+        ] {
+            assert!(steps.contains(must), "일꾼 걸음에 {must} 가 없다");
+        }
+        let worker = super::worker();
+        for (cited, mark) in [
+            ("4-1", "\n4-1. "),
+            ("4-2", "\n4-2. "),
+            ("4-3", "\n4-3. "),
+            ("step 8", "\n8. "),
+            ("step 9", "\n9. "),
+            ("9-1", "\n9-1. "),
+            ("(11)", "\n11. "),
+            ("(12)", "\n12. "),
+            ("\"The review brief\"", "## The review brief"),
+            ("\"Stay in the root\"", "## Stay in the root"),
+        ] {
+            assert!(steps.contains(cited), "일꾼 걸음이 {cited} 를 안 댄다");
+            assert!(worker.contains(mark), "worker.md 에 {mark:?} 가 없다 — 일꾼 걸음이 없는 자리를 가리킨다");
+        }
+        assert!(!worker.contains("pstack"), "기본 일꾼 브리프가 바뀌었다");
     }
 
     /// **pstack 계획 글은 기본 갈래 옆에 선다**(moai-bpz4.zuh). 갈래 3·`/moai-plan`·`moai` 스킬이 `moai split --json` 을

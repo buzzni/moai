@@ -169,6 +169,8 @@ pub const EVER_PLANTED: [(&str, &[&str]); 9] = [
             "references/worker-review.md",
             "references/worker-finish.md",
             "references/worker-tmux-tests.md",
+            "references/supervise-pstack.md",
+            "references/worker-pstack.md",
         ],
     ),
     ("moai-wiki", &["SKILL.md"]),
@@ -245,6 +247,9 @@ pub fn skills() -> Vec<Skill> {
                 // 드문 갈래는 곁 파일이다(moai-w25x.mgu) — 본 글이 절 이름으로 가리킨다.
                 ("references/worker-branches.md", crate::guide::worker_branches()),
                 ("references/worker-codex.md", crate::guide::worker_codex()),
+                // 일 나누는 규칙이 pstack 일 때의 바퀴와 일꾼 걸음(moai-bpz4.e4d) — 감독 본문의 "One round" 머리가 부른다.
+                ("references/supervise-pstack.md", crate::guide::supervise_pstack()),
+                ("references/worker-pstack.md", crate::guide::worker_pstack()),
             ],
             claude_only: true,
         },
@@ -2010,7 +2015,8 @@ mod tests {
                 .any(|d| p.starts_with(d))
             })
             .count();
-        assert_eq!(only_claude, 20, "감독 스킬과 일꾼 글, tmux helper 및 Claude 전용 스킬을 센다");
+        // pstack 의 감독 바퀴·일꾼 걸음 둘이 감독 스킬에 더해졌다(moai-bpz4.e4d).
+        assert_eq!(only_claude, 22, "감독 스킬과 일꾼 글, tmux helper 및 Claude 전용 스킬을 센다");
         assert_eq!(
             shared.len() + 3 + only_claude,
             claude.len(),
