@@ -396,7 +396,7 @@ it into the pane — `moai-tmux`, "Label the pane" and "When a message does not 
 Inside cmux, label the worker's tab as you send, once the person said yes to labels this round,
 and if the message does not arrive, deliver it into the tab —
 `moai-cmux`, "Label the tab" and "When a message does not arrive".
-Inside herdr, do the same with the worker's pane, once the person said yes to labels this round —
+Inside herdr, do the same with the worker's pane (the label only on the person's yes this round) —
 `moai-herdr`, "Label the pane" and "When a message does not arrive".
 Inside Saycode, a worker Saycode lists gets the message as a prompt instead of `SendMessage` —
 `moai-saycode`, "Send work".

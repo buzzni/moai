@@ -3141,7 +3141,7 @@ it into the pane — `moai-tmux`, "Label the pane" and "When a message does not 
 Inside cmux, label the worker's tab as you send, once the person said yes to labels this round,
 and if the message does not arrive, deliver it into the tab —
 `moai-cmux`, "Label the tab" and "When a message does not arrive".
-Inside herdr, do the same with the worker's pane, once the person said yes to labels this round —
+Inside herdr, do the same with the worker's pane (the label only on the person's yes this round) —
 `moai-herdr`, "Label the pane" and "When a message does not arrive".
 Inside Saycode, a worker Saycode lists gets the message as a prompt instead of `SendMessage` —
 `moai-saycode`, "Send work".
@@ -4844,7 +4844,7 @@ not type: tell the person which pane holds what.";
 /// `unknown option` 이다** — herdr 의 파서가 `--` 를 모르는 깃발로 읽는다. 대신 `-`·`--wait` 로 여는 글도 둘째 인자 자리에서는
 /// 글자다(`-x …`·`--wait reply GAMMA` 가 글로 들어갔다). `--wait` 는 안 쓴다: 상태가 안 바뀌면 `agent_prompt_stalled`(5초)이고
 /// `--timeout` 이 없으면 끝없이 기다린다. 일하는 칸에 또 치면 글이 앞 글 뒤에 이어 붙는다(큐) — 그래서 빈 입력 칸이 먼저다.
-/// **`label` 은 없으면 키째 없다**(`--clear` 뒤에도 `null` 이 아니라 키가 없다) — `jq '.label // empty'` 로 읽는다. 라벨은 Claude 가
+/// **`label` 은 없으면 키째 없다**(`--clear` 뒤에도 `null` 이 아니라 키가 없다) — `jq -r '.result.pane.label // empty'` 로 읽는다. 라벨은 Claude 가
 /// 쓰는 `terminal_title` 과 따로 서서 한 차례 돈 뒤에도 남는다.
 ///
 /// **표식은 `HERDR_ENV` 이름째다.** herdr 가 제 칸의 셸에 `HERDR_ENV=1` 을 세우고 herdr 자신이 그것으로 제 칸 안인지
@@ -4915,7 +4915,7 @@ person what it said, and go on as if this skill were not here.
   done stays open, and so does a pane you opened; closing either is the person's
 - **The person's screen stays theirs.** No `focus`, no `--focus`, no `move`, `swap`, `zoom` or
   `resize`. A bare `herdr` starts the TUI: it is never run here
-- **Names stay theirs, but one.** The only names you write are a pane's `label` ("Label the pane") and the
+- **Names stay theirs, but two.** The only names you write are a pane's `label` ("Label the pane") and the
   `worker-<n>` of an agent you start ("No idle worker left"). Never
   `tab rename`, `workspace rename` or `agent rename` — the tabs, workspaces and agents are named by the
   person, or by herdr
@@ -4980,17 +4980,16 @@ worker of this skill. `agent_status` is herdr's own word for the pane's state �
 `ListAgents` where a step of the supervisor asks for `idle`, and it is **not** the answer to the
 next section.
 
-Run it when a step needs a pane, and once more just before you judge a box — a reading from earlier
+Run it when a step needs a pane, and once more just before you type into one — a reading from earlier
 in the round may be a worker that has died or moved since.
 
 ## Is the input box empty
 
 {HERDR_EMPTY_BOX}
 
-**Then do not type. Tell the person which pane holds what.** When all of it holds, it is the answer
-to "could it be typed into", and the two sections below say what may be typed, and when. Only a pane
-that passed it takes `agent prompt`: a pane where one condition fails gets nothing, and the person
-hears which.
+**Then do not type. Tell the person which pane holds what.** — that is the rule for a pane where one
+of the four fails. A pane where all four hold is one that could be typed into: only such a pane takes
+`agent prompt`, in "Clear a worker's window" and "When a message does not arrive" and nowhere else.
 
 ## Label the pane
 
@@ -5002,7 +5001,9 @@ should carry labels: a label is what they read on the pane where they look. On a
 
 `<worker>` is the worker's `ListAgents` name and `<id>` the backlog or epic you sent. The label is
 not the title Claude Code keeps writing (`terminal_title`) — it stays through the worker's turns
-until it is taken off. Take it off when that work's report is checked (the supervisor's 5):
+until it is taken off. Take it off when that work's report is checked (the supervisor's 5) —
+before you clear its window, since a pane that lost its pair can no longer be read — or at once
+when the send failed and nothing was delivered:
 
     herdr pane rename <pane> --clear
 
@@ -5038,7 +5039,7 @@ That types `/clear` and presses Enter in one call. Do not add `--wait`. Then, as
 look once: the session map, run again, reads `idle` for that process and `alive` under a **new**
 `sessionId`, and the screen is cleared — the conversation gone, an empty box:
 
-    herdr pane read <pane> --source visible --lines 20
+    herdr pane read <pane> --source visible --format ansi --lines 20
     herdr agent get <pane>
 
 `agent get` must show that same new value in `agent_session.value` — that is how the pane is found
@@ -5047,13 +5048,14 @@ refuses, or the look does not show it cleared, do not type again** — do what t
 says without herdr: ask the person, or send to another idle worker. When it was the look that
 failed, tell the person that `/clear` may stand typed in that pane's box: pressed later, it would
 erase the next message sent there. When only the id did not follow — `agent get` shows the old one,
-or none — the clear itself worked, but herdr's Claude integration did not tell herdr: that worker's
-pane is lost to this skill from here on. Say so, and reach that worker with `SendMessage` alone.
+or none — look once more after your next step, as its own call; if it still does not, the clear
+worked but herdr's Claude integration did not tell herdr: that worker's pane is lost to this skill
+from here on. Say so, and reach that worker with `SendMessage` alone.
 
 ## When a message does not arrive
 
 When `SendMessage` to a worker fails — an error, no such session — and that worker has a pane whose
-input box is empty (above), you may put the message into the box yourself. **A message held for the
+input box is empty (above, read just before), you may put the message into the box yourself. **A message held for the
 person's approval is not one that failed:** that hold is the person's gate, like a permission
 prompt, and the held message still arrives once they approve it — pasting it too skips their gate
 and hands the worker the same work twice. Tell the person it waits for them instead.
@@ -5061,7 +5063,7 @@ and hands the worker the same work twice. Tell the person it waits for them inst
 1. Write the message to a file in your scratchpad, and end it with a line naming you — a pasted
    message carries no sender, and the worker reports to the message's `from`. The first line stays
    the message's own, which names the work and the step to start from. The `from:` line is the
-   **last** line, because `$(cat …)` below drops the file's final newline:
+   **last** line, because the worker reads the sender from its last line:
    `from: <your ListAgents name>`
 2. Submit it:
 
@@ -5072,10 +5074,12 @@ and hands the worker the same work twice. Tell the person it waits for them inst
    (0.8.0 reads `--` as an unknown option) — a text that begins with `-` goes in as it is — and
    **do not add `--wait`**: it ends only when the worker's state settles, and without `--timeout`
    that is never. The text is an argument, at most 128 KiB on Linux; a message of the supervisor's
-   is a few KB. If herdr refuses or errors, do not try again
+   is a few KB. If herdr refuses or errors, do not try again — tell the person what herdr said, and
+   still look once (3): the text may stand in the box
 3. As a separate call, look once: `herdr agent get <pane>` reads `working` — the worker took it.
-   A turn short enough to be over already reads `done` or `idle`; then the message stands in the
-   conversation and not in the box:
+   `blocked` is a worker that took it and waits on the person (a permission prompt, say): it went
+   in, so do not send it again. A turn short enough to be over already reads `done` or `idle`; then
+   the message stands in the conversation and not in the box:
 
        herdr pane read <pane> --source visible --lines 30
 
@@ -5104,8 +5108,8 @@ to ask for. On a yes, for each pane, three steps.
    split, and a row of unusably narrow columns is what reading it again is for. If it prints
    nothing and `$HERDR_PANE_ID` is set, your pane is not in the layout it lists: use `down` and tell
    the person that you could not read your pane's size. **If `$HERDR_PANE_ID` is unset, open nothing**
-   — a split with no pane to name lands on the pane the person has in front of them — and tell the
-   person this shell does not stand in a pane of herdr's
+   — there is no pane of yours to split — and tell the person this shell does not stand in a pane of
+   herdr's
 2. Split it. The pane named here is **yours** — without `--pane` the split lands on whatever pane
    the person has in front of them — and the new pane does not take the focus:
 
@@ -10186,6 +10190,10 @@ stop sending outside work while a release runs",
                 let list = sub == ["agent", "list"];
                 let named = sub.iter().any(|w| matches!(*w, "<pane>" | "<new-pane>" | "\"$HERDR_PANE_ID\"" | "--current"));
                 assert!(list || sub == ["--version"] || named, "칸을 안 겨눈 herdr 줄 — {line}");
+                // 이름표·치기는 일꾼 칸(`<pane>`)에만 간다 — 감독 칸(`"$HERDR_PANE_ID"`)은 읽고 쪼개는 데만 쓴다.
+                if sub.starts_with(&["pane", "rename"]) || sub.starts_with(&["agent", "prompt"]) {
+                    assert!(!sub.contains(&"\"$HERDR_PANE_ID\""), "감독 제 칸에 이름표를 달거나 친다 — {line}");
+                }
             }
         }
         assert!(calls >= 7, "herdr 스킬의 명령을 못 셌다 — {calls}");
@@ -10320,7 +10328,7 @@ stop sending outside work while a release runs",
         );
         // `$HERDR_PANE_ID` 가 비면 칸을 안 댄 쪼갬이 사람 앞의 칸에 가니, 아무것도 안 열고 사람에게 말한다(리뷰 moai-hjy0.hyp.gkv).
         assert!(
-            open.contains("**If `$HERDR_PANE_ID` is unset, open nothing**") && open.contains("lands on the pane the person has in front"),
+            open.contains("**If `$HERDR_PANE_ID` is unset, open nothing**") && open.contains("there is no pane of yours to split"),
             "`$HERDR_PANE_ID` 가 비었을 때 칸을 안 열고 말하는 길이 없다"
         );
         assert!(open.contains("`rect` is your pane's size") && open.contains("not `result.layout.area`"), "탭 전체의 area 로 고른다");
@@ -10376,6 +10384,9 @@ stop sending outside work while a release runs",
         // 감독 글이 `herdr pane rename` 같은 줄을 들면 herdr 없는 감독도 그 줄을 친다. SKILL.md 와 세션 곁 파일(herdr 문단이 선
         // 곳)을 다 훑는다 — `supervise_full()` 이 둘을 같이 든다. 경로(`/usr/bin/herdr`)는 뗀다.
         herdr_text_holds_no_command(&supervise_full());
+        // 일꾼 글·`moai` 참고 글(CHEATSHEET 포함)도 같다 — 이 글들은 herdr 가 없는 에이전트(Codex·Antigravity)에도 심긴다.
+        herdr_text_holds_no_command(&worker());
+        herdr_text_holds_no_command(&reference());
     }
 
     /// 감독 글처럼 herdr 명령이 없어야 하는 글을 훑는다 — 낱말 `herdr` 뒤에 `herdr` 의 하위 명령이 오면 붉다. `pane`·`agent`·`tab`·
@@ -10387,11 +10398,14 @@ stop sending outside work while a release runs",
         let strip = |w: &str| w.trim_matches(|c: char| "`\"'(*{.,;:)".contains(c)).to_string();
         let subs = [
             "rename", "get", "read", "split", "layout", "process-info", "current", "list", "start", "prompt", "close", "send-keys",
-            "send-text", "run", "focus", "stop", "delete", "create", "move", "swap", "zoom", "resize",
+            "send-text", "run", "focus", "stop", "delete", "create", "move", "swap", "zoom", "resize", "wait", "attach", "explain",
+            "neighbor", "edges", "wait-output", "report-agent", "report-agent-session", "release-agent", "report-metadata",
+            "install", "uninstall", "reload-config",
         ];
         for (at, word) in words.iter().enumerate() {
             let w = strip(word);
-            if w.rsplit(['/', '\\']).next() != Some("herdr") {
+            // 경로(`/usr/bin/herdr`)와 `x=$(herdr …)` 의 앞머리를 뗀다.
+            if w.rsplit(['/', '\\', '=', '$', '(']).next() != Some("herdr") {
                 continue;
             }
             let next = words.get(at + 1).map_or(String::new(), |w| strip(w));
@@ -10463,6 +10477,14 @@ stop sending outside work while a release runs",
         assert!(paste.contains("`from: <your ListAgents name>`") && paste.contains("**last** line"), "붙인 메시지가 보낸 이를 안 댄다");
         assert!(paste.contains("    herdr agent prompt <pane> \"$(cat <file>)\"\n"), "한 덩이로 안 넣는다");
         assert_eq!(paste.matches("herdr agent prompt").count(), 1, "넣는 줄이 하나가 아니다");
+        // 치기 직전에 입력 칸을 다시 본다 — `agent prompt` 는 초안이 선 칸을 거절하지 않는다(리뷰 moai-hjy0.hyp.tsp).
+        assert!(paste.contains("(above, read just before)"), "붙이기 직전에 입력 칸을 다시 안 본다");
+        assert!(text.contains("once more just before you type into one"), "칸을 짚기 직전에 짝을 다시 안 본다");
+        assert!(paste.contains("`blocked` is a worker that took it"), "붙인 뒤 허락을 기다리는 칸을 안 간다");
+        assert!(paste.contains("tell the person what herdr said"), "거절·오류를 사람에게 안 말한다");
+        assert!(label.contains("before you clear its window"), "이름표를 비우기 앞에서 안 걷는다");
+        assert!(clear.contains("--format ansi"), "비운 뒤 화면을 자리글을 가르는 꼴로 안 읽는다");
+        assert!(clear.contains("look once more after your next step"), "늦게 오는 새 세션 id 를 안 기다린다");
         assert!(paste.contains("**Put no `--` before it**"), "`--` 를 글 앞에 둔다(0.8.0 은 그것을 깃발로 읽는다)");
         assert!(paste.contains("**do not add `--wait`**"), "붙이기에 --wait 가 선다");
         assert!(paste.contains("If herdr refuses or errors, do not try again"), "거절·오류에 또 친다");
@@ -10501,7 +10523,7 @@ stop sending outside work while a release runs",
         );
         let supervise = supervise();
         for line in [
-            "Inside herdr, do the same with the worker's pane, once the person said yes to labels this round —",
+            "Inside herdr, do the same with the worker's pane (the label only on the person's yes this round) —",
             "Take off a label once the report is checked",
             "`moai-herdr`, \"Clear a worker's window\")",
             "`moai-tmux`, `moai-herdr` or `moai-cmux` for the pane labels",
@@ -10749,7 +10771,7 @@ stop sending outside work while a release runs",
 
     /// herdr 0.8.0 의 맨 위 하위 명령 전부(`herdr --help`) — 하나라도 빠지면 그 명령이 허용 목록 검사를 지나친다. 칸을
     /// 만지는 글의 검사(`the_herdr_skill_touches_only_named_panes`)와 감독 글에 herdr 명령이 없다는 검사
-    /// (`the_herdr_skill_types_only_into_checked_panes`)가 같은 목록을 쓴다.
+    /// (`the_herdr_skill_opens_worker_panes_only_after_asking`)가 같은 목록을 쓴다.
     const HERDR_VERBS: [&str; 15] = [
         "agent",
         "pane",
