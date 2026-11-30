@@ -64,10 +64,16 @@ pub const NAMES: [&str; 5] = ["moai", "moai-supervise", "moai-wiki", "moai-recov
 /// `SAYCODE_AGENT_ENV=1` 을 세운다. 같은 머리의 `SAYCODE_AGENT_ID`·`_ROOT` 따위도 서지만, `happy agent` 가 도는지를 그
 /// 하나로 가르니(`Only works inside a session Saycode started (SAYCODE_AGENT_ENV)`) 이름째 잰다. 차례가 `init` 의 칸
 /// 차례라 먼저 선 둘 뒤에 붙인다 — 앞서 고른 사람들의 화면을 안 흔든다.
-pub const OPTIONAL: [Optional; 3] = [
+///
+/// 넷째 `moai-herdr`(moai-hjy0)의 표식은 `HERDR_ENV` 다 — herdr 는 제 칸 안의 셸에 `HERDR_ENV=1` 을 세우고 herdr 자신이
+/// 그것으로 제 칸 안인지 가른다. 같은 머리의 `HERDR_PANE_ID` 따위로는 안 읽는다. 맨 뒤에 붙여 `init` 의 칸 차례를 안
+/// 흔든다(Saycode 선례). 자동 감지는 cmux·tmux 와 같은 길이라 `moai init` 화면이 미리 고를 때만 쓰고, 사람 없이 도는
+/// `init`·`skill install` 은 `--with` 와 이미 심긴 것만 심는다.
+pub const OPTIONAL: [Optional; 4] = [
     Optional { name: "moai-tmux", sign: |var, value| var == "TMUX" && !value.starts_with(CMUX_STAND_IN) },
     Optional { name: "moai-cmux", sign: |var, _| var == "CMUX_SURFACE_ID" },
     Optional { name: "moai-saycode", sign: |var, _| var == "SAYCODE_AGENT_ENV" },
+    Optional { name: "moai-herdr", sign: |var, _| var == "HERDR_ENV" },
 ];
 
 /// `cmux claude-teams`(그리고 `omo`·`omx`·`omc`)가 세우는 가짜 `$TMUX` 의 머리 — 까닭은 `guide::SESSIONS` 에 있다. 스킬
@@ -150,7 +156,7 @@ pub fn picked<'a>(all: &'a [Skill], optional: &[&str]) -> Vec<&'a Skill> {
 ///
 /// **이름은 지우지 않는다.** 스킬을 걷어도 줄은 남긴다 — 빼면 그 판이 심은 디렉터리를 다음 판이 못 알아본다. 지금 심는
 /// 스킬과 그 파일이 모두 여기 들었는지는 시험이 잰다(`cmd::skill::tests::every_planted_skill_is_on_the_list`).
-pub const EVER_PLANTED: [(&str, &[&str]); 9] = [
+pub const EVER_PLANTED: [(&str, &[&str]); 10] = [
     ("moai", &["SKILL.md", "references/commands.md"]),
     (
         "moai-supervise",
@@ -175,6 +181,7 @@ pub const EVER_PLANTED: [(&str, &[&str]); 9] = [
     ("moai-tmux", &["SKILL.md", "scripts/codex-pane.py"]),
     ("moai-cmux", &["SKILL.md"]),
     ("moai-saycode", &["SKILL.md"]),
+    ("moai-herdr", &["SKILL.md"]),
     ("moai-recover", &["SKILL.md"]),
     ("moai-work", &["SKILL.md"]),
     ("moai-plan", &["SKILL.md"]),
@@ -210,7 +217,12 @@ pub fn skills() -> Vec<Skill> {
     // 디렉터리 이름은 [`NAMES`]·[`OPTIONAL`] 에서 온다 — 위키가 스킬 이름을 id 에서 거르는 [`EVER_PLANTED`] 가 그 목록을
     // 다 들니(moai-mdzx.3pm, moai-six5.1xz), 여기 글자를 따로 적으면 이름을 바꿀 때 두 자리가 갈린다.
     let [main, supervisor, wiki, recover, plan] = NAMES;
-    let [Optional { name: tmux, .. }, Optional { name: cmux, .. }, Optional { name: saycode, .. }] = OPTIONAL;
+    let [
+        Optional { name: tmux, .. },
+        Optional { name: cmux, .. },
+        Optional { name: saycode, .. },
+        Optional { name: herdr, .. },
+    ] = OPTIONAL;
     vec![
         Skill {
             name: main,
@@ -269,6 +281,10 @@ pub fn skills() -> Vec<Skill> {
         // 까닭으로 따로 서고, Saycode 를 안 쓰는 감독은 `happy agent` 의 걸음을 읽지 않는다. 감독이 Claude Code 에만 서니
         // 이것도 Claude Code 에만 선다. 고른 사람에게만 심는다([`OPTIONAL`]).
         Skill { name: saycode, files: vec![("SKILL.md", crate::guide::saycode())], claude_only: true },
+        // herdr 스킬은 감독이 herdr 칸 안에서(`HERDR_ENV=1`, tmux 밖) 돌 때만 읽는다(moai-hjy0) — cmux 스킬의 짝이라 같은
+        // 까닭으로 따로 서고, Claude Code 에만 서고, 고른 사람에게만 심는다. 이 판은 판 확인·하지 않는 것·칸 찾기·빈 입력
+        // 칸까지고, 치는 절은 이어 얹는다.
+        Skill { name: herdr, files: vec![("SKILL.md", crate::guide::herdr())], claude_only: true },
     ]
 }
 
@@ -1778,7 +1794,7 @@ mod tests {
 
     const NOW: &str = "2026-01-01T00:00:00Z";
 
-    /// 심는 것은 열둘이다 — 스킬, 참고, 감독 스킬과 그 일꾼 글 둘, 위키 스킬, tmux 스킬, cmux 스킬, Saycode 스킬, 되살리기
+    /// 심는 것은 열셋이다 — 스킬, 참고, 감독 스킬과 그 일꾼 글 둘, 위키 스킬, tmux 스킬, cmux 스킬, Saycode 스킬, herdr 스킬, 되살리기
     /// 스킬, 그리고 매니페스트 둘.
     #[test]
     fn the_tree_has_what_claude_needs() {
@@ -1794,6 +1810,7 @@ mod tests {
             "skills/moai-tmux/SKILL.md",
             "skills/moai-cmux/SKILL.md",
             "skills/moai-saycode/SKILL.md",
+            "skills/moai-herdr/SKILL.md",
             "skills/moai-recover/SKILL.md",
             "skills/moai-plan/SKILL.md",
             ".claude-plugin/plugin.json",
@@ -1821,7 +1838,7 @@ mod tests {
         let every: Vec<&str> = NAMES.into_iter().chain(optional_names()).collect();
         assert_eq!(dirs(all.iter().collect()), every);
         assert_eq!(dirs(picked(&all, &[])), NAMES, "고르지 않은 선택 스킬을 심었다");
-        assert_eq!(dirs(picked(&all, &["moai-tmux", "moai-cmux", "moai-saycode"])), every);
+        assert_eq!(dirs(picked(&all, &["moai-tmux", "moai-cmux", "moai-saycode", "moai-herdr"])), every);
         assert_eq!(
             dirs(picked(&all, &["moai-cmux"])),
             [&NAMES[..], &["moai-cmux"]].concat(),
@@ -1870,6 +1887,20 @@ mod tests {
             detected(&env(&[("SAYCODE_AGENT_ENV", "1"), ("TMUX", "/tmp/t,1,0")])),
             ["moai-tmux", "moai-saycode"],
             "둘이 함께 선 셸(Saycode 세션도 tmux 안에서 돈다)에서 하나만 읽었다"
+        );
+        // herdr 는 제 칸의 셸에 `HERDR_ENV=1` 을 세운다(moai-hjy0) — 같은 머리의 `HERDR_PANE_ID` 만으로는 안 읽고, 빈 값은
+        // 안 선 것이다. tmux 를 herdr 칸 안에서 돌리는 사람은 둘 다 그 사람의 것이다.
+        assert_eq!(detected(&env(&[("HERDR_ENV", "1")])), ["moai-herdr"]);
+        assert_eq!(
+            detected(&env(&[("HERDR_PANE_ID", "w1-1")])),
+            Vec::<&str>::new(),
+            "HERDR_PANE_ID 로 herdr 를 읽었다"
+        );
+        assert_eq!(detected(&env(&[("HERDR_ENV", "")])), Vec::<&str>::new(), "빈 HERDR_ENV 를 herdr 로 읽었다");
+        assert_eq!(
+            detected(&env(&[("HERDR_ENV", "1"), ("TMUX", "/tmp/tmux-1000/default,1,0")])),
+            ["moai-tmux", "moai-herdr"],
+            "herdr 칸 안의 tmux 에서 하나만 읽었다"
         );
         // 머리로 재는 표식 — 지금 목록에는 없는 꼴이다(cmux 는 이름 하나로 섰다). 머리에서 시작하고 값이 차야 선다.
         let list = [Optional { name: "moai-other", sign: |var, _| var.starts_with("OTHER_") }];
@@ -1941,9 +1972,10 @@ mod tests {
                 if s.name == "moai-supervise" && rel.starts_with("references/") {
                     let basename = rel.rsplit('/').next().unwrap();
                     let in_sibling = s.files.iter().any(|(other, text)| other != rel && text.contains(basename));
-                    let in_terminal = [crate::guide::tmux(), crate::guide::cmux(), crate::guide::saycode()]
-                        .iter()
-                        .any(|text| text.contains(basename));
+                    let in_terminal =
+                        [crate::guide::tmux(), crate::guide::cmux(), crate::guide::saycode(), crate::guide::herdr()]
+                            .iter()
+                            .any(|text| text.contains(basename));
                     assert!(
                         body.contains(&format!("`{rel}`")) || in_sibling || in_terminal,
                         "{} does not link installed reference {rel}",
@@ -1985,6 +2017,7 @@ mod tests {
         assert!(!shared.keys().any(|p| p.starts_with("moai-tmux/")), "tmux 스킬이 .agents 에 섰다");
         assert!(!shared.keys().any(|p| p.starts_with("moai-cmux/")), "cmux 스킬이 .agents 에 섰다");
         assert!(!shared.keys().any(|p| p.starts_with("moai-saycode/")), "Saycode 스킬이 .agents 에 섰다");
+        assert!(!shared.keys().any(|p| p.starts_with("moai-herdr/")), "herdr 스킬이 .agents 에 섰다");
         assert!(!shared.keys().any(|p| p.starts_with("moai-plan/")));
         assert!(!shared.keys().any(|p| p.starts_with("moai-recover/")), "되살리기 스킬이 .agents 에 섰다");
         for (path, body) in &shared {
@@ -1998,6 +2031,7 @@ mod tests {
                     "skills/moai-tmux/",
                     "skills/moai-cmux/",
                     "skills/moai-saycode/",
+                    "skills/moai-herdr/",
                     "skills/moai-recover/",
                     "skills/moai-plan/",
                 ]
@@ -2005,7 +2039,7 @@ mod tests {
                 .any(|d| p.starts_with(d))
             })
             .count();
-        assert_eq!(only_claude, 20, "감독 스킬과 일꾼 글, tmux helper 및 Claude 전용 스킬을 센다");
+        assert_eq!(only_claude, 21, "감독 스킬과 일꾼 글, tmux helper 및 Claude 전용 스킬을 센다");
         assert_eq!(
             shared.len() + 3 + only_claude,
             claude.len(),

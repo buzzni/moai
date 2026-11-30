@@ -1402,12 +1402,13 @@ Examples:
   guide block. A later run also recognizes installed moai hooks when no block
   stands. If git fails, init refuses rather than guessing commit mode.
 
-  **Optional skills** (today moai-tmux, moai-cmux and moai-saycode, the
-  supervisor's hands on tmux panes, cmux tabs and Saycode sessions) get a
-  row each under hooks · skills, shown while that row installs. The screen
-  checks one when it is already planted here, or when your shell says you
-  use it ($TMUX set for moai-tmux, unless it is cmux's /tmp/cmux-… stand-in;
-  $CMUX_SURFACE_ID for moai-cmux; SAYCODE_AGENT_ENV for moai-saycode); Enter
+  **Optional skills** (today moai-tmux, moai-cmux, moai-saycode and
+  moai-herdr, the supervisor's hands on tmux panes, cmux tabs, Saycode
+  sessions and herdr panes) get a row each under hooks · skills, shown while
+  that row installs. The screen checks one when it is already planted here,
+  or when your shell says you use it ($TMUX set for moai-tmux, unless it is
+  cmux's /tmp/cmux-… stand-in; $CMUX_SURFACE_ID for moai-cmux;
+  SAYCODE_AGENT_ENV for moai-saycode; HERDR_ENV for moai-herdr); Enter
   passes the checked ones on to `moai skill install --with`, and unchecking
   one already planted passes --without. --with <skill> (repeatable, or
   names with a comma) checks and locks that row and turns installing on; it
@@ -3129,14 +3130,15 @@ pub enum SkillCmd {
   directory and the team has it. --scope is Claude's registration only. The
   text is the one Claude gets; the steps that differ per agent are in the
   `moai` skill's \"Words per agent\" table. The supervisor (moai-supervise),
-  its hands on tmux panes, cmux tabs and Saycode sessions (moai-tmux,
-  moai-cmux, moai-saycode), the recovery of sessions that died
-  (moai-recover) and the planning interview (moai-plan) are planted for
-  Claude Code only — Codex and Antigravity get no supervisor.
+  its hands on tmux panes, cmux tabs, Saycode sessions and herdr panes
+  (moai-tmux, moai-cmux, moai-saycode, moai-herdr), the recovery of
+  sessions that died (moai-recover) and the planning interview (moai-plan)
+  are planted for Claude Code only — Codex and Antigravity get no supervisor.
 
   Optional skills are planted only where you choose them: today moai-tmux,
-  moai-cmux and moai-saycode, the supervisor's hands on tmux panes, on cmux
-  tabs (cmux 0.65.0 or later) and on Saycode sessions. --with <skill>
+  moai-cmux, moai-saycode and moai-herdr, the supervisor's hands on tmux
+  panes, on cmux tabs (cmux 0.65.0 or later), on Saycode sessions and on
+  herdr panes (herdr 0.8.0 or later). --with <skill>
   plants one and
   --without <skill> removes it; both repeat, and a comma separates names.
   What you chose is not written down anywhere - a skill planted in the tree
@@ -3202,6 +3204,7 @@ pub enum SkillCmd {
   moai skill install --without moai-tmux  take it out again
   moai skill install --with moai-cmux     plant the cmux skill
   moai skill install --with moai-saycode  plant the Saycode skill too
+  moai skill install --with moai-herdr    plant the herdr skill
 
   A Claude session already open keeps the old version - reopen it to pick
   this one up.")]
