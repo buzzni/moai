@@ -8,18 +8,19 @@
 //! 핀이라도 moai 의 덧붙임이 바뀐 새 바이너리가 옛 바이너리가 푼 글을 읽지 않게. 캐시를 `.claude/` 나 `~/.claude/skills`
 //! 같은 에이전트가 훑는 자리에 두지 않는다 — upstream SKILL.md 의 머리글이 스킬로 등록된다.
 //!
-//! **세 길이 있고 모두 한 번의 rename 으로 끝난다.**
+//! **세 길이 있다 — 쓰는 길은 모두 한 번의 rename 으로 끝난다.**
 //! - 열쇠 디렉터리가 없으면 같은 부모 아래 temp 디렉터리에 다 쓰고 표식 [`MARKER`] 를 마지막에 쓴 뒤 **디렉터리째 한 번
 //!   rename** 한다. 동시에 부른 쪽이 먼저 이기면 진 쪽은 제 temp 를 지우고 이긴 쪽의 트리를 쓴다 — 어느 쪽도 반쯤 쓴
 //!   트리를 못 본다
 //! - 있으면 매번 표와 견준다([`repair`]). 다르거나 빠진 파일은 **그 파일만** temp 에 새로 짓고 rename 한다 — 트리를 통째로
-//!   갈지 않는다(이 트리에는 나중에 받아 온 파일(7)이 산다), 표에 없는 파일을 지우지 않는다. 같은 바이트로 겹쳐도 결과가 같다
+//!   갈지 않는다(이 트리에는 나중에 받아 온 파일(7)이 산다), **표에 없는 파일을 지우지 않는다**. 같은 바이트로 겹쳐도 결과가 같다
 //! - 열쇠나 그 위(`<캐시>/moai/pstack`)가 링크이거나 디렉터리가 아니면 **따라가지 않고 거절한다**
 //!
 //! **쓸 자리는 표의 경로로만 짓는다.** 풀기 전에 모든 줄이 빌드가 쓴 검사(`build/pstack.rs` 의 `check_path`·
 //! `check_case_twins`)를 다시 지난다 — 빌드가 거른 이름을 이 길이 받는 날이 없게, 같은 파일의 같은 함수다. 파일은 늘 새로
-//! 지어 rename 하므로 이미 있는 링크를 따라 쓰지 않고, 트리 안에 링크나 파일이 디렉터리 자리를 막고 있으면 그것을 떼어 내고
-//! 디렉터리를 세운다(링크가 가리키는 밖은 건드리지 않는다).
+//! 지어 rename 하므로 이미 있는 링크를 따라 쓰지 않고, 트리 안의 **링크**가 디렉터리 자리를 막고 있으면 링크만 떼어 내고
+//! 디렉터리를 세운다(가리키는 밖은 건드리지 않는다). 내용이 있는 **보통 파일**이 디렉터리 자리를 막고 있거나 디렉터리가
+//! 파일 자리를 막고 있으면 지우지 않고 어느 것인지 대며 멈춘다 — 사람이 둔 것일 수 있다. 표식 읽기도 링크를 따라가지 않는다.
 //!
 //! 이 길은 트래커가 아니다 — `store::with_write` 와 무관하고 `.moai` 를 열지 않는다. 지난 열쇠의 디렉터리는 지우지 않는다.
 
@@ -53,7 +54,8 @@ pub fn dir() -> Option<PathBuf> {
     Some(crate::scratch::base().join(format!("moai-pstack-cache-{}", std::process::id())))
 }
 
-/// 푼 트리 — 열쇠 디렉터리와, 이번 부름이 디스크에 쓴 것의 수(파일·디렉터리·표식). 0 이면 아무것도 안 썼다.
+/// 푼 트리 — 열쇠 디렉터리와, 이번 부름이 디스크에 쓴 것의 수. 새로 지었으면 temp 디렉터리·파일·표식을 센 값이고, 고쳤으면
+/// 다시 쓴 파일·세운 디렉터리·표식을 센 값이다. 0 이면 아무것도 안 썼다.
 #[derive(Debug)]
 pub struct Tree {
     pub root: PathBuf,
@@ -86,10 +88,15 @@ fn at_path(path: &Path) -> impl FnOnce(io::Error) -> io::Error + '_ {
 /// 표의 모든 줄(`cache` 줄도)이 빌드의 검사를 지나는가. 빌드가 이미 막았으니 여기서 어기는 일은 없어야 하고, 어기면 아무것도
 /// 풀지 않는다.
 fn vet() -> io::Result<()> {
-    for e in ENTRIES {
-        rules::check_path(e.path).map_err(|why| failed(io::ErrorKind::InvalidData, why))?;
+    vet_paths(ENTRIES.iter().map(|e| e.path))
+}
+
+/// [`vet`] 가 표의 경로에 거는 검사 — 시험이 나쁜 경로를 직접 먹여 이 검사가 실제로 서 있는지 본다.
+fn vet_paths<'a>(paths: impl Iterator<Item = &'a str> + Clone) -> io::Result<()> {
+    for path in paths.clone() {
+        rules::check_path(path).map_err(|why| failed(io::ErrorKind::InvalidData, why))?;
     }
-    rules::check_case_twins(ENTRIES.iter().map(|e| e.path)).map_err(|why| failed(io::ErrorKind::InvalidData, why))
+    rules::check_case_twins(paths).map_err(|why| failed(io::ErrorKind::InvalidData, why))
 }
 
 /// 곁에 두는 temp 이름 — 프로세스·시각·셈으로 갈라 두 부름이 같은 이름을 못 짓는다.
@@ -127,6 +134,13 @@ fn replace(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
     if done.is_err() {
         let _ = std::fs::remove_file(&temp);
     }
+    // 파일 자리에 디렉터리가 있으면 rename 이 `Is a directory` 만 말한다 — 어느 것인지 댄다. 지우지는 않는다.
+    if done.is_err() && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
+        return Err(failed(
+            io::ErrorKind::AlreadyExists,
+            format!("{} is a directory where the tree has a file — it is not removed; move it away", path.display()),
+        ));
+    }
     done.map_err(at_path(path))
 }
 
@@ -141,6 +155,14 @@ pub fn materialize(base: &Path) -> io::Result<Tree> {
     vet()?;
     // 모르는 위(`<캐시>/moai`)는 따라간다 — 사람이 `~/.cache` 를 딴 디스크로 링크해 둘 수 있다. 우리 몫의 `base` 는 링크면 거절한다.
     crate::svn::cache::private_dir(base).map_err(at_path(base))?;
+    // 윈도에서는 `private_dir` 이 링크를 안 가르니 여기서 다시 본다 — 우리 몫의 `base` 는 링크를 따라가지 않는다.
+    let meta = std::fs::symlink_metadata(base).map_err(at_path(base))?;
+    if !meta.is_dir() || meta.file_type().is_symlink() {
+        return Err(failed(
+            io::ErrorKind::InvalidInput,
+            format!("{} is not a plain directory — it is not followed; remove it by hand", base.display()),
+        ));
+    }
     let name = key();
     let root = base.join(&name);
     match std::fs::symlink_metadata(&root) {
@@ -247,21 +269,43 @@ fn repair(root: &Path) -> io::Result<usize> {
         }
     }
     let marker = root.join(MARKER);
-    if std::fs::read(&marker).ok().as_deref() != Some(marker_text().as_bytes())
-        || !std::fs::symlink_metadata(&marker).is_ok_and(|m| m.is_file())
-    {
+    // 링크를 따라 읽지 않는다 — FIFO 나 `/dev/zero` 를 가리키는 표식이 이 명령을 멈추게 해서는 안 된다. 보통 파일일 때만 읽는다.
+    let marker_ok = std::fs::symlink_metadata(&marker).is_ok_and(|m| m.is_file())
+        && std::fs::read(&marker).ok().as_deref() == Some(marker_text().as_bytes());
+    if !marker_ok {
         replace(&marker, marker_text().as_bytes(), 0o644)?;
         wrote += 1;
     }
     Ok(wrote)
 }
 
-/// 디렉터리 하나를 세운다 — 이미 보통 디렉터리면 `false`. 링크(디렉터리를 가리켜도)와 파일은 따라가지 않고 떼어 낸다.
+/// 디렉터리 하나를 세운다 — 이미 보통 디렉터리면 `false`. **링크**(디렉터리를 가리켜도)는 따라가지 않고 떼어 낸다. 보통 파일이
+/// 막고 있으면 지우지 않고 멈춘다 — 표에 없는 것을 지우지 않는다는 약속이다. 같은 때 남이 같은 일을 해도(링크를 먼저 떼었거나
+/// 디렉터리를 먼저 세웠거나) 결과가 같다.
 fn fix_dir(path: &Path) -> io::Result<bool> {
+    let is_dir = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.is_dir() => return Ok(false),
+        Ok(meta) if meta.file_type().is_symlink() => {
+            let gone = std::fs::remove_file(path);
+            #[cfg(windows)]
+            let gone = gone.or_else(|_| std::fs::remove_dir(path));
+            match gone {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                // 남이 그 사이 떼고 디렉터리를 세웠다 — 그것이면 됐다.
+                Err(_) if is_dir(path) => return Ok(false),
+                Err(e) => return Err(at_path(path)(e)),
+            }
+        }
         Ok(_) => {
-            std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path)).map_err(at_path(path))?;
+            return Err(failed(
+                io::ErrorKind::AlreadyExists,
+                format!(
+                    "{} is a file where the tree has a directory — it is not removed; move it away",
+                    path.display()
+                ),
+            ));
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(at_path(path)(e)),
@@ -269,7 +313,7 @@ fn fix_dir(path: &Path) -> io::Result<bool> {
     match std::fs::create_dir(path) {
         Ok(()) => Ok(true),
         // 같은 때 남이 세웠다.
-        Err(_) if std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) => Ok(true),
+        Err(_) if is_dir(path) => Ok(true),
         Err(e) => Err(at_path(path)(e)),
     }
 }
@@ -283,7 +327,8 @@ fn is_current(path: &Path, e: &Entry) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        if e.mode & 0o100 != 0 && meta.permissions().mode() & 0o100 == 0 {
+        // 실행 비트는 양쪽으로 본다 — `755` 줄은 서야 하고 `644` 줄은 서 있으면 안 된다(표가 모드를 바꾼 판을 따라간다).
+        if (e.mode & 0o100 != 0) != (meta.permissions().mode() & 0o100 != 0) {
             return false;
         }
     }
@@ -491,7 +536,99 @@ mod tests {
     }
 
     #[test]
-    fn every_row_of_the_table_passes_the_checks_the_build_runs() {
+    fn the_table_is_vetted_by_the_checks_the_build_runs() {
         vet().unwrap();
+        // 검사가 실제로 서 있다 — 나쁜 경로를 먹이면 거절한다(검사를 걷으면 붉어진다).
+        for bad in
+            [["pstack/x", "../y"], ["pstack/NUL", "pstack/ok"], ["pstack/a:b", "pstack/ok"], ["pstack/Ab", "pstack/aB"]]
+        {
+            assert!(vet_paths(bad.into_iter()).is_err(), "{bad:?}");
+        }
+        assert!(vet_paths(["pstack/a", "pstack/b"].into_iter()).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_marker_that_is_a_link_to_a_fifo_does_not_hang_the_command() {
+        let scratch = Scratch::new("pstack-cache");
+        let base = scratch.path().join("pstack");
+        let tree = materialize(&base).unwrap();
+        let fifo = scratch.path().join("fifo");
+        let made = std::process::Command::new("mkfifo").arg(&fifo).status().map(|s| s.success()).unwrap_or(false);
+        if !made {
+            return; // mkfifo 가 없는 기계 — 이 시험은 못 선다
+        }
+        std::fs::remove_file(tree.root.join(MARKER)).unwrap();
+        std::os::unix::fs::symlink(&fifo, tree.root.join(MARKER)).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(materialize(&base).map(|t| t.wrote));
+        });
+        let got = rx.recv_timeout(std::time::Duration::from_secs(20)).expect("hung on the FIFO");
+        assert_eq!(got.unwrap(), 1, "the marker is made again, nothing else");
+    }
+
+    #[test]
+    fn a_regular_file_where_a_directory_belongs_is_kept_and_named() {
+        let scratch = Scratch::new("pstack-cache");
+        let base = scratch.path().join("pstack");
+        let tree = materialize(&base).unwrap();
+        let e = some_file();
+        let dir = at(&tree.root, e.path).parent().unwrap().to_path_buf();
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::write(&dir, b"someone's notes").unwrap();
+        let err = materialize(&base).unwrap_err();
+        assert!(err.to_string().contains("is a file where the tree has a directory"), "{err}");
+        assert_eq!(std::fs::read(&dir).unwrap(), b"someone's notes", "not removed");
+    }
+
+    #[test]
+    fn a_directory_where_a_file_belongs_is_kept_and_named() {
+        let scratch = Scratch::new("pstack-cache");
+        let base = scratch.path().join("pstack");
+        let tree = materialize(&base).unwrap();
+        let path = at(&tree.root, some_file().path);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("mine.txt"), b"x").unwrap();
+        let err = materialize(&base).unwrap_err();
+        assert!(err.to_string().contains("is a directory where the tree has a file"), "{err}");
+        assert!(path.join("mine.txt").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn many_repairs_at_once_over_a_link_in_a_directory_place_all_succeed() {
+        let scratch = Scratch::new("pstack-cache");
+        let base = scratch.path().join("pstack");
+        let tree = materialize(&base).unwrap();
+        let outside = scratch.path().join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        let dir = at(&tree.root, some_file().path).parent().unwrap().to_path_buf();
+        for _ in 0..20 {
+            std::fs::remove_dir_all(&dir).unwrap();
+            std::os::unix::fs::symlink(&outside, &dir).unwrap();
+            std::thread::scope(|s| {
+                let handles: Vec<_> = (0..8).map(|_| s.spawn(|| materialize(&base))).collect();
+                for h in handles {
+                    h.join().unwrap().unwrap();
+                }
+            });
+            assert!(std::fs::symlink_metadata(&dir).unwrap().is_dir());
+        }
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_whose_exec_bit_the_table_does_not_want_is_written_again() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let scratch = Scratch::new("pstack-cache");
+        let base = scratch.path().join("pstack");
+        let tree = materialize(&base).unwrap();
+        let path = at(&tree.root, some_file().path);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(materialize(&base).unwrap().wrote, 1);
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o100, 0);
     }
 }

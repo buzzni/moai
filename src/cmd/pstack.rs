@@ -180,12 +180,19 @@ fn show(ctx: &Ctx, name: &str) -> R<Vec<String>> {
 /// 받는다. 아직 못 받는 파일(`cache` 갈래)을 가리키면 그 경로를 내되 stderr 에 한 줄 알린다 — 종료는 0 이다.
 fn path(ctx: &Ctx, name: Option<&str>) -> R<Vec<String>> {
     let lang = ctx.lang();
-    // `named_file` — 인자가 파일 하나를 가리켰는가(알림 줄은 그때만 선다).
-    let (tree_path, owed, named_file): (&str, Vec<&'static str>, bool) = match name {
+    // `unfetched` — 인자가 가리킨 것이 통째로 아직 못 받는 것인가(파일 하나이거나 `cache` 줄만 든 디렉터리). 알림 줄은 그때만 선다.
+    let (tree_path, owed, unfetched): (&str, Vec<&'static str>, bool) = match name {
         None => ("pstack", pstack::cache_rows_under("pstack"), false),
         Some(arg) => match pstack::locate(arg).map_err(|near| unknown(ctx, arg, &near))? {
-            pstack::Spot::File(e) => (e.path, if e.kind == Kind::Cache { vec![e.path] } else { Vec::new() }, true),
-            pstack::Spot::Dir(dir) => (dir, pstack::cache_rows_under(dir), false),
+            pstack::Spot::File(e) => {
+                let owed = if e.kind == Kind::Cache { vec![e.path] } else { Vec::new() };
+                (e.path, owed.clone(), !owed.is_empty())
+            }
+            pstack::Spot::Dir(dir) => {
+                let owed = pstack::cache_rows_under(dir);
+                let all = !owed.is_empty() && owed.len() == pstack::rows_under(dir);
+                (dir, owed, all)
+            }
         },
     };
     let base = cache::dir().ok_or_else(|| Fail::coded(say(lang, "pstack.no_cache_dir").to_string(), code::ERROR))?;
@@ -195,9 +202,10 @@ fn path(ctx: &Ctx, name: Option<&str>) -> R<Vec<String>> {
         Fail::coded(said, code::ERROR)
     })?;
     let target = cache::at(&tree.root, tree_path);
-    // 파일 하나를 가리키고 그것이 아직 안 받은 것이면 알린다. 디렉터리와 맨 `path` 는 JSON 의 `skipped` 가 말한다.
-    if let (true, [one]) = (named_file, owed.as_slice()) {
-        super::tell(&fill(say(lang, "pstack.skipped"), &[("path", one)]));
+    // 가리킨 것이 통째로 아직 안 받은 것이면 알린다 — 경로는 내되 거기 아직 아무것도 없다. 일부만 안 받은 디렉터리와 맨 `path` 는
+    // JSON 의 `skipped` 가 말한다.
+    if unfetched {
+        super::tell(&fill(say(lang, "pstack.skipped"), &[("path", tree_path)]));
     }
     if ctx.json {
         #[derive(serde::Serialize)]

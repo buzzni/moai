@@ -114,6 +114,8 @@ fn a_part_that_means_something_else_on_windows_is_refused() {
         "pstack/LPT0",
         "pstack/COM\u{b9}",
         "pstack/CONIN$",
+        "pstack/CON .txt",
+        "pstack/nul  .md",
         "pstack/conout$.txt",
         "CON/x",
         "pstack/CON/x.md",
@@ -158,6 +160,13 @@ fn two_paths_that_differ_only_by_case_are_refused() {
     assert!(err.contains("pstack/README.md") && err.contains("pstack/readme.md"), "{err}");
     assert!(check_case_twins(["a/B", "A/b"]).is_err(), "a part higher up differs");
     assert!(check_case_twins(["pstack/a", "pstack/b", "pstack/a.md"]).is_ok());
+    // 위의 디렉터리 마디도 센다 — 파일 `a/B` 와 디렉터리 `a/b/` 는 한 이름이다. 같은 철자의 파일과 디렉터리도 트리가 못 선다.
+    assert!(check_case_twins(["a/B", "a/b/c"]).unwrap_err().contains("differ only by case"));
+    assert!(check_case_twins(["a/b/c", "a/B"]).is_err());
+    assert!(check_case_twins(["A/x", "a/y"]).is_err(), "two directories that differ only by case");
+    assert!(check_case_twins(["a/b", "a/b/c"]).unwrap_err().contains("both a file and a directory"));
+    assert!(check_case_twins(["a/b/c", "a/b"]).is_err());
+    assert!(check_case_twins(["a/b/c", "a/b/d", "a/e"]).is_ok());
     // 같은 경로가 두 번 들어와도 대소문자 쌍은 아니다 — 그것은 MANIFEST 의 `listed twice` 가 잡는다.
     assert!(check_case_twins(["a", "a"]).is_ok());
     assert!(check_case_twins(std::iter::empty()).is_ok());
@@ -171,6 +180,16 @@ fn a_manifest_with_a_case_twin_or_a_windows_name_is_refused() {
     for bad in ["pstack/NUL", "pstack/a:b", "pstack/x."] {
         assert!(parse_manifest(&format!("{head}{}", row(bad))).unwrap_err().contains("line 2"), "{bad}");
     }
+}
+
+/// build.rs 가 훑기와 쌍 검사에 이 검사들을 **실제로 부르는가** — build.rs 는 시험이 못 돌려서, 부름을 걷으면 어느 시험도 안
+/// 붉어졌다(리뷰 moai-usre.r4e.zkr 9번). 소스를 읽어 걸쳐 둔다.
+#[test]
+fn build_rs_calls_the_junk_filter_and_the_case_twin_check() {
+    let build = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("build.rs")).unwrap();
+    assert!(build.contains("pstack::is_junk("), "the overlay walk skips editor and OS leftovers");
+    assert!(build.contains("pstack::check_case_twins("), "the table rejects paths that differ only by case");
+    assert!(build.contains("pstack::check_path("), "every overlay path is checked");
 }
 
 /// 덧붙임 훑기가 거르는 이름(moai-gr0h) — 편집기·OS 찌꺼기는 표와 캐시 열쇠에 들지 않는다.
@@ -730,6 +749,34 @@ fn path_takes_the_names_show_takes_and_directories_and_never_touches_the_disk_fo
         assert_eq!(PathBuf::from(&got), at(&base, tree), "{arg}");
         assert!(PathBuf::from(&got).is_dir(), "{arg}");
     }
+}
+
+#[test]
+fn a_directory_that_holds_only_fetched_later_files_prints_a_skipped_line_too() {
+    let (dir, cache) = (Bare::new("path-cwd"), Bare::new("path-cache"));
+    let got = run_cached(&dir.0, &cache.0, &["pstack", "path", "pstack/assets"]);
+    assert!(got.status.success(), "{}", text(&got.stderr));
+    assert!(!PathBuf::from(line(&got)).exists());
+    assert_eq!(text(&got.stderr).trim_end(), "Skipped: pstack/assets — not fetched yet");
+    // 일부만 안 받은 디렉터리는 알림 없이 JSON 의 skipped 가 말한다.
+    let mixed = run_cached(&dir.0, &cache.0, &["pstack", "path", "pstack/skills/statechart"]);
+    assert!(text(&mixed.stderr).is_empty(), "{}", text(&mixed.stderr));
+}
+
+#[test]
+fn the_errors_point_at_show_which_still_works() {
+    let dir = Bare::new("path-cwd");
+    let got = Command::new(BIN)
+        .args(["pstack", "path"])
+        .current_dir(&dir.0)
+        .env("MOAI_CONFIG", dir.0.join("no-such-config.toml"))
+        .env("MOAI_LANG", "en")
+        .env_remove("XDG_CACHE_HOME")
+        .env_remove("HOME")
+        .env_remove("USERPROFILE")
+        .output()
+        .unwrap();
+    assert!(text(&got.stderr).contains("moai pstack show <name>"), "{}", text(&got.stderr));
 }
 
 #[test]

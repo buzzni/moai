@@ -183,6 +183,12 @@ pub fn cache_rows_under(dir: &str) -> Vec<&'static str> {
     ENTRIES.iter().filter(|e| e.kind == Kind::Cache && e.path.starts_with(&head)).map(|e| e.path).collect()
 }
 
+/// `dir/` 아래 줄의 수 — 그 디렉터리가 `cache` 줄만 들었는지(`cache_rows_under` 와 같으면 그렇다) 가리는 데 쓴다.
+pub fn rows_under(dir: &str) -> usize {
+    let head = format!("{dir}/");
+    ENTRIES.iter().filter(|e| e.path.starts_with(&head)).count()
+}
+
 /// `ls` 의 머리 — 인자를 트리 경로의 머리로도, `pstack/` 아래 몇 군데의 머리로도 본다. 머리가 없으면 전부.
 pub fn list(head: Option<&str>) -> Vec<&'static Entry> {
     let Some(head) = head else { return ENTRIES.iter().collect() };
