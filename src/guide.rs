@@ -2763,7 +2763,7 @@ Saycode lists at the same five points, through Saycode instead of a pane: it ope
 sessions (2), sends the work as a prompt and is told when the turn ends (3), reads a stalled
 worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux, or
 inside herdr or cmux; then `moai-tmux`, `moai-herdr` or `moai-cmux` is only for a worker Saycode
-does not list. **When several stand, Saycode comes first,
+does not list, and `moai-tmux` or `moai-cmux` for the pane labels (the person's decision). **When several stand, Saycode comes first,
 then tmux, then herdr, then cmux** (tmux in a herdr or cmux pane is tmux, above; and a shell in a cmux
 tab with `HERDR_ENV` set is herdr). `moai-saycode`
 is optional the same way (`moai skill install --with moai-saycode`); inside Saycode without
@@ -2998,9 +2998,9 @@ worker, and the message is the whole assignment.
   session of another repository. Inside Saycode, ask the person first whether to open new
   worker sessions (`moai-saycode`, "No idle worker left"). Otherwise, inside
   tmux, ask the person first whether to open new worker panes
-  (`moai-tmux`, "No idle worker left"); inside cmux, whether to open new worker tabs
-  (`moai-cmux`, "No idle worker left"); inside herdr, whether to open new worker panes
-  (`moai-herdr`, "No idle worker left"). On a no, stop
+  (`moai-tmux`, "No idle worker left"); inside herdr, whether to open new worker panes
+  (`moai-herdr`, "No idle worker left"); inside cmux, whether to open new worker tabs
+  (`moai-cmux`, "No idle worker left"). On a no, stop
 - **A worker that refused the work comes out of the candidates and is not sent to
   again.** Some sessions take work only from their own person
 - **A test agent is no worker.** One raised for a test is opened outside the repository (a
@@ -4831,8 +4831,9 @@ If the map no longer reads that session `alive` in that pane, or pairs it with a
 not type: tell the person which pane holds what.";
 
 /// 선택 스킬 `moai-herdr` 의 SKILL.md — herdr 안에서 도는 감독의 손이다(2026-12-01 사용자 결정, moai-hjy0). `moai-cmux`
-/// ([`cmux`])의 herdr 짝이고 같은 자름으로 첫 판을 낸다 — 판 확인, 하지 않는 것, 칸 찾기, 빈 입력 칸 넷뿐이다. 칸에 치는
-/// 절(보내기·열기·이름표·사람을 기다리는 일꾼·Codex·되살리기)은 이어지는 멤버가 얹으니, 이 글은 아직 아무것도 안 친다. 고른
+/// ([`cmux`])의 herdr 짝이고 같은 자름으로 첫 판을 낸다 — 판 확인, 하지 않는 것, 칸 찾기, 빈 입력 칸 넷에 새 일꾼 칸 열기
+/// (moai-hjy0.f4t)가 얹혔다. 일꾼의 칸에 치는 절(보내기·이름표·사람을 기다리는 일꾼·Codex·되살리기)은 이어지는 멤버가 얹으니,
+/// 이 글은 아직 일꾼의 칸에 아무것도 안 친다. 고른
 /// 사람에게만 심는다(`skill::OPTIONAL`, 표식 `HERDR_ENV`).
 ///
 /// **표식은 `HERDR_ENV` 이름째다.** herdr 가 제 칸의 셸에 `HERDR_ENV=1` 을 세우고 herdr 자신이 그것으로 제 칸 안인지
@@ -4980,14 +4981,14 @@ panes, and how many — one question covers several. Open one only on their yes,
 you for it. A new pane stands beside yours, in your own tab: a new tab or workspace is the person's
 to ask for. On a yes, for each pane, three steps.
 
-1. Read your own pane's layout once, to choose the direction:
+1. Before each split, read your own pane's layout to choose the direction:
 
-       herdr pane layout --pane "$HERDR_PANE_ID"
+       herdr pane layout --pane "$HERDR_PANE_ID" | jq '.result.layout.panes[] | select(.pane_id == env.HERDR_PANE_ID) | .rect'
 
-   `result.layout.area` is its size in cells, and a cell is about twice as tall as it is wide:
-   the direction is `right` when `width` is at least twice `height`, and `down` otherwise. Read it
-   again before the next pane — yours shrinks with every split, and a row of unusably narrow
-   columns is what it is read for
+   `rect` is your pane's size in cells — not `result.layout.area`, which is the whole tab's and
+   does not shrink when you split. A cell is about twice as tall as it is wide: the direction is
+   `right` when `width` is at least twice `height`, and `down` otherwise. Yours shrinks with every
+   split, and a row of unusably narrow columns is what reading it again is for
 2. Split it. The pane named here is **yours** — without `--pane` the split lands on whatever pane
    the person has in front of them — and the new pane does not take the focus:
 
@@ -10191,17 +10192,19 @@ stop sending outside work while a release runs",
         let rest = text.replace(section(&text, "## What never happens"), "");
         assert!(!rest.replace("--no-focus", "").contains("--focus"), "열기 절에 `--focus` 가 선다");
         // 방향은 감독 칸의 크기로 고른다 — 읽기 전용 줄 하나.
-        assert!(open.contains("    herdr pane layout --pane \"$HERDR_PANE_ID\"\n"), "방향을 칸의 크기로 안 고른다");
+        assert!(open.contains("    herdr pane layout --pane \"$HERDR_PANE_ID\" | jq "), "방향을 칸의 크기로 안 고른다");
+        assert!(open.contains("`rect` is your pane's size") && open.contains("not `result.layout.area`"), "탭 전체의 area 로 고른다");
         assert!(open.contains("`right` when `width` is at least twice `height`"), "방향의 잣대가 없다");
         assert!(open.contains("`.result.pane.pane_id`"), "새 칸의 id 를 어디서 읽는지 없다");
         // `claude` 를 띄우는 줄은 하나고, `--` 뒤의 깃발은 모델 하나다.
         let starts: Vec<&str> = text.lines().filter(|l| l.contains("herdr agent start")).collect();
         assert_eq!(starts.len(), 1, "claude 를 띄우는 줄이 하나가 아니다 — {starts:?}");
-        assert!(
-            starts[0].trim().ends_with("--kind claude --pane <new-pane> -- --model <model>"),
-            "띄우는 줄에 다른 깃발이 섰다 — {}",
-            starts[0]
+        assert_eq!(
+            starts[0].trim(),
+            "herdr agent start <name> --kind claude --pane <new-pane> -- --model <model>",
+            "띄우는 줄에 다른 깃발이 섰다"
         );
+        assert!(!text.lines().any(|l| l.trim_start().starts_with("claude ")), "claude 를 맨 줄로도 띄운다");
         assert!(open.contains("**Nothing else after `--`:**"), "`--` 뒤에 모델 말고 못 둔다는 말이 없다");
         // 이름은 herdr 의 에이전트 이름이다 — ListAgents 의 이름과 갈리고, 산 에이전트와 겹치지 않는다.
         assert!(open.contains("`worker-<n>`") && open.contains("not its\n   `ListAgents` name"), "이름의 꼴이 없다");

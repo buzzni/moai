@@ -72,7 +72,7 @@ Saycode lists at the same five points, through Saycode instead of a pane: it ope
 sessions (2), sends the work as a prompt and is told when the turn ends (3), reads a stalled
 worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux, or
 inside herdr or cmux; then `moai-tmux`, `moai-herdr` or `moai-cmux` is only for a worker Saycode
-does not list. **When several stand, Saycode comes first,
+does not list, and `moai-tmux` or `moai-cmux` for the pane labels (the person's decision). **When several stand, Saycode comes first,
 then tmux, then herdr, then cmux** (tmux in a herdr or cmux pane is tmux, above; and a shell in a cmux
 tab with `HERDR_ENV` set is herdr). `moai-saycode`
 is optional the same way (`moai skill install --with moai-saycode`); inside Saycode without
@@ -112,9 +112,9 @@ worker, and the message is the whole assignment.
   session of another repository. Inside Saycode, ask the person first whether to open new
   worker sessions (`moai-saycode`, "No idle worker left"). Otherwise, inside
   tmux, ask the person first whether to open new worker panes
-  (`moai-tmux`, "No idle worker left"); inside cmux, whether to open new worker tabs
-  (`moai-cmux`, "No idle worker left"); inside herdr, whether to open new worker panes
-  (`moai-herdr`, "No idle worker left"). On a no, stop
+  (`moai-tmux`, "No idle worker left"); inside herdr, whether to open new worker panes
+  (`moai-herdr`, "No idle worker left"); inside cmux, whether to open new worker tabs
+  (`moai-cmux`, "No idle worker left"). On a no, stop
 - **A worker that refused the work comes out of the candidates and is not sent to
   again.** Some sessions take work only from their own person
 - **A test agent is no worker.** One raised for a test is opened outside the repository (a

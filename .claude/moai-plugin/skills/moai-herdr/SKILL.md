@@ -146,14 +146,14 @@ panes, and how many — one question covers several. Open one only on their yes,
 you for it. A new pane stands beside yours, in your own tab: a new tab or workspace is the person's
 to ask for. On a yes, for each pane, three steps.
 
-1. Read your own pane's layout once, to choose the direction:
+1. Before each split, read your own pane's layout to choose the direction:
 
-       herdr pane layout --pane "$HERDR_PANE_ID"
+       herdr pane layout --pane "$HERDR_PANE_ID" | jq '.result.layout.panes[] | select(.pane_id == env.HERDR_PANE_ID) | .rect'
 
-   `result.layout.area` is its size in cells, and a cell is about twice as tall as it is wide:
-   the direction is `right` when `width` is at least twice `height`, and `down` otherwise. Read it
-   again before the next pane — yours shrinks with every split, and a row of unusably narrow
-   columns is what it is read for
+   `rect` is your pane's size in cells — not `result.layout.area`, which is the whole tab's and
+   does not shrink when you split. A cell is about twice as tall as it is wide: the direction is
+   `right` when `width` is at least twice `height`, and `down` otherwise. Yours shrinks with every
+   split, and a row of unusably narrow columns is what reading it again is for
 2. Split it. The pane named here is **yours** — without `--pane` the split lands on whatever pane
    the person has in front of them — and the new pane does not take the focus:
 
