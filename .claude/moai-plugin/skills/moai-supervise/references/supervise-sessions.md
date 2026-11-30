@@ -40,7 +40,7 @@ pane you send to and deliver a message `SendMessage` could not (3), read a stall
 pane (4), and clear a reported worker's window before its next work (5). It finds each
 worker's pane from its `ListAgents` name, and never types into a box that holds anything.
 **Without `$TMUX` nothing of it applies** — every step below goes through messages and the
-person, as written, unless you are inside cmux (the next paragraph). `moai-tmux` is an optional
+person, as written, unless you are inside cmux or herdr (the paragraphs below). `moai-tmux` is an optional
 skill: it stands only where it was chosen (`moai skill install --with moai-tmux`, or its row in `moai
 init`). Inside tmux without it, tell the person that one line plants it, and carry on as if
 outside tmux.
@@ -52,9 +52,18 @@ five points, and reads the same session map. It needs cmux 0.65.0 or later and s
 `cmux claude-teams` sets it for Claude Code's agent teams, and the `tmux` on its `PATH` is cmux
 in disguise — so with it you are inside cmux: `moai-cmux`. When both are set otherwise you run in
 tmux inside a cmux tab — what you type goes to tmux, so it is
-`moai-tmux`. **With neither, nothing of either applies.** `moai-cmux` is optional the same
+`moai-tmux`. When `HERDR_ENV` is `1` and `$TMUX` is not, you run in herdr, a cmux tab or not —
+`moai-herdr`, below. **With neither, nothing of either applies.** `moai-cmux` is optional the same
 way (`moai skill install --with moai-cmux`); inside cmux without it, tell the person that one
 line plants it, and carry on as if outside cmux.
+
+**Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set,
+`moai-herdr` finds each worker's herdr pane from its session and
+says whether that pane's input box is one that could be typed into. It does not type yet: what
+it hands you is the pane and that verdict, for you to tell the person. It needs herdr 0.8.0 or
+later and says so itself. Inside herdr in a cmux tab you are in herdr, not cmux. `moai-herdr` is
+optional the same way (`moai skill install --with moai-herdr`); inside herdr without it, tell the
+person that one line plants it, and carry on as if outside herdr.
 
 **Inside Saycode, load `moai-saycode` too — it comes first.** When `SAYCODE_AGENT_ENV` is `1`
 in your shell and Saycode's `whoami` answers ok, the skill `moai-saycode` drives every worker
@@ -63,7 +72,8 @@ sessions (2), sends the work as a prompt and is told when the turn ends (3), rea
 worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux
 or cmux as well; then `moai-tmux` or `moai-cmux` is only for a worker Saycode does not list,
 and for the pane labels (the person's decision). **When several stand, Saycode comes first,
-then tmux, then cmux** (tmux in a cmux tab is tmux, above). `moai-saycode`
+then tmux, then herdr, then cmux** (tmux in a herdr or cmux pane is tmux, above; herdr in a cmux
+tab is herdr). `moai-saycode`
 is optional the same way (`moai skill install --with moai-saycode`); inside Saycode without
 it, tell the person that one line plants it.
 
