@@ -1,6 +1,6 @@
 ---
 name: moai-herdr
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, and to open new worker panes once the person says yes. Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, to label a worker's pane, to clear its window and to put a message into it that SendMessage could not deliver, and to open new worker panes once the person says yes. Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "label the pane", "clear the worker", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
 ---
 
 # moai-herdr — the supervisor's eyes on the workers' herdr panes
@@ -16,10 +16,11 @@ herdr's words: a workspace holds tabs, a tab holds panes, and a pane is one term
 reads `<workspace>:p<n>` (`wQ:p3`); your own is `$HERDR_PANE_ID`. A herdr command that names no
 pane acts on the pane the person has in front of them — so every command here names its pane.
 
-**This skill types into no worker's pane.** It finds each worker's pane and says whether its input
-box is one that could be typed into, and it opens new worker panes once the person says yes ("No idle
-worker left"). What to do with a pane that stands — send, clear — is not in this skill yet: tell the
-person what you found.
+**This skill types into a worker's pane in two places only** — "Clear a worker's window" and "When a
+message does not arrive" — and writes onto a pane's label in one ("Label the pane"). It finds each
+worker's pane, says whether its input box is one that could be typed into, and opens new worker panes
+once the person says yes ("No idle worker left"). Everywhere else, and for any pane that fails the
+empty-box check, tell the person what you found.
 
 ## First, the version
 
@@ -42,6 +43,10 @@ person what it said, and go on as if this skill were not here.
   done stays open, and so does a pane you opened; closing either is the person's
 - **The person's screen stays theirs.** No `focus`, no `--focus`, no `move`, `swap`, `zoom` or
   `resize`. A bare `herdr` starts the TUI: it is never run here
+- **Names stay theirs, but two.** The only names you write are a pane's `label` ("Label the pane") and the
+  `worker-<n>` of an agent you start ("No idle worker left"). Never
+  `tab rename`, `workspace rename` or `agent rename` — the tabs, workspaces and agents are named by the
+  person, or by herdr
 - **The person's settings stay theirs.** No `herdr integration install` or `uninstall`, no
   `herdr config`, no `server reload-config`, no `channel`. A pane with no `agent_session` below
   means herdr's Claude integration is not installed on this machine: tell the person once per round
@@ -101,7 +106,7 @@ worker of this skill. `agent_status` is herdr's own word for the pane's state �
 `ListAgents` where a step of the supervisor asks for `idle`, and it is **not** the answer to the
 next section.
 
-Run it when a step needs a pane, and once more just before you judge a box — a reading from earlier
+Run it when a step needs a pane, and once more just before you type into one — a reading from earlier
 in the round may be a worker that has died or moved since.
 
 ## Is the input box empty
@@ -136,8 +141,109 @@ reads that session `alive` and still pairs it with that same pane:
 If the map no longer reads that session `alive` in that pane, or pairs it with another pane, do
 not type: tell the person which pane holds what.
 
-**Then do not type. Tell the person which pane holds what.** Even when all of it holds, this skill
-types nothing: it is the answer to "could it be typed into", and the person hears it.
+**Then do not type. Tell the person which pane holds what.** — that is the rule for a pane where one
+of the four fails. A pane where all four hold is one that could be typed into: only such a pane takes
+`agent prompt`, in "Clear a worker's window" and "When a message does not arrive" and nowhere else.
+
+## Label the pane
+
+When you send work (the supervisor's 3), you may write the worker and the work onto its pane's
+label — herdr draws it on the pane's border. **Ask the person once per round** whether worker panes
+should carry labels: a label is what they read on the pane where they look. On a yes:
+
+    herdr pane rename <pane> '<worker> <id>'
+
+`<worker>` is the worker's `ListAgents` name and `<id>` the backlog or epic you sent. The label is
+not the title Claude Code keeps writing (`terminal_title`) — it stays through the worker's turns
+until it is taken off. Take it off when that work's report is checked (the supervisor's 5) —
+before you clear its window, since a pane that lost its pair can no longer be read — or at once
+when the send failed and nothing was delivered:
+
+    herdr pane rename <pane> --clear
+
+**A label the person gave stays theirs.** herdr does not say who set `label`, so read it before you
+set one, and again before you take one off:
+
+    herdr pane get <pane> | jq -r '.result.pane.label // empty'
+
+A `pane get` that fails prints an error and no JSON, so `jq` prints nothing too — that is no answer:
+set no label and take none off. Set it only when `pane get` answered and that prints nothing — `label` is absent from a pane that has
+none — or when it reads `<worker> <id>` of this pane's worker, a label of an earlier send, which you
+replace. Take it off only
+while it still reads a label: `<worker> <id>`, that pane's worker and a backlog or epic id, yours or
+one a supervisor before you left. Any other label is a name someone gave the pane, and `--clear`
+would erase it. A pane that carries a name the person gave gets no label. Rename no tab and no
+workspace: the names in their sidebar are theirs.
+
+## Clear a worker's window
+
+Before you send a worker its next work, you may clear its window (`/clear`) yourself — all of
+these first:
+
+1. **Its report is checked** — the supervisor's 5 held all three checks and the
+   `Report-checked:` note is written
+2. **It reads `idle`** — in `ListAgents` and in its row of the session map
+3. **Its input box is empty** (above), read just before
+
+Then, once, to that pane:
+
+    herdr agent prompt <pane> /clear
+
+That types `/clear` and presses Enter in one call. Do not add `--wait`. Then, as a separate call,
+look once: the session map, run again, reads `idle` for that process and `alive` under a **new**
+`sessionId`, and the screen is cleared — the conversation gone, an empty box:
+
+    herdr pane read <pane> --source visible --format ansi --lines 20
+    herdr agent get <pane>
+
+`agent get` must show that same new value in `agent_session.value` — that is how the pane is found
+again. Then send with `SendMessage` as the supervisor's 3 says. **If any condition fails, herdr
+refuses, or the look does not show it cleared, do not type again** — do what the supervisor's 5
+says without herdr: ask the person, or send to another idle worker. When it was the look that
+failed, tell the person that `/clear` may stand typed in that pane's box: pressed later, it would
+erase the next message sent there. When only the id did not follow — `agent get` shows the old one,
+or none — look once more after your next step, as its own call; if it still does not, the clear
+worked but herdr's Claude integration did not tell herdr: that worker's pane is lost to this skill
+from here on. Say so, and reach that worker with `SendMessage` alone.
+
+## When a message does not arrive
+
+When `SendMessage` to a worker fails — an error, no such session — and that worker has a pane whose
+input box is empty (above, read just before), you may put the message into the box yourself. **A message held for the
+person's approval is not one that failed:** that hold is the person's gate, like a permission
+prompt, and the held message still arrives once they approve it — pasting it too skips their gate
+and hands the worker the same work twice. Tell the person it waits for them instead.
+
+1. Write the message to a file in your scratchpad, and end it with a line naming you — a pasted
+   message carries no sender, and the worker reports to the message's `from`. The first line stays
+   the message's own, which names the work and the step to start from. The `from:` line is the
+   **last** line, because the worker reads the sender from its last line:
+   `from: <your ListAgents name>`
+2. Submit it:
+
+       herdr agent prompt <pane> "$(cat <file>)"
+
+   The whole text is one argument, and herdr pastes it into the box as one message and presses
+   Enter once, so the lines of a multi-line message do not each submit. **Put no `--` before it**
+   (0.8.0 reads `--` as an unknown option) — a text that begins with `-` goes in as it is — and
+   **do not add `--wait`**: it ends only when the worker's state settles, and without `--timeout`
+   that is never. The text is an argument, at most 128 KiB on Linux; a message of the supervisor's
+   is a few KB. If herdr refuses or errors, do not try again — tell the person what herdr said, and
+   still look once (3): the text may stand in the box
+3. As a separate call, look once: `herdr agent get <pane>` reads `working` — the worker took it.
+   `blocked` is a worker that took it and waits on the person (a permission prompt, say): it went
+   in, so do not send it again. A turn short enough to be over already reads `done` or `idle`; then
+   the message stands in the conversation and not in the box:
+
+       herdr pane read <pane> --source visible --lines 30
+
+   If neither shows, that is not proof the message did not go in, and not a reason to send again:
+   tell the person that the message may stand in that pane's box unsent
+4. **Tell the person** you did, and into which pane
+
+The worker still answers with `SendMessage`, to the last `from:` line. A worker that answered your
+message by refusing the work is not a delivery that failed — it comes out of the candidates (the
+supervisor's 2).
 
 ## No idle worker left
 
@@ -153,7 +259,11 @@ to ask for. On a yes, for each pane, three steps.
    `rect` is your pane's size in cells — not `result.layout.area`, which is the whole tab's and
    does not shrink when you split. A cell is about twice as tall as it is wide: the direction is
    `right` when `width` is at least twice `height`, and `down` otherwise. Yours shrinks with every
-   split, and a row of unusably narrow columns is what reading it again is for
+   split, and a row of unusably narrow columns is what reading it again is for. If it prints
+   nothing and `$HERDR_PANE_ID` is set, your pane is not in the layout it lists: use `down` and tell
+   the person that you could not read your pane's size. **If `$HERDR_PANE_ID` is unset, open nothing**
+   — there is no pane of yours to split — and tell the person this shell does not stand in a pane of
+   herdr's
 2. Split it. The pane named here is **yours** — without `--pane` the split lands on whatever pane
    the person has in front of them — and the new pane does not take the focus:
 

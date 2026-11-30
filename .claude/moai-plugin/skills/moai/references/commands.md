@@ -32,7 +32,7 @@ Every command takes `--json`. `ready --json` gives `{"ready":[…],"others":[…
 (ask first), and `held` is what is deferred or blocked behind an empty group, and where
 to pick it up again. A session a person opened reads that shape to choose its next row —
 the moai binary never launches or drives a session itself. Only the supervisor skill, inside
-tmux or cmux, may clear a worker's pane, paste into it, or open one once the person says yes.
+tmux, cmux or herdr, may clear a worker's pane, paste into it, or open one once the person says yes.
 
 **A key that cannot be absent is never absent.** `kind` and `priority` hold a default,
 and the file leaves a default out, but `--json` fills it back in — `jq -r .priority`
@@ -375,10 +375,11 @@ reports back. moai carries no messaging, and the moai binary never
 launches or drives a session. When the supervisor runs inside tmux, its companion skill
 `moai-tmux` lets it clear a worker's pane, paste a message into it, and open new worker
 panes — an ordinary interactive `claude` the person sees, opened only after the person says
-yes. Inside cmux (0.65.0 or later) `moai-cmux` does the same with cmux's tabs, and inside a
+yes. Inside cmux (0.65.0 or later) `moai-cmux` does the same with cmux's tabs, inside herdr
+(0.8.0 or later) `moai-herdr` does the same with herdr's panes, and inside a
 Saycode session `moai-saycode` does it through Saycode's `happy agent` and comes first. Each is
 planted only where it is chosen: `moai skill install --with moai-tmux` (or `--with moai-cmux`,
-`--with moai-saycode`) plants it and `--without` takes it out. Nothing runs headless. The supervisor picks, sends and checks; it does not fix and it
+`--with moai-herdr`, `--with moai-saycode`) plants it and `--without` takes it out. Nothing runs headless. The supervisor picks, sends and checks; it does not fix and it
 does not merge.
 
 ## There are two kinds of group

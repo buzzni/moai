@@ -58,13 +58,11 @@ way (`moai skill install --with moai-cmux`); inside cmux without it, tell the pe
 line plants it, and carry on as if outside cmux.
 
 **Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set,
-`moai-herdr` finds each worker's herdr pane from its session and
-says whether that pane's input box is one that could be typed into, and it opens new worker panes
-when no worker is idle (2), once the person says yes. It types into no worker's pane yet: what
-it hands you for one is the pane and that verdict, for you to tell the person. It needs herdr 0.8.0 or
-later and says so itself. Inside herdr in a cmux tab you are in herdr, not cmux. `moai-herdr` is
-optional the same way (`moai skill install --with moai-herdr`); inside herdr without it, tell the
-person that one line plants it, and carry on as if outside herdr.
+`moai-herdr` gives you the same hands on the workers' herdr panes, at some of the same points: it finds a
+worker's pane from its session, opens new worker panes (2) once the person says yes, labels a pane as
+you send and delivers a message `SendMessage` could not (3), and clears a reported window (5). It needs herdr 0.8.0 or later and says so itself. Inside herdr in a cmux tab you are in herdr,
+not cmux. `moai-herdr` is optional the same way (`moai skill install --with moai-herdr`); without it,
+tell the person that one line plants it, and carry on as if outside herdr.
 
 **Inside Saycode, load `moai-saycode` too — it comes first.** When `SAYCODE_AGENT_ENV` is `1`
 in your shell and Saycode's `whoami` answers ok, the skill `moai-saycode` drives every worker
@@ -72,7 +70,7 @@ Saycode lists at the same five points, through Saycode instead of a pane: it ope
 sessions (2), sends the work as a prompt and is told when the turn ends (3), reads a stalled
 worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux, or
 inside herdr or cmux; then `moai-tmux`, `moai-herdr` or `moai-cmux` is only for a worker Saycode
-does not list, and `moai-tmux` or `moai-cmux` for the pane labels (the person's decision). **When several stand, Saycode comes first,
+does not list, and `moai-tmux`, `moai-herdr` or `moai-cmux` for the pane labels (the person's decision). **When several stand, Saycode comes first,
 then tmux, then herdr, then cmux** (tmux in a herdr or cmux pane is tmux, above; and a shell in a cmux
 tab with `HERDR_ENV` set is herdr). `moai-saycode`
 is optional the same way (`moai skill install --with moai-saycode`); inside Saycode without
