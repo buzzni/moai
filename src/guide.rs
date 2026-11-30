@@ -4424,7 +4424,7 @@ fn cmux_full() -> String {
     format!(
         r#"---
 name: moai-cmux
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside cmux (CMUX_SURFACE_ID is set and neither $TMUX nor HERDR_ENV=1 is, or $TMUX is the /tmp/cmux- stand-in that cmux claude-teams sets) — to find a worker's surface from its ListAgents name, label its tab, clear a reported worker's window, deliver a message SendMessage could not, read why a worker stalled, and open new worker splits once the person says yes. Triggers on "worker surface", "worker tab", "open a worker", "clear the worker", "일꾼 탭", "일꾼 창 열어", "탭 비워".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside cmux (CMUX_SURFACE_ID is set, HERDR_ENV is not 1, and $TMUX is not set or is the /tmp/cmux- stand-in that cmux claude-teams sets) — to find a worker's surface from its ListAgents name, label its tab, clear a reported worker's window, deliver a message SendMessage could not, read why a worker stalled, and open new worker splits once the person says yes. Triggers on "worker surface", "worker tab", "open a worker", "clear the worker", "일꾼 탭", "일꾼 창 열어", "탭 비워".
 ---
 
 # moai-cmux — the supervisor's hands on the workers' surfaces
@@ -10560,6 +10560,14 @@ stop sending outside work while a release runs",
         assert!(text.contains("`HERDR_ENV` is `1` in its shell and `$TMUX` is not set"), "표식이 글에 없다");
         assert!(text.contains("that is `moai-tmux`, and none of this applies"), "tmux 가 이긴다는 말이 없다");
         assert!(cmux().contains("`HERDR_ENV` is `1` in its shell"), "moai-cmux 가 herdr 안에서 물러서지 않는다");
+        // 머리의 description 도 몸과 같은 말을 한다 — `cmux claude-teams` 의 가짜 `$TMUX` 라도 `HERDR_ENV` 가 `1` 이면 herdr 의 몫이다.
+        let head = cmux();
+        let description = head.lines().find(|l| l.starts_with("description: ")).expect("moai-cmux 의 description 이 없다");
+        assert!(
+            description.contains("HERDR_ENV is not 1, and $TMUX is not set or is the /tmp/cmux- stand-in"),
+            "moai-cmux 의 description 이 herdr 안의 claude-teams 를 cmux 의 몫으로 읽는다"
+        );
+        assert!(!description.contains("neither $TMUX nor HERDR_ENV=1 is, or"), "옛 description 의 조건이 남았다");
         assert!(
             cmux().contains("that is `moai-herdr`, and none of this applies either"),
             "cmux 스킬이 herdr 를 안 가린다"
