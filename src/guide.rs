@@ -2737,20 +2737,21 @@ skill: it stands only where it was chosen (`moai skill install --with moai-tmux`
 init`). Inside tmux without it, tell the person that one line plants it, and carry on as if
 outside tmux.
 
-**Inside cmux, load `moai-cmux` instead.** When `CMUX_SURFACE_ID` is set in your shell and
-`$TMUX` is not, `moai-cmux` gives you the same hands on the workers' cmux tabs, at the same
+**Inside cmux, load `moai-cmux` instead.** When `CMUX_SURFACE_ID` is set in your shell,
+`HERDR_ENV` is not `1` and `$TMUX` is not, `moai-cmux` gives you the same hands on the workers' cmux tabs, at the same
 five points, and reads the same session map. It needs cmux 0.65.0 or later and says so itself.
 **A `$TMUX` that starts with `/tmp/cmux-` is cmux's own stand-in**, not a tmux server —
 `cmux claude-teams` sets it for Claude Code's agent teams, and the `tmux` on its `PATH` is cmux
-in disguise — so with it you are inside cmux: `moai-cmux`. When both are set otherwise you run in
+in disguise — so with it you are inside cmux: `moai-cmux`, unless `HERDR_ENV` is `1`, and then it
+is `moai-herdr`. When both are set otherwise you run in
 tmux inside a cmux tab — what you type goes to tmux, so it is
-`moai-tmux`. When `HERDR_ENV` is `1` and `$TMUX` is not, you run in herdr, a cmux tab or not —
-`moai-herdr`, below. **With neither, nothing of either applies.** `moai-cmux` is optional the same
+`moai-tmux`. When `HERDR_ENV` is `1` and `$TMUX` is not set or is that stand-in, you run in herdr, a
+cmux tab or a `cmux claude-teams` session included — `moai-herdr`, below. **With neither, nothing of either applies.** `moai-cmux` is optional the same
 way (`moai skill install --with moai-cmux`); inside cmux without it, tell the person that one
 line plants it, and carry on as if outside cmux.
 
-**Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set,
-`moai-herdr` gives you the same hands on the workers' herdr panes, at the same five points: it finds a
+**Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set or is cmux's stand-in
+(`/tmp/cmux-…`), `moai-herdr` gives you the same hands on the workers' herdr panes, at the same five points: it finds a
 worker's pane from its session, opens new worker panes (2) once the person says yes, labels a pane as
 you send and delivers a message `SendMessage` could not (3), notices a worker that waits on the person (4), and clears a reported window (5).
 It also runs a Codex worker in a herdr pane. It needs herdr 0.8.0 or later and says so itself. Inside herdr in a cmux tab you are in herdr,
@@ -2764,8 +2765,8 @@ sessions (2), sends the work as a prompt and is told when the turn ends (3), rea
 worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux, or
 inside herdr or cmux; then `moai-tmux`, `moai-herdr` or `moai-cmux` is only for a worker Saycode
 does not list, and `moai-tmux`, `moai-herdr` or `moai-cmux` for the pane labels (the person's decision). **When several stand, Saycode comes first,
-then tmux, then herdr, then cmux** (tmux in a herdr or cmux pane is tmux, above; and a shell in a cmux
-tab with `HERDR_ENV` set is herdr). `moai-saycode`
+then tmux, then herdr, then cmux** (a real tmux in a herdr or cmux pane is tmux, above; and a shell in a cmux
+tab or a `cmux claude-teams` session with `HERDR_ENV` set is herdr). `moai-saycode`
 is optional the same way (`moai skill install --with moai-saycode`); inside Saycode without
 it, tell the person that one line plants it.
 
@@ -3793,7 +3794,7 @@ This is the supervisor's (`moai-supervise`) companion **when it runs inside tmux
 is set in its shell. Without `$TMUX` none of this applies: the supervisor works through
 messages and the person — or, inside cmux, through `moai-cmux`. Nor does it apply when `$TMUX`
 starts with `/tmp/cmux-`: that is cmux's own stand-in (`cmux claude-teams` sets it), and its
-`tmux` is cmux in disguise — that is `moai-cmux`'s. The tmux server here is **the
+`tmux` is cmux in disguise — that is `moai-cmux`'s, or `moai-herdr`'s when `HERDR_ENV` is `1`. The tmux server here is **the
 person's own**: every session they have lives on it, and every pane you touch is one they are
 looking at.
 
@@ -4888,13 +4889,16 @@ fn herdr_full() -> String {
     format!(
         r#"---
 name: moai-herdr
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, to label a worker's pane, to clear its window and to put a message into it that SendMessage could not deliver, to notice a worker that waits on the person (a permission prompt, a question) and say which pane waits on what, to open new worker panes once the person says yes, and to run a Codex worker in a pane of herdr's (find, open, clear, paste the assignment). Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "label the pane", "clear the worker", "worker stalls", "Codex worker", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set or is the /tmp/cmux- stand-in that cmux claude-teams sets) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, to label a worker's pane, to clear its window and to put a message into it that SendMessage could not deliver, to notice a worker that waits on the person (a permission prompt, a question) and say which pane waits on what, to open new worker panes once the person says yes, and to run a Codex worker in a pane of herdr's (find, open, clear, paste the assignment). Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "label the pane", "clear the worker", "worker stalls", "Codex worker", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
 ---
 
 # moai-herdr — the supervisor's eyes on the workers' herdr panes
 
 This is the supervisor's (`moai-supervise`) companion **when it runs inside herdr** —
-`HERDR_ENV` is `1` in its shell and `$TMUX` is not set. Inside a real tmux — one running in a
+`HERDR_ENV` is `1` in its shell and `$TMUX` is not set or is cmux's stand-in. A `$TMUX` that
+starts with `/tmp/cmux-` counts as not set: it is cmux's own stand-in, which `cmux claude-teams`
+sets for Claude Code's agent teams, so a herdr run in a cmux tab or a `cmux claude-teams`
+supervisor inside herdr is yours. Inside a real tmux — any other `$TMUX`, one running in a
 herdr's panes included — what you type goes to tmux: that is `moai-tmux`, and none of this applies.
 Outside both herdr and tmux none of this applies either: the supervisor works through messages
 and the person alone. The herdr here is **the person's own**: every workspace and tab they have
@@ -10403,6 +10407,84 @@ stop sending outside work while a release runs",
         }
     }
 
+    /// **셸 하나를 터미널 스킬 셋 가운데 하나만 집는다**(moai-0gl4) — `cmux claude-teams` 감독이 herdr 안에서 돌면
+    /// `HERDR_ENV=1` 이고 `$TMUX` 는 cmux 의 가짜(`/tmp/cmux-…`)인데, moai-cmux 가 herdr 앞에서 물러서자 아무 description 도 그것을
+    /// 안 집었다(moai-fvy8.11g 4번). 셋의 description 에서 조건을 읽어 셸 — 맨 herdr, cmux 탭 안의 herdr, herdr 안의
+    /// `claude-teams`, herdr 안의 진짜 tmux, 그리고 herdr 없는 셋 — 이 각각 정확히 하나에 닿는지 잰다. 조건 낱말을 모르면 붉다 —
+    /// 새 말은 아래 `clauses` 표에 먼저 든다.
+    #[test]
+    fn exactly_one_terminal_skill_claims_each_shell() {
+        struct Shell {
+            name: &'static str,
+            herdr_env: bool,
+            cmux_surface: bool,
+            tmux: Option<&'static str>,
+            owner: &'static str,
+        }
+        let stand_in = "/tmp/cmux-claude-teams/WS,WIN,PANE";
+        let real = "/tmp/tmux-1000/default,1234,0";
+        let sh = |name, herdr_env, cmux_surface, tmux, owner| Shell { name, herdr_env, cmux_surface, tmux, owner };
+        let shells = [
+            sh("plain herdr", true, false, None, "moai-herdr"),
+            sh("herdr in a cmux tab", true, true, None, "moai-herdr"),
+            sh("cmux claude-teams inside herdr", true, true, Some(stand_in), "moai-herdr"),
+            sh("real tmux inside herdr", true, false, Some(real), "moai-tmux"),
+            sh("real tmux in a cmux tab", false, true, Some(real), "moai-tmux"),
+            sh("plain cmux", false, true, None, "moai-cmux"),
+            sh("cmux claude-teams", false, true, Some(stand_in), "moai-cmux"),
+        ];
+        // description 의 `(…)` 안 조건을 낱말 표로 읽는다 — 표에 없는 말이 서면 붉다.
+        fn claims(skill: &str, text: &str, shell: &Shell) -> bool {
+            let line = text.lines().find(|l| l.starts_with("description: ")).expect("description 이 없다");
+            let at = line.find(" runs inside ").expect("description 에 `runs inside` 가 없다");
+            let open = at + line[at..].find('(').expect("조건의 괄호가 없다");
+            let cond = &line[open + 1..open + line[open..].find(')').expect("조건의 괄호가 닫히지 않는다")];
+            let cond = cond.replace(" that cmux claude-teams sets", "");
+            let real_tmux = shell.tmux.is_some_and(|t| !t.starts_with("/tmp/cmux-"));
+            let clauses = [
+                ("$TMUX is set and is not the /tmp/cmux- stand-in", real_tmux),
+                ("$TMUX is not set or is the /tmp/cmux- stand-in", !real_tmux),
+                ("CMUX_SURFACE_ID is set", shell.cmux_surface),
+                ("HERDR_ENV is not 1", !shell.herdr_env),
+                ("HERDR_ENV is 1", shell.herdr_env),
+            ];
+            let mut rest = cond.trim();
+            let mut all = true;
+            while !rest.is_empty() {
+                rest = rest.trim_start_matches([',', ' ']);
+                rest = rest.strip_prefix("and ").unwrap_or(rest);
+                let Some((clause, value)) = clauses.iter().find(|(c, _)| rest.starts_with(c)) else {
+                    panic!("{skill} 의 description 조건 `{rest}` 을 모른다");
+                };
+                all &= *value;
+                rest = &rest[clause.len()..];
+            }
+            all
+        }
+        let (tmux, herdr, cmux) = (tmux(), herdr(), cmux());
+        for shell in &shells {
+            let claimed: Vec<&str> = [("moai-tmux", &tmux), ("moai-herdr", &herdr), ("moai-cmux", &cmux)]
+                .into_iter()
+                .filter(|(skill, text)| claims(skill, text, shell))
+                .map(|(skill, _)| skill)
+                .collect();
+            assert_eq!(claimed, [shell.owner], "{} 를 집는 스킬이 {} 하나가 아니다", shell.name, shell.owner);
+        }
+        // 감독의 길잡이 글도 같은 말을 한다 — `HERDR_ENV` 가 `1` 이면 cmux 의 가짜 `$TMUX` 도 herdr 의 몫이다.
+        let supervise = supervise();
+        let head = &supervise[..supervise.find("## Before the round").unwrap()];
+        for part in [
+            "`HERDR_ENV` is not `1` and `$TMUX` is not, `moai-cmux`",
+            "unless `HERDR_ENV` is `1`, and then it\nis `moai-herdr`",
+            "`HERDR_ENV` is `1` and `$TMUX` is not set or is that stand-in, you run in herdr",
+            "`$TMUX` is not set or is cmux's stand-in\n(`/tmp/cmux-…`), `moai-herdr`",
+        ] {
+            assert!(head.contains(part), "감독의 길잡이가 herdr 안의 claude-teams 를 herdr 몫으로 안 읽는다: {part}");
+        }
+        assert!(herdr.contains("a `cmux claude-teams`\nsupervisor inside herdr is yours"), "moai-herdr 가 claude-teams 를 안 집는다");
+        assert!(tmux.contains("or `moai-herdr`'s when `HERDR_ENV` is `1`"), "moai-tmux 가 가짜 TMUX 의 herdr 갈래를 안 댄다");
+    }
+
     /// **`moai-herdr` 는 이름 댄 칸만 만지고, 읽기 전용 목록 말고는 칸 없이 부르지 않는다**(2026-12-01 사용자 결정,
     /// moai-hjy0) — herdr 는 칸을 안 대는 명령이 사람 앞의 칸(UI 포커스 칸)에 가고, 맨 `herdr` 는 TUI 를 띄운다. 그래서 글의
     /// `herdr` 줄은 칸 id(`<pane>`·`"$HERDR_PANE_ID"`·`--current`)를 대거나 읽기 전용 목록(`agent list`·`--version`)이어야 한다.
@@ -10557,7 +10639,10 @@ stop sending outside work while a release runs",
         }
         assert!(text.contains("**Then do not type. Tell the person"), "빈 입력 칸이 아닐 때 안 멈춘다");
         // 표식과 차례 — tmux 가 이기고, cmux 는 herdr 안에서 물러선다.
-        assert!(text.contains("`HERDR_ENV` is `1` in its shell and `$TMUX` is not set"), "표식이 글에 없다");
+        assert!(
+            text.contains("`HERDR_ENV` is `1` in its shell and `$TMUX` is not set or is cmux's stand-in"),
+            "표식이 글에 없다"
+        );
         assert!(text.contains("that is `moai-tmux`, and none of this applies"), "tmux 가 이긴다는 말이 없다");
         assert!(cmux().contains("`HERDR_ENV` is `1` in its shell"), "moai-cmux 가 herdr 안에서 물러서지 않는다");
         // 머리의 description 도 몸과 같은 말을 한다 — `cmux claude-teams` 의 가짜 `$TMUX` 라도 `HERDR_ENV` 가 `1` 이면 herdr 의 몫이다.

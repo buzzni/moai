@@ -9,7 +9,7 @@ This is the supervisor's (`moai-supervise`) companion **when it runs inside tmux
 is set in its shell. Without `$TMUX` none of this applies: the supervisor works through
 messages and the person — or, inside cmux, through `moai-cmux`. Nor does it apply when `$TMUX`
 starts with `/tmp/cmux-`: that is cmux's own stand-in (`cmux claude-teams` sets it), and its
-`tmux` is cmux in disguise — that is `moai-cmux`'s. The tmux server here is **the
+`tmux` is cmux in disguise — that is `moai-cmux`'s, or `moai-herdr`'s when `HERDR_ENV` is `1`. The tmux server here is **the
 person's own**: every session they have lives on it, and every pane you touch is one they are
 looking at.
 
