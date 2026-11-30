@@ -18,6 +18,20 @@ fn manifest() -> Vec<pstack::Row> {
     parse_manifest(&text).unwrap()
 }
 
+/// `src/pstack/overlay/` 아래 품는 파일 수 — build.rs 의 걷기와 같은 규칙(`pstack::is_junk` 는 센 것이 아니다).
+fn overlay_files(dir: &Path) -> usize {
+    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    rd.filter_map(Result::ok)
+        .map(|e| {
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                overlay_files(&e.path())
+            } else {
+                usize::from(!pstack::is_junk(&e.file_name().to_string_lossy()))
+            }
+        })
+        .sum()
+}
+
 /// 트래커가 없는 빈 디렉터리 — 이 명령은 트래커를 안 찾는다는 것도 함께 시험한다.
 struct Bare(PathBuf);
 
@@ -419,7 +433,10 @@ fn ls_lists_path_bytes_and_where_and_a_head_narrows_it() {
     assert!(got.starts_with('['), "{got}");
     assert!(got.contains(r#""path":"pstack/agents/poteto-agent.md""#) && got.contains(r#""where":"embed""#), "{got}");
     let all = run(&dir.0, &["pstack", "ls"]);
-    assert_eq!(text(&all.stdout).lines().count(), manifest().len());
+    assert_eq!(
+        text(&all.stdout).lines().count(),
+        manifest().len() + overlay_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/pstack/overlay"))
+    );
     let some_cache = run(&dir.0, &["pstack", "ls", "pstack/assets"]);
     assert!(text(&some_cache.stdout).contains("cache"));
     let none = run(&dir.0, &["pstack", "ls", "no-such-head"]);
