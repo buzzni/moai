@@ -78,6 +78,7 @@ The first `moai init` in a terminal asks, and `--guide` says it without asking:
     moai skill install --agent auto        whichever of claude, codex and agy is on PATH
     moai skill install --with moai-tmux    plant an optional skill too (--without takes it out)
     moai skill install --with moai-saycode the same, for the Saycode one
+    moai skill install --with moai-herdr   the same, for the herdr one
     moai skill status                      what is planted where, and what differs
 
 `--agent` names who the skills are for — `claude` (what you get when it is left
@@ -140,10 +141,10 @@ calling the review, changing the model, clearing the window, calling a skill,
 stopping what a review left running — sit in a "Words per agent" table in the
 `moai` skill, one column per agent, and each agent reads its own. A step an agent
 does not have reads `—`: tell the person and go on. The supervisor skill, its
-tmux, cmux and Saycode companions and the recovery skill, planted for Claude Code only,
+tmux, cmux, Saycode and herdr companions and the recovery skill, planted for Claude Code only,
 name Claude Code's tools directly.
 
-Five skills are always planted, and three more are yours to choose:
+Five skills are always planted, and four more are yours to choose:
 
     moai              the tracker itself — what to pick up, issues, plans, backlog items
     moai-wiki         keeps this wiki in step with the work
@@ -153,6 +154,7 @@ Five skills are always planted, and three more are yours to choose:
     moai-tmux         optional, Claude Code only: the supervisor's hands on the workers' tmux panes
     moai-cmux         optional, Claude Code only: the same on the workers' cmux tabs (cmux 0.65.0 or later)
     moai-saycode      optional, Claude Code only: the supervisor's hands on the workers' Saycode sessions
+    moai-herdr        optional, Claude Code only: the same on the workers' herdr panes (herdr 0.8.0 or later)
 
 - **`moai`** is the tracker skill — what an agent reaches for instead of a
   to-do list of its own
@@ -187,19 +189,26 @@ Five skills are always planted, and three more are yours to choose:
   prompt, clears a reported worker, reads a stalled one, and opens new worker
   sessions once you say yes — [In Saycode](#in-saycode). It is planted only
   where you choose it
+- **`moai-herdr`** is the same for a supervisor running inside a
+  herdr pane: it maps a worker to its herdr pane, labels
+  the pane, clears and pastes, notices a worker that waits on you, and opens new
+  worker panes once you say yes — [In herdr](#in-herdr). It is planted only
+  where you choose it
 
 ### Optional skills
 
 An optional skill is planted only where you ask for it — today that is
 `moai-tmux`, for a person who runs the supervisor inside tmux, `moai-cmux`,
-for one who runs it inside cmux, and `moai-saycode`, for one who runs it inside
-a Saycode session. Each takes the same lines with its own name.
+for one who runs it inside cmux, `moai-saycode`, for one who runs it inside
+a Saycode session, and `moai-herdr`, for one who runs it inside herdr. Each takes
+the same lines with its own name.
 
     moai skill install --with moai-tmux       plant it
     moai skill install --without moai-tmux    take it out again
     moai skill uninstall --only moai-tmux     the same, under the uninstall name
     moai init --with moai-tmux                plant it with the rest on the first init
     moai skill install --with moai-cmux       the cmux one, the same way
+    moai skill install --with moai-herdr      the herdr one, the same way
 
 - **Nothing writes the choice down.** A skill planted in the tree is the answer.
   So a plain `moai skill install` refreshes the optional skills already planted
@@ -208,9 +217,11 @@ a Saycode session. Each takes the same lines with its own name.
   the hooks and skills row. A row starts checked when the skill is already
   planted, or when your shell says you use it (`$TMUX` set and not cmux's
   `/tmp/cmux-…` stand-in, for `moai-tmux`; `$CMUX_SURFACE_ID` set, for
-  `moai-cmux`; `SAYCODE_AGENT_ENV` set, for `moai-saycode`).
-  Where nothing is asked — a script, an agent, `--yes` — only what `--with`
-  names is planted, never what the shell suggests
+  `moai-cmux`; `SAYCODE_AGENT_ENV` set, for `moai-saycode`; `HERDR_ENV` set,
+  for `moai-herdr`). The herdr row stands last, so the rows before it keep their
+  places, and a tmux running inside a herdr pane checks both. Where nothing is
+  asked — a script, an agent, `--yes` — only what `--with` names is planted,
+  never what the shell suggests — herdr's mark included
 - **`uninstall --only` keeps the registration.** It removes that skill's
   directory (only while it holds nothing but moai's files) and brings Claude's
   registration up to the new version where it already stands; where none stands
@@ -222,9 +233,9 @@ a Saycode session. Each takes the same lines with its own name.
 ## Open a session for each agent
 
 The moai binary never starts a session, and nothing runs headless. Open each one
-interactively in the root of the main checkout (inside tmux or cmux the supervisor may
+interactively in the root of the main checkout (inside tmux, cmux or herdr the supervisor may
 open more Claude Code panes for you, once you say yes — [In tmux](#in-tmux),
-[In cmux](#in-cmux)), after `moai skill install`
+[In cmux](#in-cmux), [In herdr](#in-herdr)), after `moai skill install`
 planted that agent's skills and hooks. Each session asks its person before it
 acts, the way it always does — none is opened in a mode that skips the asking,
 with one exception you are told of before you say yes: a worker session the
@@ -280,8 +291,8 @@ would run with the sandbox off, and the question does not say so.
 `.codex/hooks.json` in the same directory is committed — the two part ways
 there. Only the sandbox goes: the approval setting is left at Codex's default.
 
-A Codex session can also be a supervisor's worker in a [tmux pane](#in-tmux)
-or [cmux tab](#in-cmux), with `Worker: codex` in its assignment. The assignment
+A Codex session can also be a supervisor's worker in a [tmux pane](#in-tmux),
+[cmux tab](#in-cmux) or [herdr pane](#in-herdr), with `Worker: codex` in its assignment. The assignment
 names `references/worker-codex.md` by its absolute path; Codex reads `worker.md`
 beside it, then those differences. Reports are epic notes in the root's tracker
 — after unfolding a backlog, Codex first names the new epic on that backlog
@@ -649,9 +660,9 @@ back.
   question box, and it asks you to switch its model with `/model` when the work
   reads heavier — a running session's model changes only that way
 
-**Outside tmux and cmux, clearing a window is the person's.** The context lives
+**Outside tmux, cmux and herdr, clearing a window is the person's.** The context lives
 in the tracker, so a worker may be cleared (`/clear`) between tasks — its report
-says when that is safe and when it is not. Without tmux or cmux the supervisor
+says when that is safe and when it is not. Without tmux, cmux or herdr the supervisor
 never types into a window.
 
 **What the messages do not do.** A session in a different permission mode
@@ -814,6 +825,85 @@ its `Unfolded:` note names the epic. Codex stops at `Review-ready:` for the supe
 review subagent and waits for its second assignment. Refused input is never
 forced, and drafts and permission prompts remain yours (moai-uzhx).
 
+### In herdr
+
+When the supervisor runs inside a herdr
+pane (`HERDR_ENV` is `1` and `$TMUX` is not set) and the `moai-herdr` skill is
+planted ([optional skills](#optional-skills) — `moai skill install --with
+moai-herdr`), it loads that skill and works on the workers' panes of your own
+herdr (moai-hjy0). A herdr running in a cmux tab is herdr's case, since its
+shell says `HERDR_ENV`; a real tmux running inside a herdr pane is tmux's case —
+what is typed there goes to tmux. When several of the skills stand, the order is
+Saycode, tmux, herdr, cmux. **It needs herdr 0.8.0 or later**: the skill checks
+`herdr --version` once a round, and on an older herdr it tells you and goes on as
+if it were not there. A herdr it cannot reach (a socket, a sandbox) is not an old
+one: it says what it read and goes on the same way. Updating herdr is yours.
+
+**It also needs herdr's Claude Code integration.** herdr counts a pane's Claude
+session itself, and that is how a pane is matched to a worker. Where the
+integration is not installed (`herdr integration status`), a pane carries no
+session and no worker can be found; the skill tells you once per round that
+`herdr integration install claude` fills it. That command edits
+`~/.claude/settings.json`, so running it is yours.
+
+- **Which pane is which worker.** The same records and the same session map;
+  herdr then answers which agent stands in which pane (`herdr agent list`), and
+  a worker's pane is the one whose session id equals its record's — never by
+  title, directory or a name you gave the pane. A session two panes both claim
+  has no pane, and nor has a row no pane claims (another terminal, another herdr
+  server). Every herdr call names its pane by id, since a call that names none
+  acts on the pane in front of you
+- **A label on the pane.** Once a round it asks whether worker panes should carry
+  labels; on a yes it sets the pane's own label (`herdr pane rename`) to
+  `<worker> <id>` and takes it off once the report is checked. The label is the
+  pane's `label`, not the title Claude Code keeps writing, so it survives the
+  worker's turns and a `/clear`. herdr does not say who set a label, so the
+  supervisor reads it first: a pane with none gets one, a name you gave the pane
+  stays yours, and only a label that reads `<worker> <id>` comes off. No tab,
+  workspace or agent is renamed
+- **Clearing a reported worker.** The same conditions as in tmux, read from
+  herdr: the pane is scrolled to the bottom, herdr reads the agent `claude` and
+  `idle` or `done` with the worker's session id, the process in front is
+  `claude`, and the input box under the conversation is empty (Claude Code's dim
+  placeholder counts as empty), and the session map reads that worker alive in
+  that pane. Then it sends `/clear` (`herdr agent prompt`) and looks once
+- **A message that did not arrive.** It sends the message as one block
+  (`herdr agent prompt`, which pastes and presses Enter once) after the same look
+  at the box, and tells you. A message held for your approval is not sent — it
+  waits for you. A short turn can already read `done` at the first look, so it
+  looks at the screen too before it says the worker took the message
+- **A stalled worker.** herdr reads a permission prompt or a question as
+  `blocked`. After it sends work and the worker reads `working`, the supervisor
+  starts one wait in the background for that worker (`herdr agent wait --until
+  blocked`, an hour at most), so a worker that waits on you does not stay
+  unnoticed. It reads the pane once and tells you which pane waits on what. It
+  never answers in your place, and it does not poll
+- **No idle worker.** It asks you once whether to open new worker panes and how
+  many. On your yes it splits its own pane — `right` when the pane is at least
+  twice as wide as tall in cells, otherwise `down`, read again before each split —
+  starting `claude --model <model>` in the root as `herdr agent start worker-<n>
+  --kind claude`, without taking focus. The pane is an ordinary interactive
+  session you can see and type into. When herdr has no room or a start fails it
+  stops and tells you how many opened and which pane stands without Claude Code
+
+It never closes a pane, a tab or a workspace, never stops the herdr server or a
+session, never moves focus or resizes, never runs `herdr update`, never installs
+or edits herdr's configuration, and never presses a key to answer a prompt for
+you. A pane that stands without a worker, or a worker that is done, stays open
+until you close it. A worker a pane runs is never headless.
+
+**Codex workers.** The skill finds a Codex worker's pane by its foreground
+process: exactly one process whose command is `codex`, standing in the root or a
+named worktree. herdr's own `agent` label is only a hint. New panes need your yes
+and start `herdr agent start worker-<n> --kind codex -- --model <codex>` with the
+`[models] codex` of `moai models --json`. A Codex pane that stops at a trust
+question or a prompt is yours to answer. Before it types, it checks the live
+process, the screen and the completed report together — herdr's `agent_status`
+is not the Codex idle test. It sends `/clear` as text, reads the screen, then
+presses Enter on its own. The assignment goes in as one block with `herdr agent
+prompt`, and a `Monitor` running `moai watch <epic>` takes the report, as under
+cmux. Codex stops at `Review-ready:` for the supervisor's review subagent.
+
 ### In Saycode
 
 When the supervisor runs inside a Saycode session (`SAYCODE_AGENT_ENV` is set,
@@ -821,8 +911,8 @@ and `happy agent whoami` answers) and the `moai-saycode` skill is planted
 ([optional skills](#optional-skills) — `moai skill install --with
 moai-saycode`), it drives the workers Saycode lists through `happy agent`
 (moai-l244). A Saycode session often runs inside tmux or cmux too; then Saycode
-comes first, and `moai-tmux` or `moai-cmux` is only for a worker Saycode does
-not list and for the pane labels.
+comes first, and `moai-tmux`, `moai-herdr` or `moai-cmux` is only for a worker
+Saycode does not list and for the pane labels.
 
 - **Which session is which worker.** `happy agent ls --status` lists the
   sessions standing in the root or a worktree, with their state and what they
@@ -890,7 +980,11 @@ to bring them back ("recover the sessions", "되살려"). It loads `moai-recover
   the input box is empty; the supervisor is told its
   workers' names may have changed. Inside cmux (0.65.0 or later) it does the
   same with a split tab per session, and when cmux has no room for another pane
-  the sessions left get the lines to type. Outside both it prints, per session,
+  the sessions left get the lines to type. Inside herdr (0.8.0 or later) it
+  splits its own pane per session, starts `claude --resume <id>` in it
+  (`herdr agent start`), and pastes the note once the box is empty; if a start
+  fails it looks once at that pane, since Claude Code may still be coming up
+  there, and the sessions left get the lines to type. Outside all three it prints, per session,
   `cd "<dir>" && claude --resume <id>` and the note to paste. A `<dir>` holding `!`
   gets neither a tab nor that line: it names the path and the id for you to quote
 
@@ -924,7 +1018,7 @@ reads the settings, the explorer's directories and the inherited values describe
 [Draw the tracker from another program](json.md).
 
 The moai binary never launches a session or runs one headless. A person opens
-each one — or, inside tmux or cmux, says yes to the supervisor opening one — and the
+each one — or, inside tmux, cmux or herdr, says yes to the supervisor opening one — and the
 session reads these the way that person would.
 
 **Name the AI that did the work** before closing an issue — one note, the
