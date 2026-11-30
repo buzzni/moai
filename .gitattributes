@@ -38,3 +38,9 @@ scripts/git-hooks/*  text eol=lf
 src/web/dist/**      linguist-generated=true
 
 docs/images/** binary
+
+# vendor/cursor-plugins is upstream's bytes (moai-usre.zg3). Without -text, text=auto
+# above or a Windows checkout's core.autocrlf rewrites the line ends and every
+# sha256 in its MANIFEST.tsv stops matching. scripts/sync-pstack.py --check
+# compares the bytes.
+vendor/cursor-plugins/** -text
