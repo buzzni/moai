@@ -5132,7 +5132,8 @@ asks for it.
 
 **One wait in the background per worker you sent work to.** Once the work is sent — by `SendMessage`
 or by "When a message does not arrive" — look once as its own call with `herdr agent get <pane>`.
-Only when it reads `working`, start this with the Bash tool's `run_in_background` and a Bash `timeout`
+A look right after the send can still read the state from before herdr noticed the work (`idle` or
+`done`): look once more after your next step, as its own call. Only when it reads `working`, start this with the Bash tool's `run_in_background` and a Bash `timeout`
 of 3660000 (Bash ends a background command after 30 minutes unless told otherwise):
 
     herdr agent wait <pane> --until blocked --timeout 3600000
@@ -10628,6 +10629,11 @@ stop sending outside work while a release runs",
         assert_eq!(waits, ["    herdr agent wait <pane> --until blocked --timeout 3600000"], "기다리는 줄이 하나가 아니다");
         assert!(flat.contains("`run_in_background`") && flat.contains("`timeout` of 3660000"), "기다림이 배경이 아니거나 Bash 시간 한도가 없다");
         assert!(flat.contains("Only when it reads `working`"), "`working` 을 안 보고 기다림을 건다");
+        // 보낸 직후의 첫 `agent get` 은 일이 들기 전의 상태(`idle`·`done`)를 읽을 수 있다 — 0.8.0 실기(haiku): 첫 줄 `idle`, 다음 줄 `working`.
+        assert!(
+            flat.contains("can still read the state from before herdr noticed the work"),
+            "보낸 직후의 낡은 상태를 `working` 으로 착각하거나 기다림을 못 걸고 지나친다"
+        );
         assert!(flat.contains("`--timeout` is always there"), "시간 한도 없는 기다림이 설 수 있다");
         assert!(flat.contains("Only `--until blocked`"), "차례가 끝난 것까지 기다린다");
         assert!(flat.contains("Never on a pane that reads `idle` or `done`"), "이미 끝난 칸에 기다림을 건다");

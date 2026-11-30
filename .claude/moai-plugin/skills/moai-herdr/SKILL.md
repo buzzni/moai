@@ -276,7 +276,8 @@ asks for it.
 
 **One wait in the background per worker you sent work to.** Once the work is sent — by `SendMessage`
 or by "When a message does not arrive" — look once as its own call with `herdr agent get <pane>`.
-Only when it reads `working`, start this with the Bash tool's `run_in_background` and a Bash `timeout`
+A look right after the send can still read the state from before herdr noticed the work (`idle` or
+`done`): look once more after your next step, as its own call. Only when it reads `working`, start this with the Bash tool's `run_in_background` and a Bash `timeout`
 of 3660000 (Bash ends a background command after 30 minutes unless told otherwise):
 
     herdr agent wait <pane> --until blocked --timeout 3600000
