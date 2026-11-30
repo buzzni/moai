@@ -26,11 +26,20 @@ pub fn run(ctx: &Ctx, worktree: bool, limit: Option<usize>) -> R<Vec<String>> {
     // 있으므로, 같은 자(`report::ready`)가 그것을 저절로 뺀다 — 여기에 "남이 집은
     // 것" 을 가르는 `if` 를 따로 두지 않는다.
     let (picks, focus) = report::ready_in(&load.issues, &repo.config);
+    // **pstack 이면 쌓을 수 있는 줄도 낸다**(moai-bpz4.x1t). 고른 규칙은 여기서 읽어 건넨다 — `report` 는 사용자 설정을
+    // 모른다. 기본 규칙이면 셈도 출력도 없다: 이 갈래 전의 `ready` 와 바이트째 같다.
+    let stacks = match super::split::rule(ctx, &repo) {
+        crate::user_config::SplitRule::Pstack => Some(report::stackable(&load.issues, &repo.config, &focus.running)),
+        crate::user_config::SplitRule::Default => None,
+    };
     // **내 것과 남의 것을 가른다**(moai-0zjo, 2026-10-02 사용자 결정). 사람은 여기서 풀어 자료로
     // 건넨다 — `report` 는 git 설정을 안 연다. **가를 줄이 있을 때만, 한 번 푼다**: `git` 을 두 번 띄운다.
     let asked = std::cell::OnceCell::new();
     let me = || asked.get_or_init(|| super::me_at(ctx, &repo.root)).as_ref();
-    let judge = if picks.is_empty() { None } else { me() };
+    let judge = if picks.is_empty() && stacks.as_ref().is_none_or(|s| s.is_empty()) { None } else { me() };
+    // 쌓을 줄도 내 것과 남의 것을 가른다 — 남의 줄은 규칙 5 대로 묻고 집는다. 사람을 모르면 가르지 않는다.
+    let stacks: Option<Vec<(report::Stack, Option<report::Owner>)>> =
+        stacks.map(|s| s.into_iter().map(|x| (x, judge.and_then(|me| report::owner(me, x.issue)))).collect());
     let (mut picks, mut others) = report::by_owner(picks, judge);
     // `ready` 의 차례는 `report::ready_in` 이 이미 세웠다 — 여기서는 끊기만 한다. 내 것이 아닌 줄도
     // 같은 `-n` 으로 자른다(사용자 결정) — 여러 사람이 쓰는 저장소에서 화면이 남의 일로 길어지지 않는다.
@@ -41,7 +50,9 @@ pub fn run(ctx: &Ctx, worktree: bool, limit: Option<usize>) -> R<Vec<String>> {
     if ctx.json {
         // **집은 줄의 소속을 푼다**(moai-wuzi) — 계획이 세우는 멤버는 `epic` 을 안 적으므로
         // 적힌 필드만 실으면 이 목록이 그 줄을 에픽 없는 줄로 낸다. `derived_epic` 이 읽는다.
-        let ids: Vec<&str> = picks.iter().chain(others.iter().map(|(i, _)| i)).map(|i| i.id.as_str()).collect();
+        let stacked = stacks.iter().flatten().map(|(s, _)| s.issue);
+        let ids: Vec<&str> =
+            picks.iter().chain(others.iter().map(|(i, _)| i)).copied().chain(stacked).map(|i| i.id.as_str()).collect();
         let epics = report::handed_of(&load.issues, &ids);
         // 가려진 줄을 가르는 지도(moai-53s2) — 소속 지도와 같은 id 만 묻는다.
         let kinds = report::Kinds::of_ids(&load.issues, &ids);
@@ -61,6 +72,20 @@ pub fn run(ctx: &Ctx, worktree: bool, limit: Option<usize>) -> R<Vec<String>> {
             /// 그 밖이라 이번에 안 낸 일. `p0` 은 안 든다 — 핫픽스는 밖에서도 낸다.
             #[serde(skip_serializing_if = "Vec::is_empty")]
             outside: Vec<&'a str>,
+            /// 집힌 부모 가지 위에 쌓아 지금 시작할 수 있는 줄(moai-bpz4.x1t). **`[split] rule = "pstack"` 일 때만 선다** —
+            /// 그때는 비어도 `[]` 로 선다. 기본 규칙이면 키가 없다.
+            #[serde(skip_serializing_if = "Option::is_none")]
+            stackable: Option<Vec<Stacked<'a>>>,
+        }
+        #[derive(serde::Serialize)]
+        struct Stacked<'a> {
+            #[serde(flatten)]
+            row: super::Row<'a>,
+            /// 쌓을 부모의 id — 그 줄의 가지에서 뜬다.
+            on: &'a str,
+            /// 내 것이 아니면 그 까닭(`others` 의 `owner` 와 같은 낱말). 내 것이면 없다.
+            #[serde(skip_serializing_if = "Option::is_none")]
+            owner: Option<report::Owner>,
         }
         // 사람 화면의 held 줄과 같은 셋. 빈 목록은 안 싣는다 — 미룬 막음이면 `empty` 가,
         // 빈 묶음이면 `by`·`undo` 가 늘 비어 키만 늘린다.
@@ -93,6 +118,15 @@ pub fn run(ctx: &Ctx, worktree: bool, limit: Option<usize>) -> R<Vec<String>> {
             milestone: focus.running.iter().map(|m| m.id.as_str()).collect(),
             outside: focus.outside.iter().map(|i| i.id.as_str()).collect(),
             held: held.iter().map(|h| Waiting { id: &h.issue.id, by: &h.by, undo: &h.undo, empty: &h.empty }).collect(),
+            stackable: stacks.as_ref().map(|s| {
+                s.iter()
+                    .map(|(x, owner)| Stacked {
+                        row: super::Row::of(x.issue, |_| None, epics.get(x.issue.id.as_str()).copied(), &kinds).on(&origin),
+                        on: &x.on.id,
+                        owner: *owner,
+                    })
+                    .collect()
+            }),
         });
     }
 
@@ -114,7 +148,9 @@ pub fn run(ctx: &Ctx, worktree: bool, limit: Option<usize>) -> R<Vec<String>> {
         column: repo.config.started_status(),
         from: repo.config.first_status(),
     };
-    Ok(view::ready(&picks, more, others, &report::epic_labels(&load.issues), &wip, &held, &focus, screen))
+    let mut out = view::ready(&picks, more, others, &report::epic_labels(&load.issues), &wip, &held, &focus, screen);
+    out.extend(view::stackable(stacks.as_deref().unwrap_or_default(), repo.config.naming, screen));
+    Ok(out)
 }
 
 /// 등록한 프로젝트마다 집을 수 있는 일. 무엇이 ready 인지는 프로젝트마다 같은 자

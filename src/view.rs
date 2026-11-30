@@ -1587,6 +1587,42 @@ pub fn prime_commands(lang: Lang) -> Vec<(&'static str, &'static str)> {
 /// 집을 수 있는 일. 그리고 이미 벌여 놓은 것.
 /// `more` 는 `-n` 에 잘려 `picks` 에 없는 줄 수다(moai-efoc). 머리의 셈은 그것까지 센다 — 자른 것은
 /// 보여 줄 줄이지 집을 수 있는 일의 수가 아니다.
+/// `moai ready` 꼬리의 쌓을 줄(moai-bpz4.x1t) — pstack 규칙에서만 받는다. **없으면 아무것도 안 낸다**: 기본 규칙의 화면은
+/// 이 토막 전과 바이트째 같다. 글리프는 `^` 다 — 막혔지만 위에 쌓을 수 있다는 뜻이고, 고칠 것(`!`)이 아니다.
+pub fn stackable(
+    stacks: &[(crate::report::Stack, Option<crate::report::Owner>)],
+    naming: crate::config::Naming,
+    screen: Screen,
+) -> Vec<String> {
+    if stacks.is_empty() {
+        return Vec::new();
+    }
+    let lang = screen.lang;
+    let mut out = vec![String::new()];
+    let said = fill(say(lang, "ready.stackable"), &[("n", &stacks.len().to_string())]);
+    out.push(format!("{} {}", paint(style::DIM, "^"), paint(style::DIM, &said)));
+    let heads: Vec<(String, usize)> =
+        stacks.iter().map(|(s, _)| marked(screen.branch(&s.issue.id), &s.issue.title, TITLE_CAP, style::PLAIN)).collect();
+    let w_id = stacks.iter().map(|(s, _)| width(&s.issue.id)).max().unwrap_or(2);
+    let w_title = heads.iter().map(|(_, w)| *w).max().unwrap_or(4);
+    for ((s, owner), (title, w_this)) in stacks.iter().zip(&heads) {
+        let on = fill(say(lang, "ready.stack_on"), &[("id", &one_line(&s.on.id))]);
+        let whose = owner.map(|o| format!("  {}", owner_label(s.issue, o, naming, lang))).unwrap_or_default();
+        out.push(
+            format!(
+                "  {}{}{}{}",
+                cell(style::ID, &s.issue.id, w_id + 3),
+                cell(style::priority_style(s.issue.priority()), &format!("p{}", s.issue.priority()), 4),
+                pad(title, *w_this, w_title + 3),
+                paint(style::DIM, &format!("{on}{whose}")),
+            )
+            .trim_end()
+            .to_string(),
+        );
+    }
+    out
+}
+
 pub fn ready(
     picks: &[&Issue],
     more: usize,

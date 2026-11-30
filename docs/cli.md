@@ -796,6 +796,12 @@ Options:
   owner theirs or unowned. Who you are comes from --user, MOAI_ACTOR or git
   config; when it is unknown nothing is set apart.
 
+  Under [split] rule = "pstack" (`moai split`), a row whose one open blocker
+  is an issue someone picked up can start on that issue's branch. It is still
+  blocked and stays out of the list; it stands apart below, and --json carries
+  it under stackable with on, the parent's id (an array, empty when none).
+  Under the default rule there is no such key.
+
   With --worktree, work already picked up in another worktree drops out here
   and what you hold shows with its branch. For one id the row that moved
   column, or was deferred and picked back up, later wins - so editing only

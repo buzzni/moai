@@ -6,6 +6,8 @@
   "status.archived": "archive {n} — `{how}`",
   "ready.count": "Ready to pick  {n}",
   "ready.none": "Nothing. `moai show` shows what is waiting",
+  "ready.stackable": "Can start on a picked-up parent's branch  {n}",
+  "ready.stack_on": "on {id}",
   "overview.ready": "Ready to pick",
   "overview.projects": "Registered projects",
   "overview.tally": "Projects {places} · {n}",

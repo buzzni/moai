@@ -35452,6 +35452,48 @@ fn plan_after_lines_become_blocked_by() {
     }
 }
 
+/// **pstack 규칙이면 `ready` 가 쌓을 줄을 따로 낸다**(moai-bpz4.x1t) — 집힌 부모 하나에 막힌 줄이다. 기본 규칙이면 키도
+/// 토막도 없어 출력이 바이트째 같고, 사람의 설정이 저장소의 권고를 이긴다. 남의 줄에는 `owner` 가 선다.
+#[test]
+fn ready_names_stackable_work_only_under_pstack() {
+    let s = init("ready-stack");
+    let cfg = s.path().join("user.toml");
+    std::fs::write(&cfg, "").unwrap();
+    let parent = field(&ok_with(s.path(), &cfg, &["add", "부모", "--json"]), "id");
+    let child = field(&ok_with(s.path(), &cfg, &["add", "자식", "--json"]), "id");
+    ok_with(s.path(), &cfg, &["link", &parent, "--blocks", &child]);
+    let default_human = ok_with(s.path(), &cfg, &["ready"]);
+    ok_with(s.path(), &cfg, &["mv", &parent, "in_progress"]);
+    let picked_json = ok_with(s.path(), &cfg, &["ready", "--json"]);
+    assert!(!picked_json.contains("stackable"), "기본 규칙에서 키가 섰다: {picked_json}");
+    assert!(!ok_with(s.path(), &cfg, &["ready"]).contains(" ^ "), "기본 규칙에서 토막이 섰다");
+
+    // 저장소가 권한다.
+    let repo = s.path().join(".moai/config.toml");
+    let base = std::fs::read_to_string(&repo).unwrap();
+    std::fs::write(&repo, format!("{base}\n[split]\nrule = \"pstack\"\n")).unwrap();
+    let got: serde_json::Value = serde_json::from_str(&ok_with(s.path(), &cfg, &["ready", "--json"])).unwrap();
+    let stack = got["stackable"].as_array().expect("pstack 인데 키가 없다");
+    assert_eq!(stack.len(), 1, "{got}");
+    assert_eq!(stack[0]["id"], child.as_str());
+    assert_eq!(stack[0]["on"], parent.as_str());
+    assert!(stack[0].get("owner").is_none(), "내 줄에 owner 가 섰다");
+    assert!(got["ready"].as_array().unwrap().iter().all(|r| r["id"] != child.as_str()), "막음의 뜻이 바뀌었다");
+    let human = ok_with(s.path(), &cfg, &["ready"]);
+    assert!(human.contains(&child) && human.contains(&parent), "{human}");
+
+    // 사람의 설정이 이긴다 — 기본으로 돌리면 바이트째 옛 출력이다.
+    std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
+    assert_eq!(ok_with(s.path(), &cfg, &["ready", "--json"]), picked_json);
+    // 부모가 첫 칸이면 쌓을 가지가 없다 — pstack 이어도 빈 목록이 선다.
+    std::fs::write(&cfg, "").unwrap();
+    ok_with(s.path(), &cfg, &["mv", &parent, "todo"]);
+    let got: serde_json::Value = serde_json::from_str(&ok_with(s.path(), &cfg, &["ready", "--json"])).unwrap();
+    assert_eq!(got["stackable"], serde_json::json!([]));
+    // 기본 규칙의 첫 출력과 같은 상태로 돌아왔으니, pstack 의 사람 화면도 쌓을 줄이 없으면 옛 화면과 같다.
+    assert_eq!(ok_with(s.path(), &cfg, &["ready"]), default_human);
+}
+
 /// `moai split` 은 `moai writing` 과 같은 자로 읽는다 — 없으면 `default`, 틀린 값은 한 줄로 알리고 종료 0, 파일은
 /// 안 건드린다, 저장소가 권하고 사람이 이긴다(moai-bpz4.8av).
 #[test]

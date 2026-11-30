@@ -4997,6 +4997,68 @@ pub fn held<'a>(issues: &'a [Issue], cfg: &Config) -> Vec<Held<'a>> {
     out
 }
 
+/// 부모 가지 위에 쌓아 **지금 시작할 수 있는** 줄 하나(moai-bpz4.x1t). `issue` 는 막혀 [`ready`] 에 안 서지만, 그 막음이
+/// 누군가 집어 둔 이슈 하나뿐이라 그 이슈의 가지에서 떠 나란히 일할 수 있다.
+#[derive(Debug, Clone, Copy)]
+pub struct Stack<'a> {
+    pub issue: &'a Issue,
+    /// 쌓을 자리 — 안 끝난 하나뿐인 막음이다.
+    pub on: &'a Issue,
+}
+
+/// 쌓을 수 있는 줄(moai-bpz4.x1t) — `[split] rule = "pstack"` 일 때만 부른다. 부르는 쪽이 규칙을 읽어 건넨다: 이 파일은
+/// 사용자 설정을 모른다.
+///
+/// **막음의 뜻은 그대로다.** `blocked_by` 는 막는 줄이 `done` 이어야 풀리고(`Blocker::blocks`), 이 목록에 선 줄도
+/// [`ready`] 에는 안 선다. 다른 것은 "막혔지만 그 막음 위에 쌓을 수 있다" 를 따로 댄다는 것 하나다 — pstack 은 부모
+/// PR 이 머지되기 전에 그 가지 위에 자식을 쌓는다.
+///
+/// 고르는 자는 [`ready`]·[`held`] 와 같다: 막음만 빼면 집을 줄([`unblocked_pick`])이고, 막음은 [`blocker`] 로 가른다.
+/// 그 가운데 **막는 것이 하나뿐**이고 그것이 **집힌 이슈**(첫 칸도 `done` 도 아니다)인 줄이다. 막음이 둘이면 어느
+/// 가지에 쌓을지 하나로 안 정해지고, 부모가 아직 첫 칸이면 쌓을 가지가 없다. 묶음(에픽·마일스톤)에 막힌 줄도 안 선다 —
+/// 묶음은 가지가 아니다.
+///
+/// `running` 은 [`ready_in`] 이 낸 도는 마일스톤이다 — 그 밖의 줄은 `p0` 가 아니면 [`ready`] 처럼 안 낸다.
+///
+/// **저장하지 않는다.** 읽을 때만 센다 — 부모를 닫거나 옮길 때 자식 줄을 다시 쓰면 그것이 파생값을 담는 일이다.
+pub fn stackable<'a>(issues: &'a [Issue], cfg: &Config, running: &[&Issue]) -> Vec<Stack<'a>> {
+    // 막음이 하나도 없으면 쌓을 것도 없다 — 소속 지도를 안 세운다.
+    if !issues.iter().any(|i| !i.blocked_by.is_empty()) {
+        return Vec::new();
+    }
+    let group = Handing::of(issues);
+    let by_id: BTreeMap<&str, &Issue> = issues.iter().map(|i| (i.id.as_str(), i)).collect();
+    let (off, states, waits, _) = blocking(issues, cfg, &group, &by_id);
+    let roots = fold_roots(issues, &off);
+    let out_of_plan: BTreeSet<&str> = roots.keys().copied().collect();
+    let eclipsed = eclipsed(issues);
+    // 도는 마일스톤 안인가 — [`Picking::picks`] 와 같은 자다. 도는 것이 없으면 지도를 안 짓는다.
+    let ties = (!running.is_empty()).then(|| Ties::epics_only(issues));
+    let in_stone = ties.as_ref().map(|t| Placed::milestone(t.epics(), t.lines()));
+    let inside = |i: &Issue| match &in_stone {
+        None => true,
+        Some(at) => i.priority() == 0 || at.at(i).is_some_and(|m| running.iter().any(|r| r.id == m)),
+    };
+    let mut out: Vec<Stack> = issues
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| !i.blocked_by.is_empty())
+        .filter(|(k, i)| unblocked_pick(i, *k, issues, cfg, &off, &eclipsed) && inside(i))
+        .filter_map(|(_, i)| {
+            let mut open = i.blocked_by.iter().filter_map(|b| {
+                let state = blocker(standing(b, &by_id, &states), out_of_plan.contains(b.as_str()), waiting_of(b, &waits));
+                state.blocks().then_some((b.as_str(), state))
+            });
+            let (Some((on, Blocker::Open)), None) = (open.next(), open.next()) else { return None };
+            let parent = *by_id.get(on)?;
+            (is_work(parent) && cfg.is_started(parent.status.as_str()) && !eclipsed(parent))
+                .then_some(Stack { issue: i, on: parent })
+        })
+        .collect();
+    out.sort_by(|a, b| crate::query::display_order(a.issue, b.issue));
+    out
+}
+
 /// `i` 를 막는 것 중 **까닭을 따로 대야 하는 것** — (안 끝났고 계획에서 빠진 것, 멤버가
 /// 없는 묶음).
 ///
@@ -8453,6 +8515,43 @@ mod tests {
         ];
         let got: Vec<&str> = ready(&issues, &cfg()).iter().map(|i| i.id.as_str()).collect();
         assert_eq!(got, ["argos-0004.aaa", "argos-0005"], "{got:?}");
+    }
+
+    /// **쌓을 줄은 막음 하나가 집힌 이슈일 때만 선다**(moai-bpz4.x1t). 막음의 뜻은 그대로라 그 줄은 `ready` 에 안 선다.
+    /// 부모가 첫 칸이거나, 막음이 둘이거나, 묶음에 막혔거나, 제가 미뤄졌으면 안 선다. 부모가 닫히면 `ready` 로 간다.
+    #[test]
+    fn stackable_names_what_waits_on_one_picked_up_issue() {
+        let ids = |s: &[Stack]| s.iter().map(|x| (x.issue.id.clone(), x.on.id.clone())).collect::<Vec<_>>();
+        let parent = make("argos-0001", Kind::Issue, "in_progress");
+        let fresh = make("argos-0002", Kind::Issue, "todo");
+        let mut child = make("argos-0003", Kind::Issue, "todo");
+        child.blocked_by = vec!["argos-0001".into()];
+        let mut on_fresh = make("argos-0004", Kind::Issue, "todo");
+        on_fresh.blocked_by = vec!["argos-0002".into()];
+        let mut two = make("argos-0005", Kind::Issue, "todo");
+        two.blocked_by = vec!["argos-0001".into(), "argos-0002".into()];
+        let mut past_done = make("argos-0006", Kind::Issue, "todo");
+        past_done.blocked_by = vec!["argos-0001".into(), "argos-0007".into()];
+        let closed = make("argos-0007", Kind::Issue, "done");
+        let epic = make("argos-0008", Kind::Epic, "todo");
+        let member = make("argos-0008.aaa", Kind::Issue, "in_progress");
+        let mut on_epic = make("argos-0009", Kind::Issue, "todo");
+        on_epic.blocked_by = vec!["argos-0008".into()];
+        let mut put_off = make("argos-0010", Kind::Issue, "todo");
+        put_off.blocked_by = vec!["argos-0001".into()];
+        put_off.deferred_at = Some("2026-09-01T00:00:00Z".into());
+        let issues =
+            vec![parent, fresh, child, on_fresh, two, past_done, closed, epic, member, on_epic, put_off];
+        let got = stackable(&issues, &cfg(), &[]);
+        assert_eq!(
+            ids(&got),
+            [("argos-0003".to_string(), "argos-0001".to_string()), ("argos-0006".into(), "argos-0001".into())],
+            "닫힌 막음은 셈에 안 들고, 남은 하나가 집혀 있으면 선다"
+        );
+        let ready_ids: Vec<&str> = ready(&issues, &cfg()).iter().map(|i| i.id.as_str()).collect();
+        assert!(!ready_ids.contains(&"argos-0003"), "막음의 뜻이 바뀌었다: {ready_ids:?}");
+        // 막음이 없는 저장소는 셈을 안 한다.
+        assert!(stackable(&[make("argos-0001", Kind::Issue, "todo")], &cfg(), &[]).is_empty());
     }
 
     /// 막고 있는 것이 안 끝났으면 못 집는다. 끝나면 다시 집을 수 있다.

@@ -6,6 +6,8 @@
   "status.archived": "아카이브 {n}건 — `{how}`",
   "ready.count": "집을 수 있는 일  {n}건",
   "ready.none": "없다. `moai show` 로 무엇이 밀려 있는지 본다",
+  "ready.stackable": "집힌 부모의 가지 위에서 시작할 수 있는 일  {n}건",
+  "ready.stack_on": "{id} 위",
   "overview.ready": "집을 수 있는 일",
   "overview.projects": "등록한 프로젝트",
   "overview.tally": "프로젝트 {places}곳 · {n}건",

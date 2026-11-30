@@ -5,6 +5,12 @@
 
 use super::{Ctx, R};
 
+/// 이 저장소에서 고른 규칙 — 저장소가 권하고 사람이 이긴다. **탈은 안 댄다**: 대는 곳은 `moai split` 하나다. 규칙을
+/// 읽어 출력을 가르는 명령(`ready`)이 틀린 값마다 한 줄을 더 찍으면 그 명령의 출력이 설정 오타 하나로 바뀐다.
+pub fn rule(ctx: &Ctx, repo: &crate::store::Repo) -> crate::user_config::SplitRule {
+    ctx.registry().split.with_repo(&repo.config.split).0.rule()
+}
+
 pub fn run(ctx: &Ctx) -> R<Vec<String>> {
     let reg = ctx.registry();
     let lang = ctx.lang();
