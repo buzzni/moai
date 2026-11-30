@@ -1,6 +1,6 @@
 # pstack in moai
 
-Read this once per session, after `claude-code.md`. Where the two differ, this file wins. Where the repository's `CLAUDE.md` or `AGENTS.md` states a rule explicitly, the repository wins, because pstack itself defers to repository rules. `<pstack>` is the path `moai pstack path` prints. This file is moai's addition to the carried pstack text. It changes none of that text.
+Read this once per session, after `claude-code.md`. Where the two differ, this file wins. Where the repository's `CLAUDE.md` or `AGENTS.md` states a rule explicitly, the repository wins. `<pstack>` is the path `moai pstack path` prints. This file is moai's addition to the carried pstack text. It changes none of that text.
 
 A row here covers only what moai changes. A Cursor name with no row here keeps the row `claude-code.md` gives it. The tables below put the Cursor name on the left, with the same words as `claude-code.md`, and the moai answer on the right.
 
@@ -10,7 +10,7 @@ State lives in moai. The tracker (`moai`, backed by `.moai/issues.jsonl`) holds 
 
 | Cursor | moai |
 | --- | --- |
-| `AskQuestion` | `AskUserQuestion` stays for the two things the repository's `AGENTS.md` makes you ask: before you pick up a row that is someone else's or nobody's (hook rule 5), and a plan before it becomes an epic (`/moai-plan`). Everything else you can undo, so choose, then say what you chose and why. When the message that started you says `Person: away`, ask nothing: choose by your own recommendation and leave a `Decided alone:` note (see Tracker). |
+| `AskQuestion` | `AskUserQuestion` stays for the three things you ask: before you pick up a row that is someone else's or nobody's (hook rule 5), a plan before it becomes an epic (`/moai-plan`), and the budget question of `setup-pstack`, a skill the person started to be asked. Everything else you can undo, so choose, then say what you chose and why. When the message that started you says `Person: away`, ask nothing: choose by your own recommendation and leave a `Decided alone:` note (see Tracker). |
 | Open a todolist, or copy steps into the todolist tool | A `Playbook:` note on the issue you hold. See Tracker. Never `TodoWrite`. |
 | Run another pstack skill (`/name` or "the **name** skill") | `Read` `<pstack>/skills/<name>/SKILL.md` and follow it, or print it with `moai pstack show <name>`. When you tell the user to type one, do not write `/pstack:<name>`. Write `moai pstack show <name>`. The one command the user types is `/moai-pstack`, which stands where `/poteto-mode` stands. |
 
@@ -18,7 +18,7 @@ State lives in moai. The tracker (`moai`, backed by `.moai/issues.jsonl`) holds 
 
 | Cursor | moai |
 | --- | --- |
-| `poteto-agent`, `comment-sicko` | No plugin installs these agent types in moai, so the file is read as text. `poteto-agent` runs as `subagent_type: "general-purpose"` and its kickoff starts with these three lines, in this order. `Read <pstack>/skills/poteto-mode/worker.md before anything else.` then `Read <pstack>/agents/poteto-agent.md and act as it.` then `Read <pstack>/docs/harness/moai.md.` The rest is the goal, the task, and `<pstack>/skills/poteto-mode/SKILL.md` as an absolute path, as poteto-mode asks. `comment-sicko` runs as `subagent_type: "Explore"` with `Read <pstack>/agents/comment-sicko.md and act as it.` and the read-only rows of `claude-code.md`. Pass `model` and `effort` from the Models table. |
+| `poteto-agent`, `comment-sicko` | No plugin installs these agent types in moai, so the file is read as text. `poteto-agent` runs as `subagent_type: "general-purpose"` and its kickoff starts with these three lines, in this order. `Read <pstack>/skills/poteto-mode/worker.md before anything else.` then `Read <pstack>/agents/poteto-agent.md and act as it.` then `Read <pstack>/docs/harness/moai.md.` The rest is the goal, the task, and `<pstack>/skills/poteto-mode/SKILL.md` as an absolute path, as poteto-mode asks. `comment-sicko` edits comments and reports what it deleted, so it is not read-only: it runs as `subagent_type: "general-purpose"`, never `Explore`, and its kickoff starts with the same first line, `Read <pstack>/skills/poteto-mode/worker.md before anything else.`, then `Read <pstack>/agents/comment-sicko.md and act as it.`, then the scope. Every agent you start gets that first line, as poteto-mode says. Pass `model` and `effort` from the Models table. |
 | The `model:` line in `poteto-agent`'s file | It holds a Cursor slug and is never read as configuration, because the file is read as text. Pass `model` and `effort` on every `Agent` call, mapped with the Models table. |
 | `environment: "cloud"` | A worktree at `<root>/.worktrees/<id>`, which the brief names by absolute path with its branch `worktree-<id>`. Do not pass `isolation`. Name the branch or commit the worker starts from. A worker that only reads or measures needs no worktree. |
 
@@ -35,14 +35,14 @@ pstack's role names below are the left column. Each is a line in the rule `setup
 | `perf-issue` | The same as `feature, refactoring`. |
 | `hillclimb` | The same as `feature, refactoring`. |
 | `judgment and prose` | Judgment (a review, a ruling, a design call) is role `review` at `review_grade`. Prose (docs, a PR body, a commit message) is role `docs` at `effort`. Planning is role `plan` at `effort_plan`. |
-| `swarm workers` | Role `bulk` at `effort`, for the trivial mechanical edits and the workers of a `swarm`. |
+| `swarm workers` | Trivial mechanical edits are role `bulk` at `effort`. A swarm worker that writes code, or verifies it, runs as the job's own role instead: `develop`, `complex`, or `review`, because `bulk` may be a small model that must not write code. |
 | `arena runners` | moai has no such role. Keep pstack's default, mapped as `claude-code.md` maps it: `fable` at `high`, `opus` at `high`, and no `model` for the Gemini seat, saying so. |
 | `arena cross-judge pool` | moai has no such role. Keep pstack's default, mapped the same way. |
 | `interrogate reviewers` | moai has no such role. Keep pstack's default, mapped the same way. |
 | Verification | Role `review` at `review_grade`, not `swarm workers`. The verifier must not have written the code. |
 
 - A `[models]` value of `fable` counts as the person naming Fable, so the Fable exception in poteto-mode is met.
-- pstack's one-step raise or lower for the job still applies on top of the level `[models]` gives. It stays within `low` to `xhigh`. `max` runs only where `[models]` says it. If the `Agent` tool rejects `max`, use `xhigh` and say so.
+- pstack's raise or lower for the job still applies on top of the level `[models]` gives: one step up for the hardest work, one step down for judgment, two or more steps down for routine work. It stays within `low` to `xhigh`. `max` runs only where `[models]` says it. If the `Agent` tool rejects `max`, use `xhigh` and say so.
 - `inherit-parent` and `auto` mean the parent model, as in `claude-code.md`. moai writes neither: a role with no value in `[models]` has the built-in default shown by `moai models`.
 
 | Cursor | moai |
@@ -55,8 +55,8 @@ pstack's role names below are the left column. Each is a line in the rule `setup
 `setup-pstack` does not write `~/.claude/rules/pstack-models.md` in moai. Follow its steps with these changes.
 
 - Detect. Run `moai models` and show its table with where each value came from. The detected models are still the `model` values the `Agent` tool lists.
-- Budget. Ask for `large`, `medium`, or `small` as written, unless the message says `Person: away`. Then ask nothing and leave the current values. Move `effort`, `effort_complex`, `effort_plan`, and `review_grade` along the ladder `xhigh`, `high`, `medium`, `low`. Start from moai's built-in value of each key: `effort` is `medium`, `effort_complex` is `high`, `effort_plan` is `xhigh`, and `review_grade` is `xhigh`. `large` keeps it, `medium` lowers it one step, `small` lowers it two, and a value at the bottom stays there.
-- Write. Edit the `[models]` table of the file at `path` in `moai models --json`, by hand, because `moai models` only reads. Keep every key the person already set and every other table. Never write a file under `~/.claude/rules/`.
+- Budget. Ask for `large`, `medium`, or `small` as written, unless the message says `Person: away`. Then ask nothing and leave the current values. moai has nowhere to record the budget, so a re-run asks again. Move `effort`, `effort_complex`, `effort_plan`, and `review_grade` along the ladder `xhigh`, `high`, `medium`, `low`. Start from moai's built-in value of each key: `effort` is `medium`, `effort_complex` is `high`, `effort_plan` is `xhigh`, and `review_grade` is `xhigh`. `large` keeps it, `medium` lowers it one step, `small` lowers it two, and a value at the bottom stays there.
+- Write. Edit the `[models]` table of the file at `path` in `moai models --json`, by hand, because `moai models` only reads. The four level keys take the budget's values on every run, so a second run with another budget changes them. Keep every model key, every other table, and every other line of the file. Never write a file under `~/.claude/rules/`.
 - Offers. Steps 7 and 8, the verification skill and the formal verification skill, stand as written. Offer once each and move on after a no.
 
 ## Paths
@@ -86,7 +86,7 @@ State lives in moai. Hold an issue before you change the repository (hook rule 2
 | --- | --- |
 | The todolist, and each playbook's steps | One note on the held issue, `moai note <id> '<text>'`. Its first line is `Playbook: <title>`. Under it, one line per step, `- [ ] <step>`. To tick, write a new `Playbook:` note with the list as it stands, `- [x]` for done. The newest `Playbook:` note is the state. The Feature playbook's four throughput items, `n/a:` ones included, go in the same note. |
 | The plan file (Multi-phase plan) | An epic, and under it one member per PR in landing order with `after:` lines for the dependency graph. `/moai-plan` writes it, and the `moai` skill's `references/split-pstack.md` says how to cut it. "The plan path" is the epic id. |
-| A PR, a PR id, a PR number | A member issue. Its branch is `worktree-<id>` and its place is `.worktrees/<id>`. "PR id" is the member id. Landing it is the Forge section. |
+| A PR, a PR id, a PR number | A member issue stands for the PR, and its code is the branch `worktree-<id>`, placed at `.worktrees/<id>`. "PR id" is the member id, and a "unit" is the same member. Landing it is the Forge section. |
 | The decision log: the TSV, `scripts/log.sh`, `decisions.tsv` | A note on the issue you hold, one per row, in this shape. |
 | A verdict `PASS`, `PASS+NOTES`, or `FAIL` posted on the PR | A note on the unit, `Verified: <verdict> <head sha> patch-id <id>`. The verifier is a fresh subagent on the `review` model that did not write the code. See `references/worker-pstack.md` of the supervise skill. |
 | "The root agent's store", "assume the VM dies", and the resume note of Pause safely | Notes on the issue, and `Next: <what comes next>` for the first action on resume. Do not write `/tmp/<slug>-resume.md`. |
@@ -118,7 +118,7 @@ Stop only for what cannot be undone: deleting what is not yours, rewriting histo
 | pstack | moai |
 | --- | --- |
 | Opening a PR | Small commits on `worktree-<id>`, each with the issue id in its subject. Write the title and the body once, as one note on the unit: the first line `PR: type(scope): subject`, then the `##` headings of Opening a PR, in order, 40 lines at most. |
-| Landing it | `git merge --no-ff worktree-<id> -m "<type(scope): subject> (<id>)"` in the base branch's checkout. Where the repository states its own merge subject, use it. Never squash. |
+| Landing it | Land only code that was tested on the base it lands on. If the base branch moved since the verified head, merge with `git merge --no-ff --no-commit worktree-<id>`, run the repository's own test command on the merge result, then `git commit -m "<type(scope): subject> (<id>)"`. If it is red, `git merge --abort` and report. If the base did not move, merge with `git merge --no-ff worktree-<id> -m "<type(scope): subject> (<id>)"` in the base branch's checkout. Where the repository states its own merge subject, use it. Never squash. |
 | CI, `watch-pr`, `gh`, Bugbot, `--auto`, retargeting a PR | `Skipped in moai: <step>. forge is local.` Run the repository's own test command at the head where a step waits on CI. |
 | Babysit | The only blocker is a conflict. `git merge-tree --write-tree <base> <branch>` says whether the merge would conflict. Report the branch that needs the rebase and stop, as Babysit says. |
 | Shipping: land the contiguous verified run from the bottom | The same walk, with `--no-ff` merges in place of `gh pr merge`. Read the result back with `git log --first-parent -1 <base>` and `moai show <id>`, in place of `gh pr view`. |
@@ -133,7 +133,7 @@ These come from the repository's `AGENTS.md` block, which moai writes. Where thi
 - A review or a verification is an issue first (hook rule 3). Before you spawn a verifier, an `interrogate` reviewer, or any agent that reviews a change, run `moai add 'review — <what>' -t review --parent <id> -b '<angle>'` and pick it up. Record the reviewer's words apart from your decision. Close it with `-m '<decision>'`.
 - A row that is someone else's or nobody's is asked about before you take it (hook rule 5). On yes, `moai mv <id> in_progress --from todo --take -m '<who said yes>'`. With `Person: away`, take one only on a yes the message carries.
 - New issues stay inside what you picked up (hook rule 1): the same epic, or under the issue. Later work goes to `moai backlog add`. A fix a playbook calls out of band, such as in Autonomous run, is a new member of the same epic.
-- A test that uses tmux, such as `control-cli`, starts its own server: `env -u TMUX tmux -L <unique name> …`. Never kill the person's tmux server (hook rule 4).
+- A test that uses tmux, such as `control-cli`, starts its own server: `env -u TMUX tmux -L <unique name> …`. Never kill the person's tmux server (hook rule 4). Under cmux the shim drops `-L` and `-S`, so use a real tmux by absolute path: `env -u TMUX <real tmux> -L <unique name> …`.
 - Work in a worktree by its absolute path. Do not enter it: use `git -C <root>/.worktrees/<id> …` or `cd <root>/.worktrees/<id> && …` for each call.
 - The Worktree and simulator cleanup playbook never removes a worktree that a `moai` row names as its `Place`. `moai show <id>` prints it. Treat such a worktree as in use.
 
@@ -148,9 +148,9 @@ Every place moai differs from pstack, and why. The first column says where, the 
 
 | Where | pstack | moai | Why |
 | --- | --- | --- | --- |
-| Steps and checklists | A todolist | A `Playbook:` note | Repository rule: `AGENTS.md` bans `TodoWrite`; the tracker is moai's |
-| Multi-phase plan | A plan file; then it stops | An epic with members and `after:`; shown and confirmed before it is created | Repository rule: the tracker is moai's, and `AGENTS.md` fork 3 asks before an epic is made |
-| Decision log | A TSV at `decisions.tsv`, with `ts` | A `Decision:` note, no `ts` | Repository rule: the tracker is moai's; the journal stamps the time |
+| Steps and checklists | A todolist | A `Playbook:` note | Person's decision: todolist becomes issue notes; repository rule: `AGENTS.md` bans `TodoWrite` |
+| Multi-phase plan | A plan file; then it stops | An epic with members and `after:`; shown and confirmed before it is created | Person's decision: the plan file becomes an epic; repository rule: `AGENTS.md` fork 3 asks before an epic is made |
+| Decision log | A TSV at `decisions.tsv`, with `ts` | A `Decision:` note, no `ts` | Person's decision: the decision log becomes notes; the journal stamps the time |
 | Verifier | A Cursor cloud agent on the `swarm workers` model | A fresh subagent on the `review` model, behind a review issue | Person's decision: `[models]` wins; hook rule 3 |
 | PR | A GitHub PR | Forge `local`: a branch merged with `--no-ff`; `github`: as upstream | Person's decision: forge is a setting |
 | Autopilot-full, step 3 | Owners run "never stacked" | A unit that builds on exactly one parent stacks on its branch; any other unit runs off the base branch | moai has no cloud agents; the supervise skill's flow, dependencies drawn with `after:` |
@@ -164,4 +164,11 @@ Every place moai differs from pstack, and why. The first column says where, the 
 | Subagent isolation | `isolation: "worktree"`, cloud environments | A worktree by absolute path; no `isolation` | Repository rule: workers do not enter a worktree |
 | Files moai does not carry | Read from the plugin folder | `moai pstack path <path>`, else `Skipped in moai:` | moai carries the text and fetches the heavy files on first use |
 | Worktree cleanup | Prunes by size, age, and merge state | Keeps any worktree a moai row names as `Place` | Repository rule: the tracker knows what is in use |
+| Kickoff of `poteto-agent` | Two lines in Cursor, and the plugin installs the agent type | Three lines, the third `Read <pstack>/docs/harness/moai.md.`, and the router's absolute path | moai installs no agent type, so the agent file is read as text; it must also read this adapter |
+| `comment-sicko` | `readonly` is not stated; it edits comments | `general-purpose` with the worker.md first line, never `Explore` | The agent deletes comments, so a read-only type would stop `no-comments` |
+| Fable exception | Fable runs only when the user named it for this task | A `[models]` role set to `fable` counts as named; the built-in `plan` role is `fable` | Person's decision: `[models]` wins |
+| Verifier setup | The verifier is spawned | A review issue exists first (hook rule 3) | Repository rule: hook rule 3 |
+| Forge | `gh`, or `origin pr` when Origin's CLI resolves the repository | `gh` only; forge `local` needs neither | Not carried: moai's forge setting has two values |
+| Autopilot-full, steps 2 and 5 | An owner rebases its PR onto current trunk and pushes with `--force-with-lease` | No rebase. The merge result is tested before it is committed (Forge). A rebase only restacks a unit onto its moved parent | moai's landing flow: no history rewrite |
+| Bugbot | Skip a step only when the PR has no Bugbot check or comment | With forge `local`, skip the step | No PR exists to carry a Bugbot check |
 | `max` effort | No role runs above `xhigh` | `max` runs where `[models]` says so | Person's decision: `[models]` wins |

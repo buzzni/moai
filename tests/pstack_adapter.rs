@@ -164,7 +164,7 @@ fn terms() -> Vec<Term> {
         t("cloud_base_branch", |s| s.contains("cloud_base_branch"), "cloud_base_branch", None),
         t("`run_in_background: true`", |s| s.contains("run_in_background"), "`run_in_background: true`", None),
         t("`resume`", |s| s.contains("`resume`"), "`resume`", None),
-        t("`file_attachments`", |s| s.contains("file_attachments"), "file_attachments", None),
+        t("`file_attachments`", |s| s.contains("file_attachments"), "`file_attachments`", None),
         t("claude-", |s| has_slug(s, "claude-", true), "claude-", None),
         t("grok-", |s| has_slug(s, "grok-", false), "grok-", None),
         t("gpt-", |s| has_slug(s, "gpt-", false), "gpt-", None),
@@ -213,8 +213,67 @@ fn terms() -> Vec<Term> {
 }
 
 /// 스킬 이름(`pstack/skills/<name>/...` 의 `<name>`) — 스킬 밖의 글은 `None`.
+/// cursor-team-kit 의 스킬도 센다 — moai 가 그것을 같은 어댑터로 읽히기 때문이다(upstream 생성기는 pstack 만 훑는다).
 fn skill_of(path: &str) -> Option<&str> {
-    path.strip_prefix("pstack/skills/")?.split('/').next()
+    path.strip_prefix("pstack/skills/").or_else(|| path.strip_prefix("cursor-team-kit/skills/"))?.split('/').next()
+}
+
+/// moai.md 에서 그 낱말의 줄이 서야 하는 절 — 다른 절에 우연히 나온 글자로 시험이 통과하지 않게 한다.
+fn moai_section_of(term: &str) -> &'static str {
+    match term {
+        "`AskQuestion`" | "Run another pstack skill" => "## Tools",
+        "poteto-agent" | "comment-sicko" | "`environment: \"cloud\"`" => "## Subagent fields",
+        "inherit-parent" | "pstack-models.mdc" => "## Models",
+        ".cursor/rules/" | "/deslop" | "control-ui" | "control-cli" => "## Paths",
+        "Cursor-only features" => "## Cursor-only features",
+        "/loop" => "## Runtime",
+        // todolist, agent-transcripts, plan file, decision log, verdict
+        _ => "## Tracker",
+    }
+}
+
+/// 이 줄이 다른 스킬을 이름으로만 부르는가(`the **name** skill`, `` `/name` ``) — 링크(`(../name/`)가 있으면 아니다.
+/// upstream 생성기의 `namesBareSkill` 이다.
+fn names_bare_skill(line: &str, skills: &BTreeSet<String>, own: &str) -> bool {
+    let mut names: Vec<&str> = Vec::new();
+    for part in line.split("the **").skip(1) {
+        if let Some((name, rest)) = part.split_once("**")
+            && rest.starts_with(" skill")
+        {
+            names.push(name);
+        }
+    }
+    for part in line.split("`/").skip(1) {
+        if let Some((name, _)) = part.split_once('`') {
+            names.push(name);
+        }
+    }
+    names.into_iter().any(|n| n != own && skills.contains(n) && !line.contains(&format!("(../{n}/")))
+}
+
+const ROUTE_KEY: &str = "Run another pstack skill";
+
+fn check_routes(tree: &Tree, out: &mut Vec<String>) {
+    let skills: BTreeSet<String> = tree.files.keys().filter_map(|p| skill_of(p)).map(str::to_string).collect();
+    let users: BTreeSet<&str> = tree
+        .files
+        .iter()
+        .filter_map(|(p, text)| {
+            let own = skill_of(p)?;
+            text.lines().any(|l| names_bare_skill(l, &skills, own)).then_some(own)
+        })
+        .collect();
+    if users.is_empty() {
+        return;
+    }
+    let users = users.into_iter().collect::<Vec<_>>().join(", ");
+    let (claude, moai) = (tree.text(CLAUDE), tree.text(MOAI));
+    if !claude.contains(ROUTE_KEY) && !moai.contains(ROUTE_KEY) {
+        out.push(format!("neither claude-code.md nor moai.md has a row for {ROUTE_KEY}, used by {users}"));
+    }
+    if !section(moai, moai_section_of(ROUTE_KEY)).contains(ROUTE_KEY) {
+        out.push(format!("moai.md `{}` has no row for {ROUTE_KEY}, used by {users}", moai_section_of(ROUTE_KEY)));
+    }
 }
 
 fn check_terms(tree: &Tree, out: &mut Vec<String>) {
@@ -233,10 +292,11 @@ fn check_terms(tree: &Tree, out: &mut Vec<String>) {
         if !claude.contains(term.key) && !moai.contains(term.key) {
             out.push(format!("neither claude-code.md nor moai.md has a row for {}, used by {users}", term.name));
         }
-        if let Some(key) = term.moai
-            && !moai.contains(key)
-        {
-            out.push(format!("moai.md has no row for {} (`{key}`), used by {users}", term.name));
+        if let Some(key) = term.moai {
+            let at = moai_section_of(term.name);
+            if !section(moai, at).contains(key) {
+                out.push(format!("moai.md `{at}` has no row for {} (`{key}`), used by {users}", term.name));
+            }
         }
     }
 }
@@ -442,6 +502,7 @@ fn drift(tree: &Tree) -> Vec<String> {
     check_names(tree, &mut out);
     check_adapter(tree, &mut out);
     check_terms(tree, &mut out);
+    check_routes(tree, &mut out);
     check_roles(tree, &mut out);
     out
 }
@@ -604,4 +665,33 @@ fn pstack_show_moai_prints_the_overlay_file_byte_for_byte() {
     assert_eq!(show.stdout, want, "`moai pstack show moai` differs from the overlay file");
     let ls = String::from_utf8_lossy(&ls.stdout).into_owned();
     assert!(ls.contains("pstack/docs/harness/moai.md") && ls.contains("overlay"), "{ls}");
+}
+
+#[test]
+fn a_word_in_the_wrong_section_does_not_count() {
+    // `/deslop` 이 Paths 에서 사라지면 다른 절에 같은 글자가 남아도 붉어진다.
+    let tree = Tree::load()
+        .with(MOAI, |t| t.replace("`/deslop`, `control-ui`, `control-cli` from", "the cursor-team-kit tools from"));
+    let problems = drift(&tree);
+    assert!(says(&problems, &["`## Paths`", "/deslop"]), "{problems:?}");
+}
+
+#[test]
+fn losing_the_row_for_running_another_skill_is_named() {
+    let tree = Tree::load().with(MOAI, |t| t.replace("Run another pstack skill", "Run a different pstack skill"));
+    let problems = drift(&tree);
+    assert!(says(&problems, &["Run another pstack skill", "`## Tools`"]), "{problems:?}");
+    // claude-code.md 가 새 첫 칸을 갖는 일과는 따로, 이름만 부르는 줄이 실제로 있다.
+    let t = Tree::load();
+    let skills: BTreeSet<String> = t.files.keys().filter_map(|p| skill_of(p)).map(str::to_string).collect();
+    assert!(names_bare_skill("Then run the **swarm** skill.", &skills, "arena"));
+    assert!(!names_bare_skill("Then run [swarm](../swarm/SKILL.md) the **swarm** skill.", &skills, "arena"));
+}
+
+#[test]
+fn a_cursor_word_in_a_team_kit_skill_is_read_too() {
+    let tree = Tree::load().with("cursor-team-kit/skills/deslop/SKILL.md", |t| format!("{t}\nAsk with AskQuestion.\n"));
+    let tree = tree.with(MOAI, |t| t.replace("`AskQuestion`", "`AskNothing`"));
+    let problems = drift(&tree);
+    assert!(says(&problems, &["AskQuestion", "deslop"]), "{problems:?}");
 }
