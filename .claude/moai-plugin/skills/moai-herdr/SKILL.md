@@ -106,7 +106,7 @@ Join the two on the id, and on nothing else:
 - The row whose pane is `$HERDR_PANE_ID` is your own
 
 `agent` should read `claude` for a worker pane; a pane whose `agent` is another program is not a
-worker of this skill. `agent_status` is herdr's own word for the pane's state — it has to agree with
+Claude worker of this skill (a Codex worker is found by "Codex workers", not by this value). `agent_status` is herdr's own word for the pane's state — it has to agree with
 `ListAgents` where a step of the supervisor asks for `idle`, and it is **not** the answer to the
 next section.
 
@@ -147,7 +147,8 @@ not type: tell the person which pane holds what.
 
 **Then do not type. Tell the person which pane holds what.** — that is the rule for a pane where one
 of the four fails. A pane where all four hold is one that could be typed into: only such a pane takes
-`agent prompt`, in "Clear a worker's window" and "When a message does not arrive" and nowhere else.
+`agent prompt`, in "Clear a worker's window" and "When a message does not arrive" and nowhere else —
+a Codex pane has its own checks, in "Codex workers".
 
 ## Label the pane
 
@@ -440,9 +441,9 @@ If any check is unclear or any input is refused, do not type again; ask the pers
 
 ### Clear the Codex window
 
-Only after `Report-checked:` and a live Codex process with an empty box, in that pane. If you labelled it
-("Label the pane"), take the label off first. Type the command text, and do not assume a newline is
-Enter:
+Only after `Report-checked:`. If you labelled that pane ("Label the pane"), take the label off first,
+before you read anything below. Then, just before typing, read the live Codex process and an empty box
+in that pane. Type the command text, and do not assume a newline is Enter:
 
     herdr pane send-text <pane> '/clear'
     herdr pane read <pane> --source visible --lines 40

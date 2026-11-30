@@ -4996,7 +4996,7 @@ Join the two on the id, and on nothing else:
 - The row whose pane is `$HERDR_PANE_ID` is your own
 
 `agent` should read `claude` for a worker pane; a pane whose `agent` is another program is not a
-worker of this skill. `agent_status` is herdr's own word for the pane's state — it has to agree with
+Claude worker of this skill (a Codex worker is found by "Codex workers", not by this value). `agent_status` is herdr's own word for the pane's state — it has to agree with
 `ListAgents` where a step of the supervisor asks for `idle`, and it is **not** the answer to the
 next section.
 
@@ -5009,7 +5009,8 @@ in the round may be a worker that has died or moved since.
 
 **Then do not type. Tell the person which pane holds what.** — that is the rule for a pane where one
 of the four fails. A pane where all four hold is one that could be typed into: only such a pane takes
-`agent prompt`, in "Clear a worker's window" and "When a message does not arrive" and nowhere else.
+`agent prompt`, in "Clear a worker's window" and "When a message does not arrive" and nowhere else —
+a Codex pane has its own checks, in "Codex workers".
 
 ## Label the pane
 
@@ -5279,9 +5280,9 @@ Codex integration is not installed on every machine.
 
 ### Clear the Codex window
 
-Only after `Report-checked:` and a live Codex process with an empty box, in that pane. If you labelled it
-("Label the pane"), take the label off first. Type the command text, and do not assume a newline is
-Enter:
+Only after `Report-checked:`. If you labelled that pane ("Label the pane"), take the label off first,
+before you read anything below. Then, just before typing, read the live Codex process and an empty box
+in that pane. Type the command text, and do not assume a newline is Enter:
 
     herdr pane send-text <pane> '/clear'
     herdr pane read <pane> --source visible --lines 40
@@ -10312,7 +10313,7 @@ stop sending outside work while a release runs",
     /// **`moai-herdr` 는 이름 댄 칸만 만지고, 읽기 전용 목록 말고는 칸 없이 부르지 않는다**(2026-12-01 사용자 결정,
     /// moai-hjy0) — herdr 는 칸을 안 대는 명령이 사람 앞의 칸(UI 포커스 칸)에 가고, 맨 `herdr` 는 TUI 를 띄운다. 그래서 글의
     /// `herdr` 줄은 칸 id(`<pane>`·`"$HERDR_PANE_ID"`·`--current`)를 대거나 읽기 전용 목록(`agent list`·`--version`)이어야 한다.
-    /// 닫기·멈추기·포커스·`send-keys`·통합·설정은 "What never happens" 에만 선다.
+    /// 닫기·멈추기·포커스·통합·설정은 "What never happens" 에만 서고 `send-text`·`send-keys` 는 Codex 절에만 선다.
     #[test]
     fn the_herdr_skill_touches_only_named_panes() {
         let text = herdr();
@@ -10327,7 +10328,7 @@ stop sending outside work while a release runs",
         // 잰다)·경로(`/…/herdr`, `\herdr`)·`{herdr` 를 가리지 않는다. 칸을 대는 줄은 `<pane>`·`<new-pane>`·`"$HERDR_PANE_ID"`·
         // `--current` 를 든다. 열기(`split`·`agent start`)는 멤버 2(moai-hjy0.f4t)가 넓혔고, 그 줄의 깃발은 아래 "새 칸" 단락이
         // 따로 잰다. 이름표(`pane rename`)와 치기(`agent prompt`)는 멤버 3(moai-hjy0.hyp)이 넓혔고 그 줄은 "일꾼 칸에 치는 절" 단락이
-        // 잰다. `send-text`·`send-keys`·`run` 은 여전히 안 선다.
+        // 잰다. `run` 은 여전히 안 서고, `send-text`·`send-keys` 는 Codex 절(w00)에만 선다.
         let allowed: [&[&str]; 16] = [
             &["--version"],
             &["pane", "layout"],
@@ -10837,6 +10838,7 @@ stop sending outside work while a release runs",
         // 열기 — 묻고, 줄 하나, `--model <codex>` 밖의 깃발이 없다.
         let starts: Vec<&str> = codex.lines().filter(|l| l.contains("herdr agent start")).collect();
         assert_eq!(starts, ["    herdr agent start <name> --kind codex --pane <new-pane> -- --model <codex>"], "Codex 띄우는 줄이 다르다");
+        assert_eq!(text.matches("herdr agent start").count(), 2, "agent start 줄이 Claude·Codex 둘 밖에도 선다");
         assert!(codex.contains("Ask once before opening a pane") && codex.contains("only on\ntheir yes"), "묻지 않고 연다");
         assert!(codex.contains("**Nothing else after\n`--`.**"), "`--` 뒤에 다른 깃발을 허락한다");
         assert!(codex.contains("open no more, close nothing and tell the person"), "거절된 뒤에도 연다");
@@ -10867,7 +10869,12 @@ stop sending outside work while a release runs",
             "친 직후의 낡은 화면을 `/clear` 가 안 들어간 것으로 읽고 또 친다"
         );
         assert!(codex.contains("Do not resend the command or paste the work over it"), "남은 명령 위에 또 친다");
-        assert!(codex.contains("take the label off first"), "이름표를 먼저 안 걷는다");
+        assert!(codex.contains("take the label off first,\nbefore you read anything below"), "이름표를 입력 칸 읽기 앞에서 안 걷는다");
+        assert!(
+            codex.find("take the label off first").unwrap() < codex.find("read the live Codex process and an empty box").unwrap(),
+            "이름표를 입력 칸 읽기 뒤에 걷는다 — 읽은 뒤에 사람이 칠 틈이 생긴다"
+        );
+        assert_eq!(codex.matches("herdr pane send-text").count(), 1, "send-text 가 비우기 밖에도 선다");
         // 붙이기 — 한 줄, `--`·`--wait` 없이, 치기 바로 전에 프로세스·cwd·빈 칸을 다시 본다. 실패에 또 붙이지 않는다.
         assert!(codex.contains("    herdr agent prompt <pane> \"$(cat <file>)\"\n"), "한 덩이로 안 붙인다");
         assert_eq!(codex.matches("herdr agent prompt").count(), 1, "붙이는 줄이 하나가 아니다");
