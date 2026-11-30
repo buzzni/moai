@@ -484,13 +484,344 @@ fn the_hook_does_not_stop_a_read_of_the_text_while_nothing_is_held() {
         );
         text(&moai(&["hook", "pre-tool-use"], Some(&input)).stdout)
     };
-    for read in
-        ["moai pstack show worker", "moai pstack show worker | head -3", "moai pstack ls playbooks", "moai pstack"]
-    {
+    for read in [
+        "moai pstack show worker",
+        "moai pstack show worker | head -3",
+        "moai pstack ls playbooks",
+        "moai pstack",
+        // 캐시는 저장소 밖이다 — 집은 일이 없어도 막지 않는다(moai-usre.r4e).
+        "moai pstack path",
+        "p=$(moai pstack path poteto-mode)",
+    ] {
         let got = verdict(read);
         assert!(!got.contains("deny"), "{read}: {got}");
     }
     assert!(verdict("moai pstack ls > out.txt").contains("Rule 2"), "a redirect is still a write");
+}
+
+// ---- `moai pstack path` — 캐시에 풀기(moai-usre.r4e) --------------------------------------------------------------
+//
+// **시험은 사람의 `~/.cache` 를 쓰지 않는다** — 매번 캐시 자리를 scratch 로 주고(`XDG_CACHE_HOME`), `HOME` 도 거기로 돌린다.
+
+/// 캐시를 scratch 에 둔 부름. 반환값은 (출력, 캐시 자리).
+fn run_cached(cwd: &Path, cache: &Path, args: &[&str]) -> Output {
+    Command::new(BIN)
+        .args(args)
+        .current_dir(cwd)
+        .env("MOAI_CONFIG", cwd.join("no-such-config.toml"))
+        .env("MOAI_LANG", "en")
+        .env("NO_COLOR", "1")
+        .env("XDG_CACHE_HOME", cache)
+        .env("HOME", cache)
+        .env("USERPROFILE", cache)
+        .output()
+        .expect("moai 를 실행하지 못했다")
+}
+
+/// 한 줄 출력 — 끝의 줄바꿈 하나만 뗀다.
+fn line(o: &Output) -> String {
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let out = text(&o.stdout);
+    assert_eq!(out.matches('\n').count(), 1, "one line only: {out:?}");
+    out.trim_end_matches('\n').to_owned()
+}
+
+fn at(root: &Path, tree_path: &str) -> PathBuf {
+    tree_path.split('/').fold(root.to_path_buf(), |p, c| p.join(c))
+}
+
+/// 열쇠 디렉터리 — `path` 가 낸 `…/pstack` 의 부모.
+fn root_of(printed: &str) -> PathBuf {
+    PathBuf::from(printed).parent().unwrap().to_path_buf()
+}
+
+#[test]
+fn path_unpacks_every_embedded_file_byte_for_byte_into_the_cache_and_prints_one_line() {
+    let (dir, cache) = (Bare::new("path-cwd"), Bare::new("path-cache"));
+    let printed = line(&run_cached(&dir.0, &cache.0, &["pstack", "path"]));
+    let pstack_dir = PathBuf::from(&printed);
+    assert!(pstack_dir.is_absolute() && pstack_dir.ends_with("pstack") && pstack_dir.is_dir(), "{printed}");
+    let root = root_of(&printed);
+    // <캐시>/moai/pstack/<핀 12자>-<digest 12자>/pstack
+    assert_eq!(root.parent().unwrap(), cache.0.join("moai").join("pstack"));
+    let pin = parse_pin(&std::fs::read_to_string(vendor().join("PIN")).unwrap()).unwrap();
+    let name = root.file_name().unwrap().to_str().unwrap();
+    assert!(name.starts_with(&pin.commit[..12]) && name.len() == 25 && name.as_bytes()[12] == b'-', "{name}");
+    let mut files = 0;
+    for r in manifest() {
+        let path = at(&root, &r.path);
+        if r.kind == Where::Cache {
+            assert!(!path.exists(), "{}: a fetched-later file is not unpacked", r.path);
+            continue;
+        }
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", r.path));
+        assert_eq!(sha256_hex(&bytes), r.sha256, "{}", r.path);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o100 != 0, r.mode == 0o755, "{}: {mode:o}", r.path);
+        }
+        files += 1;
+    }
+    assert!(files > 100);
+    // 라우터가 말하는 길이 그대로 선다 — `../<name>/SKILL.md`.
+    assert!(at(&root, "pstack/skills/poteto-mode/SKILL.md").is_file());
+    assert!(at(&root, "pstack/skills/poteto-mode/worker.md").is_file());
+    assert!(at(&root, "pstack/skills/poteto-mode/playbooks/bug-fix.md").is_file());
+    // 이 길은 트래커를 안 만든다.
+    assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 0);
+}
+
+#[test]
+fn a_second_path_writes_nothing_and_prints_the_same_line() {
+    let (dir, cache) = (Bare::new("path-cwd"), Bare::new("path-cache"));
+    let first = run_cached(&dir.0, &cache.0, &["pstack", "path", "--json"]);
+    let second = run_cached(&dir.0, &cache.0, &["pstack", "path", "--json"]);
+    let (a, b) = (text(&first.stdout), text(&second.stdout));
+    assert!(a.contains(r#""wrote":true"#), "{a}");
+    assert!(b.contains(r#""wrote":false"#) && b.contains(r#""written":0"#), "{b}");
+    assert_eq!(
+        line(&run_cached(&dir.0, &cache.0, &["pstack", "path"])),
+        line(&run_cached(&dir.0, &cache.0, &["pstack", "path"]))
+    );
+    for key in ["root", "pstack", "path", "commit", "digest", "skipped"] {
+        assert!(b.contains(&format!("\"{key}\":")), "{key}: {b}");
+    }
+}
+
+#[test]
+fn eight_processes_at_once_get_the_same_whole_tree_and_leave_no_temp() {
+    let (dir, cache) = (Bare::new("path-cwd"), Bare::new("path-cache"));
+    let outs: Vec<Output> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..8).map(|_| s.spawn(|| run_cached(&dir.0, &cache.0, &["pstack", "path"]))).collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let lines: Vec<String> = outs.iter().map(line).collect();
+    assert!(lines.iter().all(|l| *l == lines[0]), "{lines:?}");
+    let base = cache.0.join("moai").join("pstack");
+    let names: Vec<String> =
+        std::fs::read_dir(&base).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(names.len(), 1, "one key directory and no temp beside it: {names:?}");
+    let root = root_of(&lines[0]);
+    assert!(root.join(".complete").is_file());
+    for r in manifest().iter().filter(|r| r.kind == Where::Embed) {
+        let bytes = std::fs::read(at(&root, &r.path)).unwrap();
+        assert_eq!(sha256_hex(&bytes), r.sha256, "{}", r.path);
+    }
+    assert!(text(&run_cached(&dir.0, &cache.0, &["pstack", "path", "--json"]).stdout).contains(r#""wrote":false"#));
+}
+
+#[test]
+fn a_gone_or_changed_file_is_written_again_and_a_stranger_in_the_tree_is_left() {
+    let (dir, cache) = (Bare::new("path-cwd"), Bare::new("path-cache"));
+    let root = root_of(&line(&run_cached(&dir.0, &cache.0, &["pstack", "path"])));
+    let rows = manifest();
+    let mut embedded = rows.iter().filter(|r| r.kind == Where::Embed && r.path.ends_with("SKILL.md"));
+    let (gone, changed) = (embedded.next().unwrap(), embedded.next().unwrap());
+    // 표에 없는 파일 — 받아 올 파일의 자리에 둔 가짜.
+    let stranger = at(&root, "pstack/assets/logo.png");
+    std::fs::create_dir_all(stranger.parent().unwrap()).unwrap();
+    std::fs::write(&stranger, b"a stand-in for a fetched file").unwrap();
+    std::fs::remove_file(at(&root, &gone.path)).unwrap();
+    std::fs::write(at(&root, &changed.path), b"edited by hand").unwrap();
+    let got = text(&run_cached(&dir.0, &cache.0, &["pstack", "path", "--json"]).stdout);
+    assert!(got.contains(r#""wrote":true"#) && got.contains(r#""written":2"#), "{got}");
+    for r in [gone, changed] {
+        assert_eq!(sha256_hex(&std::fs::read(at(&root, &r.path)).unwrap()), r.sha256, "{}", r.path);
+    }
+    assert_eq!(std::fs::read(&stranger).unwrap(), b"a stand-in for a fetched file");
+    assert!(text(&run_cached(&dir.0, &cache.0, &["pstack", "path", "--json"]).stdout).contains(r#""wrote":false"#));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_the_place_of_the_key_is_not_followed() {
+    let (dir, cache, outside) = (Bare::new("path-cwd"), Bare::new("path-cache"), Bare::new("path-outside"));
+    let first = line(&run_cached(&dir.0, &cache.0, &["pstack", "path"]));
+    let root = root_of(&first);
+    std::fs::remove_dir_all(&root).unwrap();
+    std::os::unix::fs::symlink(&outside.0, &root).unwrap();
+    let got = run_cached(&dir.0, &cache.0, &["pstack", "path"]);
+    assert!(!got.status.success(), "the link is refused");
+    assert!(text(&got.stderr).contains("not a plain directory"), "{}", text(&got.stderr));
+    assert_eq!(std::fs::read_dir(&outside.0).unwrap().count(), 0, "nothing was written through the link");
+    // 캐시의 `moai/pstack` 자신이 링크여도 같다.
+    std::fs::remove_file(&root).unwrap();
+    let base = cache.0.join("moai").join("pstack");
+    std::fs::remove_dir_all(&base).unwrap();
+    std::os::unix::fs::symlink(&outside.0, &base).unwrap();
+    assert!(!run_cached(&dir.0, &cache.0, &["pstack", "path"]).status.success());
+    assert_eq!(std::fs::read_dir(&outside.0).unwrap().count(), 0);
+}
+
+/// 상대 경로의 `XDG_CACHE_HOME` 은 쓰지 않는다 — 집(`~/.cache`)으로 간다. 부른 자리마다 캐시가 달라지면 안 된다.
+#[test]
+fn a_relative_xdg_cache_home_is_not_used() {
+    let (dir, home) = (Bare::new("path-cwd"), Bare::new("path-home"));
+    let got = Command::new(BIN)
+        .args(["pstack", "path"])
+        .current_dir(&dir.0)
+        .env("MOAI_CONFIG", dir.0.join("no-such-config.toml"))
+        .env("XDG_CACHE_HOME", "relative-cache")
+        .env("HOME", &home.0)
+        .env("USERPROFILE", &home.0)
+        .output()
+        .unwrap();
+    let printed = line(&got);
+    assert!(PathBuf::from(&printed).starts_with(home.0.join(".cache").join("moai").join("pstack")), "{printed}");
+    assert!(!dir.0.join("relative-cache").exists());
+}
+
+#[test]
+fn without_a_cache_directory_it_stops_with_a_reason_and_a_nonzero_code() {
+    let dir = Bare::new("path-cwd");
+    let got = Command::new(BIN)
+        .args(["pstack", "path"])
+        .current_dir(&dir.0)
+        .env("MOAI_CONFIG", dir.0.join("no-such-config.toml"))
+        .env("MOAI_LANG", "en")
+        .env_remove("XDG_CACHE_HOME")
+        .env_remove("HOME")
+        .env_remove("USERPROFILE")
+        .output()
+        .unwrap();
+    assert_eq!(got.status.code(), Some(1));
+    assert!(text(&got.stderr).contains("cache directory"), "{}", text(&got.stderr));
+    assert!(got.stdout.is_empty());
+    // `show` 는 그래도 돈다 — 캐시가 없어도 바이너리가 품은 글은 읽힌다.
+    let show = Command::new(BIN)
+        .args(["pstack", "show", "worker"])
+        .current_dir(&dir.0)
+        .env("MOAI_CONFIG", dir.0.join("no-such-config.toml"))
+        .env_remove("XDG_CACHE_HOME")
+        .env_remove("HOME")
+        .env_remove("USERPROFILE")
+        .output()
+        .unwrap();
+    assert!(show.status.success());
+}
+
+#[test]
+fn path_takes_the_names_show_takes_and_directories_and_never_touches_the_disk_for_a_bad_one() {
+    let (dir, cache) = (Bare::new("path-cwd"), Bare::new("path-cache"));
+    let nope = run_cached(&dir.0, &cache.0, &["pstack", "path", "nope"]);
+    assert_eq!(nope.status.code(), Some(1));
+    assert!(text(&nope.stderr).contains("no pstack file named `nope`"));
+    for bad in ["../Cargo.toml", "/etc/passwd", "pstack\\..\\x", "pstack/../x", ""] {
+        let got = run_cached(&dir.0, &cache.0, &["pstack", "path", bad]);
+        assert_eq!(got.status.code(), Some(1), "{bad:?}");
+        assert!(got.stdout.is_empty(), "{bad:?}");
+    }
+    assert!(!cache.0.join("moai").exists(), "a name the table lacks writes nothing");
+    let base = root_of(&line(&run_cached(&dir.0, &cache.0, &["pstack", "path"])));
+    let file = line(&run_cached(&dir.0, &cache.0, &["pstack", "path", "poteto-mode"]));
+    assert_eq!(PathBuf::from(&file), at(&base, "pstack/skills/poteto-mode/SKILL.md"));
+    assert!(PathBuf::from(&file).is_file());
+    let play = line(&run_cached(&dir.0, &cache.0, &["pstack", "path", "bug-fix"]));
+    assert_eq!(PathBuf::from(&play), at(&base, "pstack/skills/poteto-mode/playbooks/bug-fix.md"));
+    for (arg, tree) in [
+        ("skills/poteto-mode", "pstack/skills/poteto-mode"),
+        ("pstack/skills/poteto-mode/", "pstack/skills/poteto-mode"),
+        ("pstack", "pstack"),
+        ("cursor-team-kit", "cursor-team-kit"),
+    ] {
+        let got = line(&run_cached(&dir.0, &cache.0, &["pstack", "path", arg]));
+        assert_eq!(PathBuf::from(&got), at(&base, tree), "{arg}");
+        assert!(PathBuf::from(&got).is_dir(), "{arg}");
+    }
+}
+
+#[test]
+fn a_file_that_is_fetched_later_prints_its_path_and_a_skipped_line() {
+    let (dir, cache) = (Bare::new("path-cwd"), Bare::new("path-cache"));
+    let got = run_cached(&dir.0, &cache.0, &["pstack", "path", "pstack/assets/logo.png"]);
+    assert!(got.status.success(), "{}", text(&got.stderr));
+    let printed = line(&got);
+    assert!(printed.ends_with("pstack/assets/logo.png") || printed.ends_with("pstack\\assets\\logo.png"), "{printed}");
+    assert!(!PathBuf::from(&printed).exists());
+    assert_eq!(text(&got.stderr).trim_end(), "Skipped: pstack/assets/logo.png — not fetched yet");
+    let json = text(&run_cached(&dir.0, &cache.0, &["pstack", "path", "pstack/assets/logo.png", "--json"]).stdout);
+    assert!(json.contains(r#""skipped":["pstack/assets/logo.png"]"#), "{json}");
+}
+
+/// 풀린 트리가 upstream 글의 길 약속을 지킨다 — 라우터가 말하는 상대 링크가 (아직 못 받는 파일을 빼고) 모두 선다.
+#[test]
+fn the_relative_links_of_the_router_and_the_playbooks_stand_in_the_unpacked_tree() {
+    let (dir, cache) = (Bare::new("path-cwd"), Bare::new("path-cache"));
+    let root = root_of(&line(&run_cached(&dir.0, &cache.0, &["pstack", "path"])));
+    let cache_rows: Vec<String> =
+        manifest().iter().filter(|r| r.kind == Where::Cache).map(|r| r.path.clone()).collect();
+    let lead = at(&root, "pstack/skills/poteto-mode");
+    let mut seen = 0;
+    let mut broken = Vec::new();
+    let mut docs = vec![lead.join("SKILL.md")];
+    docs.extend(std::fs::read_dir(lead.join("playbooks")).unwrap().map(|e| e.unwrap().path()));
+    for doc in docs {
+        let body = std::fs::read_to_string(&doc).unwrap();
+        // 링크 목적지 둘 — 마크다운 `](target)` 와, 글이 길을 대는 백틱 `playbooks/x.md`·`../references/x.md`. 상대 경로이고 `#`·
+        // URL·`<자리표시자>` 가 아닌 것만 본다.
+        let mut targets: Vec<&str> = body.split("](").skip(1).filter_map(|p| p.split(')').next()).collect();
+        targets.extend(body.split('`').skip(1).step_by(2).filter(|t| {
+            (t.starts_with("playbooks/") || t.starts_with("../") || t.starts_with("./"))
+                && !t.contains(|c: char| c.is_whitespace() || c == '<' || c == '>' || c == '*')
+        }));
+        for target in targets {
+            let target = target.split('#').next().unwrap_or("");
+            if target.is_empty()
+                || target.contains("://")
+                || target.starts_with('/')
+                || target.starts_with("mailto:")
+                || target.contains('<')
+                || !target.ends_with(".md")
+            {
+                continue;
+            }
+            seen += 1;
+            // `playbooks/x.md` 는 스킬 폴더에서 읽는 길이고(플레이북 안에서도), `../` 는 그 글 자리에서 읽는다.
+            let want =
+                if target.starts_with("playbooks/") { lead.join(target) } else { doc.parent().unwrap().join(target) };
+            if want.exists() {
+                continue;
+            }
+            // 받기 전의 파일(statechart·그림)은 `cache` 갈래라 이 길이 안 푼다.
+            let tree = want.strip_prefix(&root).map(|p| p.to_string_lossy().replace('\\', "/")).ok();
+            let tree = tree.map(|t| normalize(&t));
+            if tree.as_ref().is_some_and(|t| cache_rows.iter().any(|c| c == t || c.starts_with(&format!("{t}/")))) {
+                continue;
+            }
+            broken.push(format!("{} -> {target}", doc.display()));
+        }
+    }
+    assert!(seen > 10, "the links were read: {seen}");
+    assert!(broken.is_empty(), "{broken:#?}");
+    // 라우터의 `../<name>/SKILL.md` 약속과 kickoff 의 `<path>/worker.md` — 이름마다 선다.
+    let skills = lead.parent().unwrap();
+    let mut named = 0;
+    for entry in std::fs::read_dir(skills).unwrap() {
+        let skill = entry.unwrap().path();
+        if skill.is_dir() && skill.join("SKILL.md").exists() {
+            assert!(lead.join("..").join(skill.file_name().unwrap()).join("SKILL.md").is_file(), "{}", skill.display());
+            named += 1;
+        }
+    }
+    assert!(named > 20, "{named}");
+    assert!(lead.join("worker.md").is_file());
+}
+
+/// `a/b/../c` 를 `a/c` 로 — 링크를 표의 경로로 되돌린다.
+fn normalize(path: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "." | "" => {}
+            ".." => {
+                out.pop();
+            }
+            p => out.push(p),
+        }
+    }
+    out.join("/")
 }
 
 /// 이 시험만 쓰는 아주 작은 JSON 읽개 — 오류 객체의 `code` 한 칸만 본다(serde_json 은 dev-dependency 가 아니다).

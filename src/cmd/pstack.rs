@@ -1,13 +1,17 @@
 //! `moai pstack` — 바이너리가 품은 upstream pstack 의 글을 읽는다(moai-usre.2tn).
 //!
-//! **읽기만 한다.** 트래커를 안 찾고 디스크에 아무것도 안 쓴다 — 규칙(`[split] rule`)과도 무관하게 선다. 이름을 표
-//! (`crate::pstack`)의 줄로 풀어 그 바이트를 건넬 뿐이다. 이슈의 뜻을 판단하는 `if` 는 여기 없다.
+//! **`status`·`ls`·`show` 는 읽기만 한다.** 트래커를 안 찾고 디스크에 아무것도 안 쓴다 — 규칙(`[split] rule`)과도 무관하게
+//! 선다. 이름을 표(`crate::pstack`)의 줄로 풀어 그 바이트를 건넬 뿐이다. 이슈의 뜻을 판단하는 `if` 는 여기 없다.
+//!
+//! **`path` 는 사람의 캐시 디렉터리에 쓴다**(moai-usre.r4e) — 품은 트리를 풀고 그 자리를 댄다. 쓰는 일은 전부
+//! `crate::pstack::cache` 가 한다(원자적 rename·경로 검사·링크 거절). 이 길도 트래커가 아니다 — `store::with_write` 와
+//! 무관하고 `.moai` 를 열지 않는다.
 
 use super::{Ctx, Fail, R};
 use crate::cli::{PstackArgs, PstackCmd};
 use crate::fail::code;
 use crate::i18n::{fill, say};
-use crate::pstack::{self, Entry, Kind};
+use crate::pstack::{self, Entry, Kind, cache};
 use std::io::Write as _;
 
 pub fn run(ctx: &Ctx, args: PstackArgs) -> R<Vec<String>> {
@@ -15,6 +19,7 @@ pub fn run(ctx: &Ctx, args: PstackArgs) -> R<Vec<String>> {
         None => status(ctx),
         Some(PstackCmd::Ls { head }) => ls(ctx, head.as_deref()),
         Some(PstackCmd::Show { name }) => show(ctx, &name),
+        Some(PstackCmd::Path { name }) => path(ctx, name.as_deref()),
     }
 }
 
@@ -113,16 +118,20 @@ fn ls(ctx: &Ctx, head: Option<&str>) -> R<Vec<String>> {
     Ok(rows.iter().map(|e| format!("{:<wide$}  {:>digits$}  {}", e.path, e.len, e.kind.word())).collect())
 }
 
+/// 표에 없는 이름 — 비슷한 이름을 곁들여 `not_found` 로 낸다. `show` 와 `path` 가 같은 말을 한다.
+fn unknown(ctx: &Ctx, name: &str, near: &[String]) -> Fail {
+    let lang = ctx.lang();
+    let mut said = fill(say(lang, "pstack.not_found"), &[("name", &crate::text::one_line(name))]);
+    if !near.is_empty() {
+        said.push('\n');
+        said.push_str(&fill(say(lang, "pstack.did_you_mean"), &[("names", &near.join(", "))]));
+    }
+    Fail::coded(said, code::NOT_FOUND)
+}
+
 fn show(ctx: &Ctx, name: &str) -> R<Vec<String>> {
     let lang = ctx.lang();
-    let entry: &Entry = pstack::find(name).map_err(|near| {
-        let mut said = fill(say(lang, "pstack.not_found"), &[("name", &crate::text::one_line(name))]);
-        if !near.is_empty() {
-            said.push('\n');
-            said.push_str(&fill(say(lang, "pstack.did_you_mean"), &[("names", &near.join(", "))]));
-        }
-        Fail::coded(said, code::NOT_FOUND)
-    })?;
+    let entry: &Entry = pstack::find(name).map_err(|near| unknown(ctx, name, &near))?;
     let Some(bytes) = entry.bytes else {
         let said = fill(say(lang, "pstack.not_embedded"), &[("path", entry.path)]);
         return Err(Fail::coded(said, code::UNSUPPORTED));
@@ -163,6 +172,58 @@ fn show(ctx: &Ctx, name: &str) -> R<Vec<String>> {
         }
         _ => Ok(Vec::new()),
     }
+}
+
+/// `moai pstack path [<이름>]` — 품은 트리를 캐시에 풀고(없거나 다른 파일만 쓴다) 그 안의 절대 경로를 한 줄로 낸다.
+///
+/// **이름은 쓰기 전에 푼다** — 없는 이름이 캐시를 건드리지 않는다. 사람 화면은 경로 한 줄뿐이라 셸의 `$(…)` 가 그대로
+/// 받는다. 아직 못 받는 파일(`cache` 갈래)을 가리키면 그 경로를 내되 stderr 에 한 줄 알린다 — 종료는 0 이다.
+fn path(ctx: &Ctx, name: Option<&str>) -> R<Vec<String>> {
+    let lang = ctx.lang();
+    // `named_file` — 인자가 파일 하나를 가리켰는가(알림 줄은 그때만 선다).
+    let (tree_path, owed, named_file): (&str, Vec<&'static str>, bool) = match name {
+        None => ("pstack", pstack::cache_rows_under("pstack"), false),
+        Some(arg) => match pstack::locate(arg).map_err(|near| unknown(ctx, arg, &near))? {
+            pstack::Spot::File(e) => (e.path, if e.kind == Kind::Cache { vec![e.path] } else { Vec::new() }, true),
+            pstack::Spot::Dir(dir) => (dir, pstack::cache_rows_under(dir), false),
+        },
+    };
+    let base = cache::dir().ok_or_else(|| Fail::coded(say(lang, "pstack.no_cache_dir").to_string(), code::ERROR))?;
+    let tree = cache::materialize(&base).map_err(|e| {
+        let said =
+            fill(say(lang, "pstack.cache_failed"), &[("path", &base.display().to_string()), ("why", &e.to_string())]);
+        Fail::coded(said, code::ERROR)
+    })?;
+    let target = cache::at(&tree.root, tree_path);
+    // 파일 하나를 가리키고 그것이 아직 안 받은 것이면 알린다. 디렉터리와 맨 `path` 는 JSON 의 `skipped` 가 말한다.
+    if let (true, [one]) = (named_file, owed.as_slice()) {
+        super::tell(&fill(say(lang, "pstack.skipped"), &[("path", one)]));
+    }
+    if ctx.json {
+        #[derive(serde::Serialize)]
+        struct Out<'a> {
+            root: String,
+            pstack: String,
+            path: String,
+            commit: &'a str,
+            digest: &'a str,
+            wrote: bool,
+            written: usize,
+            skipped: Vec<&'a str>,
+        }
+        let show = |p: &std::path::Path| p.display().to_string();
+        return super::json_line(&Out {
+            root: show(&tree.root),
+            pstack: show(&cache::at(&tree.root, "pstack")),
+            path: show(&target),
+            commit: pstack::PIN_COMMIT,
+            digest: pstack::DIGEST,
+            wrote: tree.wrote > 0,
+            written: tree.wrote,
+            skipped: owed,
+        });
+    }
+    Ok(vec![target.display().to_string()])
 }
 
 #[cfg(test)]

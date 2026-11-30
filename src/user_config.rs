@@ -460,6 +460,17 @@ pub(crate) fn home_here(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBu
     home_from(env, cfg!(windows))
 }
 
+/// 사람의 캐시 디렉터리 — `$XDG_CACHE_HOME` 이 **절대 경로일 때만**, 아니면 `<집>/.cache`(집은 [`home_here`] 가 낸다).
+/// 둘 다 모르면 `None`. svn 의 id→리비전 표(`svn::cache`)와 pstack 의 풀어 둔 원문(`pstack::cache`)이 **같은 자리 규칙을
+/// 쓴다** — 상대 경로의 `XDG_CACHE_HOME` 을 쓰면 부른 자리마다 캐시가 달라져 사람의 캐시가 아닌 곳에 쓴다.
+pub(crate) fn cache_home_from(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let xdg = env("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
+    match xdg {
+        Some(x) => Some(x),
+        None => home_here(&env).filter(|h| h.is_absolute()).map(|h| h.join(".cache")),
+    }
+}
+
 /// 등록한 프로젝트 하나. 이름은 파생값이라 여기 없다. 파일에 있는 모르는 필드는
 /// 여기 안 올라오지만 되쓸 때 보존된다.
 #[derive(Debug, Clone, PartialEq, Eq)]
