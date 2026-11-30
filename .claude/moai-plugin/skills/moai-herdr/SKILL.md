@@ -1,6 +1,6 @@
 ---
 name: moai-herdr
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, to label a worker's pane, to clear its window and to put a message into it that SendMessage could not deliver, and to open new worker panes once the person says yes. Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "label the pane", "clear the worker", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, to label a worker's pane, to clear its window and to put a message into it that SendMessage could not deliver, to notice a worker that waits on the person (a permission prompt, a question) and say which pane waits on what, and to open new worker panes once the person says yes. Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "label the pane", "clear the worker", "worker stalls", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
 ---
 
 # moai-herdr — the supervisor's eyes on the workers' herdr panes
@@ -19,8 +19,9 @@ pane acts on the pane the person has in front of them — so every command here 
 **This skill types into a worker's pane in two places only** — "Clear a worker's window" and "When a
 message does not arrive" — and writes onto a pane's label in one ("Label the pane"). It finds each
 worker's pane, says whether its input box is one that could be typed into, and opens new worker panes
-once the person says yes ("No idle worker left"). Everywhere else, and for any pane that fails the
-empty-box check, tell the person what you found.
+once the person says yes ("No idle worker left"). A worker that stalls is read, never typed to ("When a
+worker stalls"). Everywhere else, and for any pane that fails the empty-box check, tell the person what
+you found.
 
 ## First, the version
 
@@ -56,7 +57,8 @@ person what it said, and go on as if this skill were not here.
 - **Never in their place.** A permission prompt or a question in a worker's pane is the person's to
   answer — you read it and tell them; you press no key, `send-keys` included
 - **No polling of screens or sessions.** Every look below is one look. A second one comes after
-  your next step, as its own call — never a loop, never a `sleep`
+  your next step, as its own call — never a loop, never a `sleep`. The one background wait of "When a
+  worker stalls" is a single call that herdr itself holds open, not a poll
 - **Only a worker's pane.** Never your own pane (`$HERDR_PANE_ID`), and never a pane of another
   repository. Your own pane is named in one place, to read its layout and split it in "No idle
   worker left"
@@ -157,7 +159,7 @@ should carry labels: a label is what they read on the pane where they look. On a
 not the title Claude Code keeps writing (`terminal_title`) — it stays through the worker's turns
 until it is taken off. Take it off when that work's report is checked (the supervisor's 5) —
 before you clear its window, since a pane that lost its pair can no longer be read — or at once
-when the send failed and nothing was delivered:
+when the send failed and nothing was delivered, or the worker refused the work:
 
     herdr pane rename <pane> --clear
 
@@ -185,11 +187,14 @@ these first:
 2. **It reads `idle`** — in `ListAgents` and in its row of the session map
 3. **Its input box is empty** (above), read just before
 
-Then, once, to that pane:
+If you labelled that pane ("Label the pane"), **take the label off first**: a pane that loses its
+pair after the clear can no longer be reached, and the label would stay on its border. Then, once, to
+that pane:
 
     herdr agent prompt <pane> /clear
 
-That types `/clear` and presses Enter in one call. Do not add `--wait`. Then, as a separate call,
+That types `/clear` and presses Enter in one call. Do not add `--wait`: it holds your call open for
+the worker's whole turn. Then, as a separate call,
 look once: the session map, run again, reads `idle` for that process and `alive` under a **new**
 `sessionId`, and the screen is cleared — the conversation gone, an empty box:
 
@@ -198,13 +203,14 @@ look once: the session map, run again, reads `idle` for that process and `alive`
 
 `agent get` must show that same new value in `agent_session.value` — that is how the pane is found
 again. Then send with `SendMessage` as the supervisor's 3 says. **If any condition fails, herdr
-refuses, or the look does not show it cleared, do not type again** — do what the supervisor's 5
-says without herdr: ask the person, or send to another idle worker. When it was the look that
+refuses, or the screen does not show it cleared, do not type again** — do what the supervisor's 5
+says without herdr: ask the person, or send to another idle worker. When it was the screen that
 failed, tell the person that `/clear` may stand typed in that pane's box: pressed later, it would
-erase the next message sent there. When only the id did not follow — `agent get` shows the old one,
-or none — look once more after your next step, as its own call; if it still does not, the clear
-worked but herdr's Claude integration did not tell herdr: that worker's pane is lost to this skill
-from here on. Say so, and reach that worker with `SendMessage` alone.
+erase the next message sent there. When the screen is cleared and the map shows the new `sessionId`
+but `agent get` still shows the old one, or none, the clear worked and only herdr has not caught up:
+look once more after your next step, as its own call, and send once `agent get` shows the new value.
+If it still does not, herdr's Claude integration did not tell herdr: that worker's pane is
+lost to this skill from here on. Say so, and reach that worker with `SendMessage` alone.
 
 ## When a message does not arrive
 
@@ -219,15 +225,16 @@ and hands the worker the same work twice. Tell the person it waits for them inst
    the message's own, which names the work and the step to start from. The `from:` line is the
    **last** line, because the worker reads the sender from its last line:
    `from: <your ListAgents name>`
-2. Submit it:
+2. Read the box once more (above) — the file took a call, and the person may have started typing in
+   it since — and only if it is still empty, submit it:
 
        herdr agent prompt <pane> "$(cat <file>)"
 
    The whole text is one argument, and herdr pastes it into the box as one message and presses
    Enter once, so the lines of a multi-line message do not each submit. **Put no `--` before it**
    (0.8.0 reads `--` as an unknown option) — a text that begins with `-` goes in as it is — and
-   **do not add `--wait`**: it ends only when the worker's state settles, and without `--timeout`
-   that is never. The text is an argument, at most 128 KiB on Linux; a message of the supervisor's
+   **do not add `--wait`**: it holds your call open until the pane reads idle, done or blocked — the
+   worker's whole turn. The text is an argument, at most 128 KiB on Linux; a message of the supervisor's
    is a few KB. If herdr refuses or errors, do not try again — tell the person what herdr said, and
    still look once (3): the text may stand in the box
 3. As a separate call, look once: `herdr agent get <pane>` reads `working` — the worker took it.
@@ -235,15 +242,57 @@ and hands the worker the same work twice. Tell the person it waits for them inst
    in, so do not send it again. A turn short enough to be over already reads `done` or `idle`; then
    the message stands in the conversation and not in the box:
 
-       herdr pane read <pane> --source visible --lines 30
+       herdr pane read <pane> --source visible --format ansi --lines 30
 
-   If neither shows, that is not proof the message did not go in, and not a reason to send again:
+   Read it as the empty-box check does: Claude Code's dim placeholder after `❯` is not text left
+   unsent. If neither shows, that is not proof the message did not go in, and not a reason to send again:
    tell the person that the message may stand in that pane's box unsent
 4. **Tell the person** you did, and into which pane
 
 The worker still answers with `SendMessage`, to the last `from:` line. A worker that answered your
 message by refusing the work is not a delivery that failed — it comes out of the candidates (the
 supervisor's 2).
+
+## When a worker stalls
+
+`notify_when_idle` tells you a turn ended. A worker that waits at a permission prompt or a question
+has not ended its turn, so no notice comes and you would wait for a report that cannot arrive. herdr
+sees that state: `agent_status` reads `blocked` when herdr recognised a permission or question UI.
+
+**Look once** when a `notify_when_idle` notice comes with no report, when the background wait below
+ends, or when the person asks about a worker that has read `working` far longer than its work should
+take:
+
+    herdr agent get <pane>
+    herdr pane read <pane> --source visible --lines 40
+
+`agent get` gives `agent_status` and `agent_session`; `unknown` is not proof the worker ended. The
+screen says why it stopped — a permission prompt, a question (`AskUserQuestion`), an API or
+rate-limit error, or a process that ended (a shell prompt where the box was). **Tell the person**
+which pane it is (its id and the worker's name) and what it waits on — "pane `wQ:p3`, worker-1 waits
+for a Bash permission". Do not answer the prompt, do not press a key, and do not look again in a
+loop. A process that ended is a dead session: bringing it back is `moai-recover`, once the person
+asks for it.
+
+**One wait in the background per worker you sent work to.** Once the work is sent — by `SendMessage`
+or by "When a message does not arrive" — look once as its own call with `herdr agent get <pane>`.
+Only when it reads `working`, start this with the Bash tool's `run_in_background` and a Bash `timeout`
+of 3660000 (Bash ends a background command after 30 minutes unless told otherwise):
+
+    herdr agent wait <pane> --until blocked --timeout 3600000
+
+`--timeout` is always there: without it the wait never ends. It returns when the pane reads
+`blocked`, then look once, as above. When it ends because the hour ran out, look once, and start it
+again only if that worker still reads `working`. If it errors — the pane is gone — look once and tell
+the person.
+
+- **Only `--until blocked`.** A turn that ended (`idle`, `done`) is already `notify_when_idle`'s
+- **Never on a pane that reads `idle` or `done`** — that is why you look first. On one that already
+  reads `blocked` the wait returns at once, and that is the notice
+- **One wait per worker.** Before you start another for it, see that the earlier one ended. When
+  that worker's report is checked (the supervisor's 5), stop any wait still running for it with
+  `TaskStop`
+- It only reads: it types nothing into the pane and is never a loop or a `sleep`
 
 ## No idle worker left
 
@@ -260,8 +309,8 @@ to ask for. On a yes, for each pane, three steps.
    does not shrink when you split. A cell is about twice as tall as it is wide: the direction is
    `right` when `width` is at least twice `height`, and `down` otherwise. Yours shrinks with every
    split, and a row of unusably narrow columns is what reading it again is for. If it prints
-   nothing and `$HERDR_PANE_ID` is set, your pane is not in the layout it lists: use `down` and tell
-   the person that you could not read your pane's size. **If `$HERDR_PANE_ID` is unset, open nothing**
+   nothing and `$HERDR_PANE_ID` is set, herdr failed or your pane is not in the layout it lists:
+   use `down` and tell the person that you could not read your pane's size, with what herdr said. **If `$HERDR_PANE_ID` is unset, open nothing**
    — there is no pane of yours to split — and tell the person this shell does not stand in a pane of
    herdr's
 2. Split it. The pane named here is **yours** — without `--pane` the split lands on whatever pane
