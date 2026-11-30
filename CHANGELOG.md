@@ -12,6 +12,10 @@ does not commit and it does not tag — see `CONTRIBUTING.md`.
 
 ## [Unreleased]
 
+### Added
+
+- `moai-herdr`, an optional skill that gives a supervisor running inside herdr (herdr 0.8.0 or later, with herdr's Claude Code integration, `herdr integration install claude`) the same hands the tmux and cmux skills have on the workers' panes: it finds a worker's pane by the session herdr reports, labels the pane, clears a reported worker, puts in a message `SendMessage` could not deliver, notices a worker that waits on the person (herdr's `blocked`), opens new worker panes once the person says yes, runs a Codex worker in a herdr pane, and `moai-recover` brings dead sessions back in new herdr panes. Its row in the first `moai init` is checked where `HERDR_ENV` is set, and `moai skill install --with moai-herdr` plants it; under `HERDR_ENV` `moai-cmux` steps aside, and nothing else changes outside herdr. (moai-hjy0)
+
 ## [1.5.0] - 2026-11-18
 
 ### Added

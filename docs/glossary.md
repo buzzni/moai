@@ -307,7 +307,8 @@ message with `SendMessage`. The assignment names the [brief](#brief) to read, an
 the reports come back the same way. It picks, sends and checks; it does not fix and it does
 not merge. Inside tmux, where the optional `moai-tmux` skill is planted, it also
 loads it to label, clear and paste into the workers' panes, and to open new ones
-once the person says yes; inside cmux, `moai-cmux` does the same with tabs.
+once the person says yes; inside cmux, `moai-cmux` does the same with tabs, and
+inside herdr 0.8.0 or later, `moai-herdr` does it with panes.
 Inside a Saycode session, where the optional `moai-saycode` skill is planted, it
 drives the workers through Saycode's `happy agent` the same way, and that comes
 first. Codex and Antigravity have no supervisor skill; a Codex session can
@@ -347,7 +348,7 @@ registers it. It follows the [brief](#brief) — picks the work up, does it in a
 leaves the report on the epic and hands it back, a session sends it with
 `SendMessage` and says when its window can be cleared.
 
-A Codex session in a tmux pane or cmux tab can also be a worker. It reports by
+A Codex session in a tmux pane, cmux tab or herdr pane can also be a worker. It reports by
 epic note and stops at `Review-ready:` for the supervisor's review subagent.
 
 ## Worktree
