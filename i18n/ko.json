@@ -1541,6 +1541,7 @@
   "refuse.init_driver_without_tracking": "--driver 는 --tracking commit 에서만 심는다 — git 밖의 트래커는 git 이 합칠 것이 없다",
   "models.want_level": "{known} 중 하나여야",
   "writing.unknown_key": "`{key}` 는 모르는 작성 키다 — 건너뛴다",
+  "split.unknown_key": "`{key}` 는 모르는 나누기 키다 — 건너뛴다",
   "models.unknown_key": "`{key}` 는 모르는 모델 키다 — 건너뛴다",
   "models.default": "기본값 (default)",
   "models.path": "설정  {path}",

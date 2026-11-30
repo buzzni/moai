@@ -1235,7 +1235,8 @@ Examples:
   surface drawing the board reads them here instead of parsing the file again.
   --json adds path, the file it read. A [models] table is left to
   `moai models`, which lays it under your user config. A [writing] table is
-  left to `moai writing`, and a [supervise] table to `moai supervise message`.
+  left to `moai writing`, a [split] table to `moai split`, and a [supervise]
+  table to `moai supervise message`.
 
   It only reads; edit the file by hand to change a setting.")]
     Config,
@@ -1273,6 +1274,20 @@ Examples:
   takes precedence. Invalid values warn and fall back. This command only reads;
   edit the files by hand.")]
     Writing,
+
+    /// Read which rule agents split and carry work by
+    #[command(after_help = "  moai split           the rule and its source
+  moai split --json    value, sources and config paths
+
+  Reads [split] rule in your user config: default or pstack. default is an
+  epic with three to seven issues, one worktree per epic and one review at the
+  epic's end. pstack makes one issue one pull request: issues wait on each
+  other through blocked_by, each is verified by an agent that did not write
+  it, a child may stack on its parent's branch, and they land bottom-up.
+  A repository may recommend a value in .moai/config.toml; your user config
+  takes precedence. Invalid values warn and fall back to default. This command
+  only reads; the skills read it to pick their steps. Edit the files by hand.")]
+    Split,
 
     /// Wait for a matching journal note; this command only reads
     #[command(after_help = "  Outputs one JSON event with id, ts, head and resumable cursor. Existing

@@ -518,6 +518,10 @@ pub struct Config {
     /// `[writing]` 표 — **이 저장소가 권하는** 글의 자세함(moai-d1zn). `[models]` 와 같은 꼴의 줄이라 같은 [`ModelEntry`] 로
     /// 적힌 그대로 들고, 값은 `moai writing` 과 훅이 [`crate::user_config::Writing::with_repo`] 로 잰다 — 여기서 거절하지 않는다.
     pub writing: Vec<ModelEntry>,
+    /// `[split]` 표 — **이 저장소가 권하는** 일 나누는 규칙(moai-bpz4.8av). `[writing]` 과 같은 꼴로 적힌 그대로 들고, 값은
+    /// `moai split` 이 [`crate::user_config::Split::with_repo`] 로 잰다 — 여기서 거절하지 않는다. 이 표를 모르는 옛
+    /// 바이너리는 모르는 표를 건너뛰므로 그대로 읽는다.
+    pub split: Vec<ModelEntry>,
     /// Repository-only supervisor assignment settings, validated by the message command. The `extra_lines`
     /// entry's `raw` is the TOML value as written — comments and line breaks kept — for [`toml_value`].
     pub supervise: Vec<ModelEntry>,
@@ -704,6 +708,12 @@ impl Config {
             .filter(|e| e.table == Some(crate::user_config::WRITING))
             .map(|e| ModelEntry { key: e.key.to_string(), raw: e.value.to_string(), line: e.line })
             .collect();
+
+        let split = es
+            .iter()
+            .filter(|e| e.table == Some(crate::user_config::SPLIT))
+            .map(|e| ModelEntry { key: e.key.to_string(), raw: e.value.to_string(), line: e.line })
+            .collect();
         Ok(Config {
             prefix,
             statuses,
@@ -722,6 +732,7 @@ impl Config {
             due,
             models,
             writing,
+            split,
             supervise: es
                 .iter()
                 .filter(|e| e.table == Some("supervise"))

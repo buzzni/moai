@@ -1541,6 +1541,7 @@
   "refuse.init_driver_without_tracking": "--driver requires --tracking commit; a tracker kept out of git has nothing for git to merge",
   "models.want_level": "one of {known}",
   "writing.unknown_key": "`{key}` is not a known writing key — ignored",
+  "split.unknown_key": "`{key}` is not a known split key — ignored",
   "models.unknown_key": "`{key}` is not a known model key — ignored",
   "models.default": "default",
   "models.path": "Config  {path}",

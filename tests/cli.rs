@@ -9852,6 +9852,7 @@ const JSON_SWEEP: &[&str] = &[
     "watch",
     "supervise",
     "writing",
+    "split",
     "init",
     // 저장소의 설정을 기본값을 채워 읽는다(moai-wk7i.qtq).
     "config",
@@ -10676,6 +10677,7 @@ fn every_command_still_speaks_json() {
         vec!["ctl", "ls", "--json"],
         vec!["daemon", "status", "--json"],
         vec!["writing", "--json"],
+        vec!["split", "--json"],
         vec!["status", "--json"],
         vec!["ready", "--json"],
         vec!["prime", "--json"],
@@ -35365,6 +35367,48 @@ fn writing_reads_precedence_and_warns_without_writing() {
     assert_eq!(got["detail"], "detailed");
     assert_eq!(got["written"], serde_json::json!(["detail"]));
     assert_eq!(got["repo"], serde_json::json!([]));
+    ok(s.path(), &["status"]);
+}
+
+/// `moai split` 은 `moai writing` 과 같은 자로 읽는다 — 없으면 `default`, 틀린 값은 한 줄로 알리고 종료 0, 파일은
+/// 안 건드린다, 저장소가 권하고 사람이 이긴다(moai-bpz4.8av).
+#[test]
+fn split_reads_precedence_and_warns_without_writing() {
+    let s = Scratch::new("split-config");
+    let cfg = s.path().join("user.toml");
+    let missing = moai_with(s.path(), &cfg, &["split", "--json"]);
+    assert!(missing.status.success());
+    let got: serde_json::Value = serde_json::from_slice(&missing.stdout).unwrap();
+    assert_eq!(got["rule"], "default");
+    for src in ["[split]\nrule = \"stack\"\n", "[split]\nrule = 3\n", "[split]\nfuture = \"x\"\n", "split = 3\n"] {
+        std::fs::write(&cfg, src).unwrap();
+        let out = moai_with(s.path(), &cfg, &["split", "--json"]);
+        assert!(out.status.success());
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["rule"], "default");
+        assert_eq!(String::from_utf8_lossy(&out.stderr).lines().count(), 1, "{src}");
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), src);
+    }
+    git(s.path(), &["init", "-q"]);
+    ok(s.path(), &["init", "argos"]);
+    let repo = s.path().join(".moai/config.toml");
+    let mut text = std::fs::read_to_string(&repo).unwrap();
+    text.push_str("\n[split]\nrule = \"pstack\"\n");
+    std::fs::write(&repo, text).unwrap();
+    std::fs::write(&cfg, "").unwrap();
+    let out = moai_with(s.path(), &cfg, &["split", "--json"]);
+    let got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(got["rule"], "pstack");
+    assert_eq!(got["repo"], serde_json::json!(["rule"]));
+    assert!(got["repo_path"].as_str().is_some_and(|p| p.ends_with("config.toml")));
+    let human = String::from_utf8(moai_with(s.path(), &cfg, &["split"]).stdout).unwrap();
+    assert!(human.starts_with("rule  pstack  "), "{human}");
+    std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
+    let out = moai_with(s.path(), &cfg, &["split", "--json"]);
+    let got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(got["rule"], "default");
+    assert_eq!(got["written"], serde_json::json!(["rule"]));
+    assert_eq!(got["repo"], serde_json::json!([]));
+    assert_eq!(got["repo_path"], serde_json::Value::Null);
     ok(s.path(), &["status"]);
 }
 

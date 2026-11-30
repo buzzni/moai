@@ -3372,7 +3372,13 @@ pub fn look_problems(reg: &crate::user_config::Registry, lang: Lang) -> Vec<Stri
     let reads = reg.read_problems.iter().map(|why| told(skipped(lang, why)));
     // 새 판 묻기의 틀린 값도 여기 선다(moai-d74q) — 그 설정이 서는 표면이 탐색기 하나다.
     let updates = reg.update_problems.iter().map(|why| told(update_trouble(lang, why)));
-    looks.chain(reads).chain(updates).chain(models_problems(reg, lang)).chain(writing_problems(reg, lang)).collect()
+    looks
+        .chain(reads)
+        .chain(updates)
+        .chain(models_problems(reg, lang))
+        .chain(writing_problems(reg, lang))
+        .chain(split_problems(reg, lang))
+        .collect()
 }
 
 /// 계획을 못 옮기는 까닭의 글([`crate::model::Unshifted`]) — **한 자리다**(moai-vj8w 리뷰). 탐색기의 키·끌기 알림과
@@ -3664,6 +3670,71 @@ pub fn writing(
     };
     let suffix = if mark.is_empty() { String::new() } else { format!("  {mark}") };
     let mut out = vec![format!("detail  {}{suffix}", writing.values["detail"])];
+    let path = path
+        .map(|p| crate::text::one_line(&p.display().to_string()))
+        .unwrap_or_else(|| say(lang, "models.no_path").to_string());
+    out.push(fill(say(lang, "models.path"), &[("path", &path)]));
+    if let Some(repo) = repo_path {
+        out.push(fill(say(lang, "models.repo_path"), &[("path", &crate::text::one_line(&repo.display().to_string()))]));
+    }
+    out
+}
+
+/// `[split]` 의 탈 하나 — [`writing_trouble`] 과 같은 꼴이다(moai-bpz4.8av).
+pub fn split_trouble(lang: Lang, why: &crate::user_config::SplitTrouble) -> String {
+    use crate::user_config::{SPLIT, SPLIT_RULES, SplitTrouble};
+    let want = |key: &str, wanted: &str, found: &str| {
+        fill(say(lang, "look.want"), &[("key", &format!("{SPLIT}.{key}")), ("want", wanted), ("found", found)])
+    };
+    match why {
+        SplitTrouble::NotATable { found } => fill(say(lang, "look.not_a_table"), &[("key", SPLIT), ("found", found)]),
+        SplitTrouble::NotAWord { key, found } => want(key, say(lang, "look.want_word"), &crate::text::one_line(found)),
+        SplitTrouble::NotARule { key, raw } => want(
+            key,
+            &fill(say(lang, "models.want_level"), &[("known", &SPLIT_RULES.join("|"))]),
+            &crate::text::one_line(&format!("{raw:?}")),
+        ),
+        SplitTrouble::UnknownKey { key } => {
+            fill(say(lang, "split.unknown_key"), &[("key", &crate::text::one_line(&format!("{SPLIT}.{key}")))])
+        }
+        SplitTrouble::NotQuoted { key, raw, line } => fill(
+            say(lang, "config.not_quoted"),
+            &[
+                ("line", &line.to_string()),
+                ("key", &crate::text::one_line(&format!("{SPLIT}.{key}"))),
+                ("raw", &crate::text::one_line(&format!("{raw:?}"))),
+            ],
+        ),
+    }
+}
+pub fn split_problems(reg: &crate::user_config::Registry, lang: Lang) -> Vec<String> {
+    reg.split_problems
+        .iter()
+        .map(|why| {
+            let said = split_trouble(lang, why);
+            match reg.path.as_deref() {
+                Some(at) => format!("{}: {said}", crate::text::one_line(&at.display().to_string())),
+                None => said,
+            }
+        })
+        .collect()
+}
+/// `moai split` 의 사람 화면 — [`writing`] 과 같은 꼴이다. 값의 출처가 꼬리에 선다(사람이 적었으면 빈칸).
+pub fn split(
+    split: &crate::user_config::Split,
+    path: Option<&std::path::Path>,
+    repo_path: Option<&std::path::Path>,
+    lang: Lang,
+) -> Vec<String> {
+    let mark = if !split.written.is_empty() {
+        ""
+    } else if !split.repo.is_empty() {
+        say(lang, "models.repo")
+    } else {
+        say(lang, "models.default")
+    };
+    let suffix = if mark.is_empty() { String::new() } else { format!("  {mark}") };
+    let mut out = vec![format!("rule  {}{suffix}", split.values["rule"])];
     let path = path
         .map(|p| crate::text::one_line(&p.display().to_string()))
         .unwrap_or_else(|| say(lang, "models.no_path").to_string());

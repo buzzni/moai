@@ -221,6 +221,84 @@ impl Writing {
     }
 }
 
+/// 일을 나누는 규칙의 표(moai-bpz4.8av) — `[split] rule`. `[writing]` 과 같은 꼴이다: 저장소의 `.moai/config.toml` 이
+/// 권하고 사용자 설정이 이긴다. **값은 moai 가 싣는 규칙의 이름뿐이다** — 규칙의 글은 스킬에 있고 여기는 고른 이름만
+/// 든다. 사람이 규칙을 써 넣는 길은 열지 않았다(2026-11-30 사용자 결정): 새 규칙은 moai 가 만들어 이 목록에 더한다.
+pub const SPLIT: &str = "split";
+pub const SPLIT_DEFAULT: &[(&str, &str)] = &[("rule", "default")];
+pub const SPLIT_RULES: &[&str] = &["default", "pstack"];
+
+/// 고른 규칙. **기본값이 이 설정 전의 moai 다** — 표가 없는 저장소는 무엇도 달라지지 않는다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SplitRule {
+    /// 에픽 하나에 이슈 셋~일곱, 에픽마다 워크트리 하나와 에픽 끝 리뷰 한 번.
+    #[default]
+    Default,
+    /// PR 하나가 단위다 — 의존 그래프, 단위마다 코드를 안 쓴 눈의 검증, 부모 가지에 쌓기, 아래에서부터 착지.
+    Pstack,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Split {
+    #[serde(flatten)]
+    pub values: BTreeMap<&'static str, String>,
+    pub written: Vec<String>,
+    pub repo: Vec<String>,
+}
+impl Default for Split {
+    fn default() -> Self {
+        Self {
+            values: SPLIT_DEFAULT.iter().map(|&(k, v)| (k, v.to_string())).collect(),
+            written: Vec::new(),
+            repo: Vec::new(),
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SplitTrouble {
+    NotATable { found: String },
+    NotAWord { key: String, found: String },
+    NotARule { key: String, raw: String },
+    UnknownKey { key: String },
+    NotQuoted { key: String, raw: String, line: usize },
+}
+impl Split {
+    pub fn rule(&self) -> SplitRule {
+        match self.values["rule"].as_str() {
+            "default" => SplitRule::Default,
+            "pstack" => SplitRule::Pstack,
+            other => unreachable!("invalid split rule: {other}"),
+        }
+    }
+    fn put(
+        &mut self,
+        key: &str,
+        word: Option<&str>,
+        found: impl FnOnce() -> String,
+    ) -> Result<&'static str, SplitTrouble> {
+        if key != "rule" {
+            return Err(SplitTrouble::UnknownKey { key: key.into() });
+        }
+        let Some(word) = word else {
+            return Err(SplitTrouble::NotAWord { key: key.into(), found: found() });
+        };
+        if !SPLIT_RULES.contains(&word) {
+            return Err(SplitTrouble::NotARule { key: key.into(), raw: word.into() });
+        }
+        self.values.insert("rule", word.into());
+        Ok("rule")
+    }
+    pub fn with_repo(&self, repo: &[crate::config::ModelEntry]) -> (Self, Vec<SplitTrouble>) {
+        layered(
+            self,
+            repo,
+            SPLIT_DEFAULT,
+            |out, e| out.put(&e.key, e.word(), || e.raw.clone()),
+            |e| SplitTrouble::NotQuoted { key: e.key.clone(), raw: e.raw.clone(), line: e.line },
+        )
+    }
+}
+
 trait LayeredTable: Default {
     fn parts(&self) -> (&BTreeMap<&'static str, String>, &Vec<String>);
     fn parts_mut(&mut self) -> (&mut BTreeMap<&'static str, String>, &mut Vec<String>, &mut Vec<String>);
@@ -234,6 +312,14 @@ impl LayeredTable for Models {
     }
 }
 impl LayeredTable for Writing {
+    fn parts(&self) -> (&BTreeMap<&'static str, String>, &Vec<String>) {
+        (&self.values, &self.written)
+    }
+    fn parts_mut(&mut self) -> (&mut BTreeMap<&'static str, String>, &mut Vec<String>, &mut Vec<String>) {
+        (&mut self.values, &mut self.written, &mut self.repo)
+    }
+}
+impl LayeredTable for Split {
     fn parts(&self) -> (&BTreeMap<&'static str, String>, &Vec<String>) {
         (&self.values, &self.written)
     }
@@ -415,6 +501,8 @@ pub struct Registry {
     pub models_problems: Vec<ModelsTrouble>,
     pub writing: Writing,
     pub writing_problems: Vec<WritingTrouble>,
+    pub split: Split,
+    pub split_problems: Vec<SplitTrouble>,
     /// 읽다 만난 탈. 멀쩡하면 `None` 이다. 까닭 글은 `problems` 에 있고 여기는 **그 탈의 갈래**뿐이다
     /// — 글로 가르면 말이 바뀔 때마다 가르는 쪽이 따라 깨진다.
     ///
@@ -762,6 +850,9 @@ pub fn read(path: Option<&Path>) -> Registry {
             let (writing, problems) = doc.writing();
             reg.writing = writing;
             reg.writing_problems = problems;
+            let (split, problems) = doc.split();
+            reg.split = split;
+            reg.split_problems = problems;
         }
         // 못 읽었거나 깨진 까닭은 **층만 댄다**(moai-5jsn). 보기에도 실으면 탐색기가 같은 파싱 오류를 층 없음
         // 배너와 보기 알림으로 두 번 댔다. 층은 늘 댄다 — 밖에서는 층 화면이, 안에서는 층을 못 세운 배너
@@ -1369,6 +1460,24 @@ impl Doc {
             }
         }
         (writing, problems)
+    }
+
+    /// `[split]` 표 — [`Doc::writing`] 과 같은 자로 관대하게 읽는다. 틀린 키 하나가 나머지를 버리지 않는다.
+    pub fn split(&self) -> (Split, Vec<SplitTrouble>) {
+        let mut split = Split::default();
+        let mut problems = Vec::new();
+        let Some(item) = self.doc.get(SPLIT) else { return (split, problems) };
+        let Some(table) = item.as_table_like() else {
+            problems.push(SplitTrouble::NotATable { found: item.type_name().to_string() });
+            return (split, problems);
+        };
+        for (key, item) in table.iter() {
+            match split.put(key, item.as_str(), || item.type_name().to_string()) {
+                Ok(key) => split.written.push(key.into()),
+                Err(why) => problems.push(why),
+            }
+        }
+        (split, problems)
     }
 
     /// 적어 둔 탐색기 보기와, 못 읽은 키의 까닭(moai-2bzp). **관대하게 읽는다** — 틀린 키 하나가
@@ -4384,6 +4493,55 @@ mod tests {
             let detail = writing.detail();
             assert!(!seen.contains(&detail), "{word} 가 다른 낱말과 같은 Detail 로 읽힌다");
             seen.push(detail);
+        }
+    }
+
+    /// `[split]` 은 `[writing]` 과 같은 자로 읽힌다 — 없으면 `default`, 저장소가 권하고 사람이 이긴다, 틀린 값은
+    /// 까닭을 대고 기본으로 돈다(moai-bpz4.8av).
+    #[test]
+    fn split_reads_one_rule_and_layers_the_repo_under_the_person() {
+        let parse = |src: &str| Doc::parse(src).unwrap().split();
+        assert_eq!(parse(""), (Split::default(), vec![]));
+        assert_eq!(Split::default().rule(), SplitRule::Default);
+        let (pstack, problems) = parse("[split]\nrule = \"pstack\"\n");
+        assert!(problems.is_empty());
+        assert_eq!((pstack.rule(), pstack.written.as_slice()), (SplitRule::Pstack, ["rule".to_string()].as_slice()));
+        let (split, problems) = parse("[split]\nrule = \"PStack\"\nfuture = \"x\"\n");
+        assert_eq!(split, Split::default());
+        assert_eq!(
+            problems,
+            [
+                SplitTrouble::NotARule { key: "rule".into(), raw: "PStack".into() },
+                SplitTrouble::UnknownKey { key: "future".into() },
+            ]
+        );
+        assert_eq!(parse("[split]\nrule = 3\n").1, [SplitTrouble::NotAWord { key: "rule".into(), found: "integer".into() }]);
+        assert_eq!(parse("split = 3\n").1, [SplitTrouble::NotATable { found: "integer".into() }]);
+
+        let repo = |src: &str| crate::config::Config::parse(&format!("prefix = \"a\"\n{src}")).unwrap().split;
+        let (layered, problems) = Split::default().with_repo(&repo("[split]\nrule = \"pstack\"\n"));
+        assert!(problems.is_empty());
+        assert_eq!((layered.rule(), layered.repo.as_slice()), (SplitRule::Pstack, ["rule".to_string()].as_slice()));
+        // 사람이 적은 값이 이긴다 — 같은 키는 `repo` 에서 빠진다.
+        let (mine, _) = parse("[split]\nrule = \"default\"\n");
+        let (layered, _) = mine.with_repo(&repo("[split]\nrule = \"pstack\"\n"));
+        assert_eq!((layered.rule(), layered.repo.len(), layered.written.len()), (SplitRule::Default, 0, 1));
+        let (layered, problems) = Split::default().with_repo(&repo("[split]\nrule = pstack\n"));
+        assert_eq!(layered.rule(), SplitRule::Default);
+        assert_eq!(problems, [SplitTrouble::NotQuoted { key: "rule".into(), raw: "pstack".into(), line: 3 }]);
+    }
+
+    /// 받는 낱말마다 제 규칙이 선다 — [`Split::rule`] 은 모르는 값에서 멈추니, [`SPLIT_RULES`] 에 낱말을 더하고 갈래를
+    /// 안 더하면 여기서 붉어진다.
+    #[test]
+    fn every_split_word_reads_as_its_own_rule() {
+        let mut seen = Vec::new();
+        for &word in SPLIT_RULES {
+            let mut split = Split::default();
+            assert_eq!(split.put("rule", Some(word), String::new), Ok("rule"), "{word}");
+            let rule = split.rule();
+            assert!(!seen.contains(&rule), "{word} 가 다른 낱말과 같은 규칙으로 읽힌다");
+            seen.push(rule);
         }
     }
 

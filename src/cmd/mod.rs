@@ -36,6 +36,7 @@ pub mod supervise;
 pub mod tui;
 pub mod update;
 pub mod web;
+pub mod split;
 pub mod wiki;
 pub mod writing;
 
@@ -803,6 +804,7 @@ fn dispatch(ctx: &Ctx, cli: Cli) -> R<Vec<String>> {
         ),
         Cmd::Models => models::run(ctx),
         Cmd::Writing => writing::run(ctx),
+        Cmd::Split => split::run(ctx),
         // 사람의 키 파일을 읽기만 한다(moai-so7w) — 트래커를 안 찾는다.
         Cmd::Keys(a) => keys::run(ctx, a),
         Cmd::Config => config::run(ctx),
