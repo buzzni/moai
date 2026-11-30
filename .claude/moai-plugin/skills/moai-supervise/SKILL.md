@@ -18,8 +18,8 @@ windows**, or **the work goes to Codex**. Those are "Workers in sessions", below
 stays as it was. The moai binary never launches or drives an agent, and nothing here runs
 headless: `Agent` is Claude Code's tool, and this skill is what calls it.
 
-**A Codex worker is never a subagent — it lives in a cmux tab or a tmux pane: `moai-cmux` /
-`moai-tmux`, section "Codex workers".**
+**A Codex worker is never a subagent — it lives in a cmux, tmux or herdr pane: `moai-cmux` /
+`moai-tmux`/`moai-herdr`, section "Codex workers".**
 
 **The models are the person's, read once a round.** Which model each role runs on is the
 person's own choice, kept in their user config (`[models]`), so it is not written into this
