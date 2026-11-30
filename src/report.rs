@@ -5046,7 +5046,8 @@ pub fn stackable<'a>(issues: &'a [Issue], cfg: &Config, running: &[&Issue]) -> V
         .filter(|(k, i)| unblocked_pick(i, *k, issues, cfg, &off, &eclipsed) && inside(i))
         .filter_map(|(_, i)| {
             let mut open = i.blocked_by.iter().filter_map(|b| {
-                let state = blocker(standing(b, &by_id, &states), out_of_plan.contains(b.as_str()), waiting_of(b, &waits));
+                let state =
+                    blocker(standing(b, &by_id, &states), out_of_plan.contains(b.as_str()), waiting_of(b, &waits));
                 state.blocks().then_some((b.as_str(), state))
             });
             let (Some((on, Blocker::Open)), None) = (open.next(), open.next()) else { return None };
@@ -8540,8 +8541,7 @@ mod tests {
         let mut put_off = make("argos-0010", Kind::Issue, "todo");
         put_off.blocked_by = vec!["argos-0001".into()];
         put_off.deferred_at = Some("2026-09-01T00:00:00Z".into());
-        let issues =
-            vec![parent, fresh, child, on_fresh, two, past_done, closed, epic, member, on_epic, put_off];
+        let issues = vec![parent, fresh, child, on_fresh, two, past_done, closed, epic, member, on_epic, put_off];
         let got = stackable(&issues, &cfg(), &[]);
         assert_eq!(
             ids(&got),

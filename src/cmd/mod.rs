@@ -30,13 +30,13 @@ pub(crate) mod request;
 pub mod rm;
 pub mod show;
 pub mod skill;
+pub mod split;
 pub mod stats;
 pub mod status;
 pub mod supervise;
 pub mod tui;
 pub mod update;
 pub mod web;
-pub mod split;
 pub mod wiki;
 pub mod writing;
 

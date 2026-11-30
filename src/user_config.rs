@@ -4515,7 +4515,10 @@ mod tests {
                 SplitTrouble::UnknownKey { key: "future".into() },
             ]
         );
-        assert_eq!(parse("[split]\nrule = 3\n").1, [SplitTrouble::NotAWord { key: "rule".into(), found: "integer".into() }]);
+        assert_eq!(
+            parse("[split]\nrule = 3\n").1,
+            [SplitTrouble::NotAWord { key: "rule".into(), found: "integer".into() }]
+        );
         assert_eq!(parse("split = 3\n").1, [SplitTrouble::NotATable { found: "integer".into() }]);
 
         let repo = |src: &str| crate::config::Config::parse(&format!("prefix = \"a\"\n{src}")).unwrap().split;

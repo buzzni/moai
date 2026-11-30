@@ -7635,7 +7635,8 @@ stop sending outside work while a release runs",
             assert!(text.contains("moai split --json") && text.contains("`references/supervise-pstack.md`"));
         }
         let round = supervise_pstack();
-        for must in ["references/worker-pstack.md", "references/split-pstack.md", "Stacked on:", "stackable", "Land bottom-up"]
+        for must in
+            ["references/worker-pstack.md", "references/split-pstack.md", "Stacked on:", "stackable", "Land bottom-up"]
         {
             assert!(round.contains(must), "바퀴 글에 {must} 가 없다");
         }

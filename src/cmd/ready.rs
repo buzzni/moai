@@ -121,7 +121,8 @@ pub fn run(ctx: &Ctx, worktree: bool, limit: Option<usize>) -> R<Vec<String>> {
             stackable: stacks.as_ref().map(|s| {
                 s.iter()
                     .map(|(x, owner)| Stacked {
-                        row: super::Row::of(x.issue, |_| None, epics.get(x.issue.id.as_str()).copied(), &kinds).on(&origin),
+                        row: super::Row::of(x.issue, |_| None, epics.get(x.issue.id.as_str()).copied(), &kinds)
+                            .on(&origin),
                         on: &x.on.id,
                         owner: *owner,
                     })
