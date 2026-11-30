@@ -8,7 +8,8 @@
 //! 핀이라도 moai 의 덧붙임이 바뀐 새 바이너리가 옛 바이너리가 푼 글을 읽지 않게. 캐시를 `.claude/` 나 `~/.claude/skills`
 //! 같은 에이전트가 훑는 자리에 두지 않는다 — upstream SKILL.md 의 머리글이 스킬로 등록된다.
 //!
-//! **세 길이 있다 — 쓰는 길은 모두 한 번의 rename 으로 끝난다.**
+//! **세 길이 있다 — 파일과 트리를 쓰는 길은 모두 한 번의 rename 으로 끝난다**(거절하는 길은 쓰지 않는다. 고치기는 트리 안의 링크를
+//! 떼고 디렉터리를 세우는 일도 한다).
 //! - 열쇠 디렉터리가 없으면 같은 부모 아래 temp 디렉터리에 다 쓰고 표식 [`MARKER`] 를 마지막에 쓴 뒤 **디렉터리째 한 번
 //!   rename** 한다. 동시에 부른 쪽이 먼저 이기면 진 쪽은 제 temp 를 지우고 이긴 쪽의 트리를 쓴다 — 어느 쪽도 반쯤 쓴
 //!   트리를 못 본다
@@ -55,7 +56,8 @@ pub fn dir() -> Option<PathBuf> {
 }
 
 /// 푼 트리 — 열쇠 디렉터리와, 이번 부름이 디스크에 쓴 것의 수. 새로 지었으면 temp 디렉터리·파일·표식을 센 값이고, 고쳤으면
-/// 다시 쓴 파일·세운 디렉터리·표식을 센 값이다. 0 이면 아무것도 안 썼다.
+/// 다시 쓴 파일·세운 디렉터리·표식을 센 값이다. 0 이면 **열쇠 안에** 아무것도 안 썼다 — 동시에 지어 진 쪽은 제 temp 를 쓰고
+/// 지우지만 그 수는 안 센다(열쇠에 닿은 것만 센다).
 #[derive(Debug)]
 pub struct Tree {
     pub root: PathBuf,
@@ -288,8 +290,12 @@ fn fix_dir(path: &Path) -> io::Result<bool> {
         Ok(meta) if meta.is_dir() => return Ok(false),
         Ok(meta) if meta.file_type().is_symlink() => {
             let gone = std::fs::remove_file(path);
+            // 윈도의 디렉터리 링크는 `remove_dir` 로 뗀다 — 그 사이 남이 진짜 디렉터리를 세웠으면 그것을 건드리지 않는다.
             #[cfg(windows)]
-            let gone = gone.or_else(|_| std::fs::remove_dir(path));
+            let gone = gone.or_else(|e| match std::fs::symlink_metadata(path) {
+                Ok(m) if m.file_type().is_symlink() => std::fs::remove_dir(path),
+                _ => Err(e),
+            });
             match gone {
                 Ok(()) => {}
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -327,8 +333,8 @@ fn is_current(path: &Path, e: &Entry) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        // 실행 비트는 양쪽으로 본다 — `755` 줄은 서야 하고 `644` 줄은 서 있으면 안 된다(표가 모드를 바꾼 판을 따라간다).
-        if (e.mode & 0o100 != 0) != (meta.permissions().mode() & 0o100 != 0) {
+        // `755` 줄만 실행 비트를 본다. 모드를 못 담는 디스크(vfat·CIFS)에서 `644` 줄까지 견주면 매 부름이 그 파일을 다시 쓴다.
+        if e.mode & 0o100 != 0 && meta.permissions().mode() & 0o100 == 0 {
             return false;
         }
     }
@@ -617,18 +623,5 @@ mod tests {
             assert!(std::fs::symlink_metadata(&dir).unwrap().is_dir());
         }
         assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_file_whose_exec_bit_the_table_does_not_want_is_written_again() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let scratch = Scratch::new("pstack-cache");
-        let base = scratch.path().join("pstack");
-        let tree = materialize(&base).unwrap();
-        let path = at(&tree.root, some_file().path);
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(materialize(&base).unwrap().wrote, 1);
-        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o100, 0);
     }
 }

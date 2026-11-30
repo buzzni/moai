@@ -522,7 +522,7 @@ fn the_hook_does_not_stop_a_read_of_the_text_while_nothing_is_held() {
 //
 // **시험은 사람의 `~/.cache` 를 쓰지 않는다** — 매번 캐시 자리를 scratch 로 주고(`XDG_CACHE_HOME`), `HOME` 도 거기로 돌린다.
 
-/// 캐시를 scratch 에 둔 부름. 반환값은 (출력, 캐시 자리).
+/// 캐시를 scratch 에 둔 부름.
 fn run_cached(cwd: &Path, cache: &Path, args: &[&str]) -> Output {
     Command::new(BIN)
         .args(args)
@@ -744,6 +744,7 @@ fn path_takes_the_names_show_takes_and_directories_and_never_touches_the_disk_fo
         ("pstack/skills/poteto-mode/", "pstack/skills/poteto-mode"),
         ("pstack", "pstack"),
         ("cursor-team-kit", "cursor-team-kit"),
+        ("deslop/", "cursor-team-kit/skills/deslop"),
     ] {
         let got = line(&run_cached(&dir.0, &cache.0, &["pstack", "path", arg]));
         assert_eq!(PathBuf::from(&got), at(&base, tree), "{arg}");

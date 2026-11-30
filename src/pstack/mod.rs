@@ -149,8 +149,15 @@ pub enum Spot {
 }
 
 /// 디렉터리를 푸는 틀 — [`RESOLVE`] 의 파일 틀과 같은 머리들이다. 인자 끝의 `/` 는 뗀다.
-const DIR_SHAPES: &[&str] =
-    &["{}", "pstack/{}", "pstack/skills/{}", "pstack/skills/poteto-mode/{}", "pstack/docs/{}", "pstack/docs/harness/{}"];
+const DIR_SHAPES: &[&str] = &[
+    "{}",
+    "pstack/{}",
+    "pstack/skills/{}",
+    "pstack/skills/poteto-mode/{}",
+    "pstack/docs/{}",
+    "pstack/docs/harness/{}",
+    "cursor-team-kit/skills/{}",
+];
 
 /// 표의 줄 가운데 `head/` 아래에 드는 것이 있으면 그 `head`(표의 줄에서 잘라 낸 글)를 낸다.
 fn dir_named(head: &str) -> Option<&'static str> {
