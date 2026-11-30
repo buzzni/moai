@@ -19,8 +19,8 @@ pane acts on the pane the person has in front of them — so every command here 
 **This skill types into a worker's pane in two places only** — "Clear a worker's window" and "When a
 message does not arrive" — and writes onto a pane's label in one ("Label the pane"). It finds each
 worker's pane, says whether its input box is one that could be typed into, and opens new worker panes
-once the person says yes ("No idle worker left"). Everywhere else, and for any pane where those two
-conditions fail, tell the person what you found.
+once the person says yes ("No idle worker left"). Everywhere else, and for any pane that fails the
+empty-box check, tell the person what you found.
 
 ## First, the version
 
@@ -43,7 +43,8 @@ person what it said, and go on as if this skill were not here.
   done stays open, and so does a pane you opened; closing either is the person's
 - **The person's screen stays theirs.** No `focus`, no `--focus`, no `move`, `swap`, `zoom` or
   `resize`. A bare `herdr` starts the TUI: it is never run here
-- **Names stay theirs, but one.** The only name you write is a pane's `label` ("Label the pane"). Never
+- **Names stay theirs, but one.** The only names you write are a pane's `label` ("Label the pane") and the
+  `worker-<n>` of an agent you start ("No idle worker left"). Never
   `tab rename`, `workspace rename` or `agent rename` — the tabs, workspaces and agents are named by the
   person, or by herdr
 - **The person's settings stay theirs.** No `herdr integration install` or `uninstall`, no
@@ -164,7 +165,8 @@ set one, and again before you take one off:
 
     herdr pane get <pane> | jq -r '.result.pane.label // empty'
 
-Set it only when `pane get` answered and that prints nothing — `label` is absent from a pane that has
+A `pane get` that fails prints an error and no JSON, so `jq` prints nothing too — that is no answer:
+set no label and take none off. Set it only when `pane get` answered and that prints nothing — `label` is absent from a pane that has
 none — or when it reads `<worker> <id>` of this pane's worker, a label of an earlier send, which you
 replace. Take it off only
 while it still reads a label: `<worker> <id>`, that pane's worker and a backlog or epic id, yours or
@@ -187,19 +189,20 @@ Then, once, to that pane:
     herdr agent prompt <pane> /clear
 
 That types `/clear` and presses Enter in one call. Do not add `--wait`. Then, as a separate call,
-look once: the screen is cleared and the session map, run again, reads that process `alive` under a
-**new** `sessionId`:
+look once: the session map, run again, reads `idle` for that process and `alive` under a **new**
+`sessionId`, and the screen is cleared — the conversation gone, an empty box:
 
     herdr pane read <pane> --source visible --lines 20
     herdr agent get <pane>
 
-`agent get` must show that same new value in `agent_session.value` — that is how the pane is
-found again. If the pane still shows the old id, or none, herdr's Claude integration did not follow
-the clear: that worker's pane is lost to this skill until the person looks — say so, and send to it
-with `SendMessage` only. **If any condition fails, herdr refuses, or the look does not show it
-cleared, do not type again** — do what the supervisor's 5 says without herdr: ask the person, or
-send to another idle worker. When it was the look that failed, tell the person that `/clear` may
-stand typed in that pane's box: pressed later, it would erase the next message sent there.
+`agent get` must show that same new value in `agent_session.value` — that is how the pane is found
+again. Then send with `SendMessage` as the supervisor's 3 says. **If any condition fails, herdr
+refuses, or the look does not show it cleared, do not type again** — do what the supervisor's 5
+says without herdr: ask the person, or send to another idle worker. When it was the look that
+failed, tell the person that `/clear` may stand typed in that pane's box: pressed later, it would
+erase the next message sent there. When only the id did not follow — `agent get` shows the old one,
+or none — the clear itself worked, but herdr's Claude integration did not tell herdr: that worker's
+pane is lost to this skill from here on. Say so, and reach that worker with `SendMessage` alone.
 
 ## When a message does not arrive
 
@@ -231,8 +234,8 @@ and hands the worker the same work twice. Tell the person it waits for them inst
        herdr pane read <pane> --source visible --lines 30
 
    If neither shows, that is not proof the message did not go in, and not a reason to send again:
-   tell the person that the message may stand in that pane's box unsent. **Tell the person** you did,
-   and into which pane
+   tell the person that the message may stand in that pane's box unsent
+4. **Tell the person** you did, and into which pane
 
 The worker still answers with `SendMessage`, to the last `from:` line. A worker that answered your
 message by refusing the work is not a delivery that failed — it comes out of the candidates (the

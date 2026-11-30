@@ -2750,7 +2750,7 @@ way (`moai skill install --with moai-cmux`); inside cmux without it, tell the pe
 line plants it, and carry on as if outside cmux.
 
 **Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set,
-`moai-herdr` gives you the same hands on the workers' herdr panes, at the same points: it finds a
+`moai-herdr` gives you the same hands on the workers' herdr panes, at some of the same points: it finds a
 worker's pane from its session, opens new worker panes (2) once the person says yes, labels a pane as
 you send and delivers a message `SendMessage` could not (3), and clears a reported window (5). It needs herdr 0.8.0 or later and says so itself. Inside herdr in a cmux tab you are in herdr,
 not cmux. `moai-herdr` is optional the same way (`moai skill install --with moai-herdr`); without it,
@@ -4891,8 +4891,8 @@ pane acts on the pane the person has in front of them — so every command here 
 **This skill types into a worker's pane in two places only** — "Clear a worker's window" and "When a
 message does not arrive" — and writes onto a pane's label in one ("Label the pane"). It finds each
 worker's pane, says whether its input box is one that could be typed into, and opens new worker panes
-once the person says yes ("No idle worker left"). Everywhere else, and for any pane where those two
-conditions fail, tell the person what you found.
+once the person says yes ("No idle worker left"). Everywhere else, and for any pane that fails the
+empty-box check, tell the person what you found.
 
 ## First, the version
 
@@ -4915,7 +4915,8 @@ person what it said, and go on as if this skill were not here.
   done stays open, and so does a pane you opened; closing either is the person's
 - **The person's screen stays theirs.** No `focus`, no `--focus`, no `move`, `swap`, `zoom` or
   `resize`. A bare `herdr` starts the TUI: it is never run here
-- **Names stay theirs, but one.** The only name you write is a pane's `label` ("Label the pane"). Never
+- **Names stay theirs, but one.** The only names you write are a pane's `label` ("Label the pane") and the
+  `worker-<n>` of an agent you start ("No idle worker left"). Never
   `tab rename`, `workspace rename` or `agent rename` — the tabs, workspaces and agents are named by the
   person, or by herdr
 - **The person's settings stay theirs.** No `herdr integration install` or `uninstall`, no
@@ -5010,7 +5011,8 @@ set one, and again before you take one off:
 
     herdr pane get <pane> | jq -r '.result.pane.label // empty'
 
-Set it only when `pane get` answered and that prints nothing — `label` is absent from a pane that has
+A `pane get` that fails prints an error and no JSON, so `jq` prints nothing too — that is no answer:
+set no label and take none off. Set it only when `pane get` answered and that prints nothing — `label` is absent from a pane that has
 none — or when it reads `<worker> <id>` of this pane's worker, a label of an earlier send, which you
 replace. Take it off only
 while it still reads a label: `<worker> <id>`, that pane's worker and a backlog or epic id, yours or
@@ -5033,19 +5035,20 @@ Then, once, to that pane:
     herdr agent prompt <pane> /clear
 
 That types `/clear` and presses Enter in one call. Do not add `--wait`. Then, as a separate call,
-look once: the screen is cleared and the session map, run again, reads that process `alive` under a
-**new** `sessionId`:
+look once: the session map, run again, reads `idle` for that process and `alive` under a **new**
+`sessionId`, and the screen is cleared — the conversation gone, an empty box:
 
     herdr pane read <pane> --source visible --lines 20
     herdr agent get <pane>
 
-`agent get` must show that same new value in `agent_session.value` — that is how the pane is
-found again. If the pane still shows the old id, or none, herdr's Claude integration did not follow
-the clear: that worker's pane is lost to this skill until the person looks — say so, and send to it
-with `SendMessage` only. **If any condition fails, herdr refuses, or the look does not show it
-cleared, do not type again** — do what the supervisor's 5 says without herdr: ask the person, or
-send to another idle worker. When it was the look that failed, tell the person that `/clear` may
-stand typed in that pane's box: pressed later, it would erase the next message sent there.
+`agent get` must show that same new value in `agent_session.value` — that is how the pane is found
+again. Then send with `SendMessage` as the supervisor's 3 says. **If any condition fails, herdr
+refuses, or the look does not show it cleared, do not type again** — do what the supervisor's 5
+says without herdr: ask the person, or send to another idle worker. When it was the look that
+failed, tell the person that `/clear` may stand typed in that pane's box: pressed later, it would
+erase the next message sent there. When only the id did not follow — `agent get` shows the old one,
+or none — the clear itself worked, but herdr's Claude integration did not tell herdr: that worker's
+pane is lost to this skill from here on. Say so, and reach that worker with `SendMessage` alone.
 
 ## When a message does not arrive
 
@@ -5077,8 +5080,8 @@ and hands the worker the same work twice. Tell the person it waits for them inst
        herdr pane read <pane> --source visible --lines 30
 
    If neither shows, that is not proof the message did not go in, and not a reason to send again:
-   tell the person that the message may stand in that pane's box unsent. **Tell the person** you did,
-   and into which pane
+   tell the person that the message may stand in that pane's box unsent
+4. **Tell the person** you did, and into which pane
 
 The worker still answers with `SendMessage`, to the last `from:` line. A worker that answered your
 message by refusing the work is not a delivery that failed — it comes out of the candidates (the
@@ -10216,6 +10219,7 @@ stop sending outside work while a release runs",
         ] {
             assert!(never.contains(gone), "하지 않는 것에 {gone} 가 없다");
         }
+        assert!(never.contains("`worker-<n>` of an agent you start"), "에이전트 이름을 지을 길이 막혀 있다");
         assert!(never.contains("Never your own pane (`$HERDR_PANE_ID`)"), "제 칸에 친다는 말이 안 막혀 있다");
         assert!(never.contains("never a pane of another\n  repository"), "다른 저장소의 칸을 막지 않는다");
         // 판은 처음에 한 번 잰다 — 판을 재는 줄의 오류는 판에 대해 아무것도 말하지 않는다.
@@ -10422,6 +10426,7 @@ stop sending outside work while a release runs",
             label.contains("Set it only when `pane get` answered and that prints nothing"),
             "이름이 선 칸에 달거나 `pane get` 이 실패한 것을 빈 칸으로 읽는다"
         );
+        assert!(label.contains("that is no answer:\nset no label and take none off"), "`pane get` 가 실패한 것을 빈 칸으로 읽는다");
         assert!(label.contains("a label of an earlier send, which you\nreplace"), "앞 일의 낡은 이름표가 새 이름표를 막는다");
         assert!(label.contains("Take it off only\nwhile it still reads a label"), "이름표 꼴이 아닌 `label` 도 걷는다");
         assert!(label.contains("`--clear`\nwould erase it"), "걷기가 지울 사람의 이름을 안 알린다");
@@ -10437,11 +10442,15 @@ stop sending outside work while a release runs",
         assert_eq!(clear.matches("herdr agent prompt").count(), 1, "비우는 줄이 하나가 아니다");
         assert!(clear.contains("    herdr agent prompt <pane> /clear\n"), "/clear 를 한 번에 치지 않는다");
         assert!(clear.contains("Do not add `--wait`"), "비우기에 --wait 가 선다");
-        assert!(clear.contains("**new** `sessionId`"), "비운 뒤 새 세션 id 를 안 본다");
+        assert!(clear.contains("**new**\n`sessionId`"), "비운 뒤 새 세션 id 를 안 본다");
+        assert!(clear.contains("reads `idle` for that process"), "비운 뒤 지도의 idle 을 안 본다");
+        assert!(clear.contains("Then send with `SendMessage`"), "비운 뒤의 길(SendMessage)이 없다");
+        // 짝만 잃은 칸은 비우기가 된 것이다 — `SendMessage` 로만 닿는다. 되풀이해 치라는 말과 안 부딪친다.
+        assert!(clear.contains("reach that worker with `SendMessage` alone"), "짝을 잃은 일꾼에게 닿는 길이 없다");
         assert!(clear.contains("    herdr agent get <pane>\n") && clear.contains("`agent_session.value`"), "짝이 이어졌는지 안 본다");
         assert!(clear.contains("lost to this skill"), "짝을 잃은 칸을 사람에게 안 말한다");
         assert!(clear.contains("do not type again"), "안 보이면 또 친다");
-        assert!(clear.contains("`/clear` may\nstand typed in that pane's box"), "남았을지 모를 `/clear` 를 안 알린다");
+        assert!(clear.contains("`/clear` may stand typed in that pane's box"), "남았을지 모를 `/clear` 를 안 알린다");
         // 못 간 메시지 — `SendMessage` 실패에만, 허락을 기다리는 것은 아니고, `from:` 줄을 마지막에, 한 덩이로.
         let paste = section(&text, "## When a message does not arrive");
         assert!(paste.contains("When `SendMessage` to a worker fails"), "실패가 아닌 때도 붙인다");
@@ -10458,7 +10467,8 @@ stop sending outside work while a release runs",
         assert!(paste.contains("**do not add `--wait`**"), "붙이기에 --wait 가 선다");
         assert!(paste.contains("If herdr refuses or errors, do not try again"), "거절·오류에 또 친다");
         assert!(paste.contains("may stand in that pane's box unsent"), "남았을지 모를 글을 안 알린다");
-        assert!(paste.contains("**Tell the person** you did"), "붙인 것을 사람에게 안 알린다");
+        // 알림은 들어간 것이 보이든 안 보이든 선다 — 따로 선 걸음이다(리뷰 moai-hjy0.hyp.gkv).
+        assert!(paste.contains("\n4. **Tell the person** you did, and into which pane"), "붙인 것을 늘 사람에게 안 알린다");
         // 한 번 본다 — 짧은 일은 벌써 `done` 이라 `working` 만 기다리면 들어간 것을 못 본다(0.8.0 실기, haiku).
         assert!(
             paste.contains("reads `working`") && paste.contains("already reads `done` or `idle`"),
