@@ -796,8 +796,9 @@ Options:
   owner theirs or unowned. Who you are comes from --user, MOAI_ACTOR or git
   config; when it is unknown nothing is set apart.
 
-  Under [split] rule = "pstack" (`moai split`), a row whose one open blocker
-  is an issue someone picked up can start on that issue's branch. It is still
+  Under [split] rule = "pstack" (`moai split`), a row whose single blocker is
+  an issue someone picked up can start on that issue's branch. A row with two
+  blockers waits until both are done, even when one already is. It is still
   blocked and stays out of the list; it stands apart below, and --json carries
   it under stackable with on, the parent's id (an array, empty when none).
   -n cuts it as it cuts the rows above. Under the default rule there is no

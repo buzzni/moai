@@ -5014,8 +5014,8 @@ pub struct Stack<'a> {
 /// PR 이 머지되기 전에 그 가지 위에 자식을 쌓는다.
 ///
 /// 고르는 자는 [`ready`]·[`held`] 와 같다: 막음만 빼면 집을 줄([`unblocked_pick`])이고, 막음은 [`blocker`] 로 가른다.
-/// 그 가운데 **막는 것이 하나뿐**이고 그것이 **집힌 이슈**(첫 칸도 `done` 도 아니다)인 줄이다. 막음이 둘이면 어느
-/// 가지에 쌓을지 하나로 안 정해지고, 부모가 아직 첫 칸이면 쌓을 가지가 없다. 묶음(에픽·마일스톤)에 막힌 줄도 안 선다 —
+/// 그 가운데 **적힌 막음이 하나뿐**이고 그것이 **집힌 이슈**(첫 칸도 `done` 도 아니다)인 줄이다. 막음이 둘이면 — 하나가
+/// 이미 끝났어도 — 어느 가지가 둘을 다 담는지 이 파일은 모르고, 부모가 아직 첫 칸이면 쌓을 가지가 없다. 묶음(에픽·마일스톤)에 막힌 줄도 안 선다 —
 /// 묶음은 가지가 아니다.
 ///
 /// `running` 은 [`ready_in`] 이 낸 도는 마일스톤이다 — 그 밖의 줄은 `p0` 가 아니면 [`ready`] 처럼 안 낸다.
@@ -5045,13 +5045,16 @@ pub fn stackable<'a>(issues: &'a [Issue], cfg: &Config, running: &[&Issue]) -> V
         .filter(|(_, i)| !i.blocked_by.is_empty())
         .filter(|(k, i)| unblocked_pick(i, *k, issues, cfg, &off, &eclipsed) && inside(i))
         .filter_map(|(_, i)| {
-            let mut open = i.blocked_by.iter().filter_map(|b| {
-                let state =
-                    blocker(standing(b, &by_id, &states), out_of_plan.contains(b.as_str()), waiting_of(b, &waits));
-                state.blocks().then_some((b.as_str(), state))
-            });
-            let (Some((on, Blocker::Open)), None) = (open.next(), open.next()) else { return None };
-            let parent = *by_id.get(on)?;
+            // **적힌 막음이 하나뿐이어야 한다 — 끝난 막음도 센다**(동작 검증의 연습에서 드러났다). 막음이 둘인 줄은 하나가
+            // 먼저 들고 남은 하나가 집혀 있으면 그 가지에 쌓을 듯 보이지만, 남은 부모의 가지는 먼저 든 막음보다 앞에서
+            // 떴을 수 있어 자식이 기댈 코드가 그 가지에 없다. 가지는 git 을 읽어야 알고 이 파일은 git 을 모른다 — 그래서
+            // 계획의 말("`after:` 가 하나인 멤버가 쌓인다", split-pstack)과 같은 자로 잰다. 둘인 줄은 다 든 뒤 `ready` 에 선다.
+            let mut written = i.blocked_by.iter().collect::<BTreeSet<_>>().into_iter();
+            let (Some(on), None) = (written.next(), written.next()) else { return None };
+            let state =
+                blocker(standing(on, &by_id, &states), out_of_plan.contains(on.as_str()), waiting_of(on, &waits));
+            let Blocker::Open = state else { return None };
+            let parent = *by_id.get(on.as_str())?;
             (is_work(parent) && cfg.is_started(parent.status.as_str()) && !eclipsed(parent))
                 .then_some(Stack { issue: i, on: parent })
         })
@@ -8545,8 +8548,8 @@ mod tests {
         let got = stackable(&issues, &cfg(), &[]);
         assert_eq!(
             ids(&got),
-            [("argos-0003".to_string(), "argos-0001".to_string()), ("argos-0006".into(), "argos-0001".into())],
-            "닫힌 막음은 셈에 안 들고, 남은 하나가 집혀 있으면 선다"
+            [("argos-0003".to_string(), "argos-0001".to_string())],
+            "막음이 하나이고 그것이 집혀 있을 때만 선다 — 하나가 끝난 두 막음(argos-0006)은 안 선다"
         );
         let ready_ids: Vec<&str> = ready(&issues, &cfg()).iter().map(|i| i.id.as_str()).collect();
         assert!(!ready_ids.contains(&"argos-0003"), "막음의 뜻이 바뀌었다: {ready_ids:?}");

@@ -483,7 +483,8 @@ rule = "pstack" # or "default"
   carries unit, live and perf verification boxes, and the supervisor sends one
   worker per member. A member with no blocker branches from the base branch; a
   member whose one blocker is a picked-up issue may stack on that issue's branch —
-  `moai ready --json` lists it under `stackable` with the parent in `on`. Each member
+  `moai ready --json` lists it under `stackable` with the parent in `on`. A member
+  with two blockers waits until both are done and then branches from the base branch. Each member
   is verified by an agent that did not write it, and the stack lands bottom-up.
 
 A repository can recommend a rule in its own `.moai/config.toml`; your user setting

@@ -27,6 +27,9 @@ pstack: **one pull request is one change with its own evidence.**
 - **A member with one `after:` stacks** on that issue's branch. It can start once that
   issue is picked up — `moai ready --json` lists it under `stackable` with the parent in
   `on` — and it lands after the parent.
+- **A member with two or more `after:` targets does not stack**, even once all but one
+  have landed: the remaining parent's branch may predate the others. It waits until
+  every target has landed, then branches from the base branch like an independent one.
 - Draw an edge only where the code builds on the other change, not to impose an order
   you merely prefer. Each edge serialises work.
 - Two members that would edit the same file without building on each other become one
