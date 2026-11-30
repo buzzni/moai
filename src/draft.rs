@@ -545,8 +545,8 @@ fn resolve_numbers(out: &mut [Draft], numbered: &[Numbered], errors: &mut Vec<St
     if numbered.is_empty() {
         return;
     }
-    // 고리 찾기 — 막음이 없는 초안부터 떼어 내고(칸 위상 정렬), 끝까지 못 뗀 초안이 고리에 든다. 그 고리의 첫
-    // `after:` 줄 하나를 댄다: 고리 하나에 줄을 여럿 대면 고칠 곳이 여럿인 줄 안다.
+    // 고리 찾기 — 막음이 없는 초안부터 떼어 내고(칸 위상 정렬), 끝까지 못 뗀 초안이 고리에 든다. 고리마다 그
+    // 고리를 닫는 `after:` 줄 하나를 댄다: 고리 하나에 줄을 여럿 대면 고칠 곳이 여럿인 줄 안다.
     // 거꾸로 선 지도(막는 초안 → 그것을 기다리는 초안)를 한 번 짓는다 — 떼어 낼 때마다 계획 전체를 훑으면 제곱이다.
     let mut waits: Vec<usize> = vec![0; out.len()];
     let mut waiting_on: Vec<Vec<usize>> = vec![Vec::new(); out.len()];
@@ -570,24 +570,36 @@ fn resolve_numbers(out: &mut [Draft], numbered: &[Numbered], errors: &mut Vec<St
         }
     }
     // 못 뗀 초안에서 못 뗀 막음을 따라 걸으면 반드시 고리에 닿는다 — 고리 **아래에서** 기다리는 줄을 대면 고칠
-    // 자리가 아니다. 처음 되밟은 자리에서 닫히는 막음의 줄을 댄다.
-    let Some(mut u) = (0..out.len()).find(|&i| !done[i]) else { return };
-    let mut walked = vec![u];
-    loop {
-        let Some(t) = out[u].after.iter().find_map(|a| match a {
+    // 자리가 아니다. 처음 되밟은 자리에서 닫히는 막음의 줄을 댄다. **고리마다 한 줄이다**(리뷰): 다른 잘못처럼 한 번에
+    // 다 대야 두 번 내지 않는다. 이미 걸은 자리에 닿은 걸음은 이미 댄 고리 아래에서 기다리는 줄이라 안 댄다.
+    // 0 은 안 걸음, 1 은 지금 걸음 위, 2 는 다 걸음이다 — 되밟기를 걸음 목록에서 찾으면 긴 고리가 다시 제곱이다.
+    let mut step = vec![0u8; out.len()];
+    for start in 0..out.len() {
+        if done[start] || step[start] != 0 {
+            continue;
+        }
+        let mut walked = vec![start];
+        step[start] = 1;
+        let mut u = start;
+        while let Some(t) = out[u].after.iter().find_map(|a| match a {
             After::Draft(t) if !done[*t] => Some(*t),
             _ => None,
-        }) else {
-            return;
-        };
-        if walked.contains(&t) {
-            if let Some(line) = lines.get(&(u, t)) {
-                errors.push(say_fill(say(lang, "draft.after_cycle"), &[("line", &line.to_string())]));
+        }) {
+            if step[t] == 1 {
+                if let Some(line) = lines.get(&(u, t)) {
+                    errors.push(say_fill(say(lang, "draft.after_cycle"), &[("line", &line.to_string())]));
+                }
             }
-            return;
+            if step[t] != 0 {
+                break;
+            }
+            step[t] = 1;
+            walked.push(t);
+            u = t;
         }
-        walked.push(t);
-        u = t;
+        for w in walked {
+            step[w] = 2;
+        }
     }
 }
 
@@ -817,6 +829,11 @@ mod tests {
         assert!(looped.contains("고리"), "{looped}");
         assert_eq!(looped.matches("고리").count(), 1, "고리 하나에 한 번 댄다: {looped}");
         assert!(!looped.contains("7줄"), "고리 밖의 줄을 댔다: {looped}");
+        // 따로 선 고리 둘은 한 번에 둘 다 댄다 — 하나 고쳐 다시 넣어야 둘째가 보이면 안 된다(리뷰). 둘째 고리를
+        // 기다리는 줄(`e`)은 대지 않는다.
+        let two = err("# e\n- a\n  after: 2\n- b\n  after: 1\n- c\n  after: 4\n- d\n  after: 3\n- e\n  after: 4\n");
+        assert_eq!(two.matches("고리").count(), 2, "고리마다 한 번 댄다: {two}");
+        assert!(!two.contains("11줄"), "고리 밖의 줄을 댔다: {two}");
         // 못 읽은 이슈 줄 밑의 `after:` 는 따로 말하지 않는다 — 그 줄의 거절이 이미 섰다.
         let both = err("# e\n- [x] 틀린 우선순위\n  after: 9\n");
         assert!(!both.contains("3줄"), "{both}");
