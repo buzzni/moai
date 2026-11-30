@@ -42,7 +42,7 @@ pstack's role names below are the left column. Each is a line in the rule `setup
 | Verification | Role `review` at `review_grade`, not `swarm workers`. The verifier must not have written the code. |
 
 - A `[models]` value of `fable` counts as the person naming Fable, so the Fable exception in poteto-mode is met.
-- pstack's raise or lower for the job still applies on top of the level `[models]` gives: one step up for the hardest work, one step down for judgment, two or more steps down for routine work. It stays within `low` to `xhigh`. `max` runs only where `[models]` says it. If the `Agent` tool rejects `max`, use `xhigh` and say so.
+- pstack's raise or lower for the job still applies on top of the level `[models]` gives: one step up for the hardest work, one step down for judgment, two or more steps down for routine work. It stays within `low` to `xhigh`. It does not apply to `review`: `review_grade` is used as `[models]` gives it, and `review_raise` alone may raise it. `max` runs only where `[models]` says it. If the `Agent` tool rejects `max`, use `xhigh` and say so.
 - `inherit-parent` and `auto` mean the parent model, as in `claude-code.md`. moai writes neither: a role with no value in `[models]` has the built-in default shown by `moai models`.
 
 | Cursor | moai |
@@ -74,7 +74,7 @@ moai has no Cursor Automations, Bugbot, Cursor cloud agents, or built-in PR tool
 | Cursor | moai |
 | --- | --- |
 | Cursor Automations: routines, `update_state` routine calls, `api2.cursor.sh/automations` webhooks, routine wakes, and `SendToUser` secret requests | Skip with the `Skipped in moai:` line. |
-| Bugbot | With forge `github`, Bugbot comments are ordinary review threads, so triage them with `gh`. With forge `local` there is no PR and no thread: skip the step with `Skipped in moai: <step>. forge is local.` |
+| Bugbot | With forge `github`, Bugbot comments are ordinary review threads, so triage them with `gh`, and skip a step that starts, waits for, or configures Bugbot when the PR has no Bugbot check or comment. With forge `local` there is no PR and no thread: skip the step with `Skipped in moai: <step>. forge is local.` |
 | Cursor cloud agents | `environment: "cloud"` maps to a worktree, as in Subagent fields. Skip a step that needs the cloud agent itself, with the `Skipped in moai:` line. |
 | A built-in PR tool | With forge `github`, use `gh pr create` as the step says, and write no line. With forge `local`, see Forge: the branch is the PR. |
 
@@ -107,7 +107,7 @@ When the message that started you says `Person: away`, the person is asleep and 
 moai note <id> 'Decided alone: <what you chose> — <why>, and what the other way was'
 ```
 
-Stop only for what cannot be undone: deleting what is not yours, rewriting history someone else has, a release, or anything outside the repository. This is also the deploy, data deletion, force-push, and outside-message list in upstream's `worker.md`.
+Stop only for what cannot be undone: deleting what is not yours, rewriting history someone else has, a release, or anything outside the repository. This is upstream `worker.md`'s list (a deploy, deleted data, a force-push to a shared branch, a message to someone outside the run) in moai's words. Upstream's Autonomy section lets other external actions proceed, such as team chat or ticket updates. In moai, anything outside the repository that you cannot undo waits.
 
 ## Forge
 
@@ -118,9 +118,9 @@ Stop only for what cannot be undone: deleting what is not yours, rewriting histo
 | pstack | moai |
 | --- | --- |
 | Opening a PR | Small commits on `worktree-<id>`, each with the issue id in its subject. Write the title and the body once, as one note on the unit: the first line `PR: type(scope): subject`, then the `##` headings of Opening a PR, in order, 40 lines at most. |
-| Landing it | Land only code that was tested on the base it lands on. If the base branch moved since the verified head, merge with `git merge --no-ff --no-commit worktree-<id>`, run the repository's own test command on the merge result, then `git commit -m "<type(scope): subject> (<id>)"`. If it is red, `git merge --abort` and report. If the base did not move, merge with `git merge --no-ff worktree-<id> -m "<type(scope): subject> (<id>)"` in the base branch's checkout. Where the repository states its own merge subject, use it. Never squash. |
+| Landing it | Land only code that was tested on the base it lands on. First merge the base branch into the unit's own worktree (`git -C <root>/.worktrees/<id> merge <base branch>`), resolve conflicts there, and run the repository's own test command there, never in the shared root. Then, in the base branch's checkout, merge in one call, never with `--no-commit`: `git merge --no-ff worktree-<id> -m "<type(scope): subject> (<id>)"`. Where the repository states its own merge subject, use it. Never squash. |
 | CI, `watch-pr`, `gh`, Bugbot, `--auto`, retargeting a PR | `Skipped in moai: <step>. forge is local.` Run the repository's own test command at the head where a step waits on CI. |
-| Babysit | The only blocker is a conflict. `git merge-tree --write-tree <base> <branch>` says whether the merge would conflict. Report the branch that needs the rebase and stop, as Babysit says. |
+| Babysit | The only blocker is a conflict. `git merge-tree --write-tree <base> <branch>` says whether the merge would conflict. Report the branch that needs the base merged in and stop, as Babysit says; moai never rebases to resolve it. |
 | Shipping: land the contiguous verified run from the bottom | The same walk, with `--no-ff` merges in place of `gh pr merge`. Read the result back with `git log --first-parent -1 <base>` and `moai show <id>`, in place of `gh pr view`. |
 
 **`github`.** The steps stand as upstream wrote them, with `gh`. Open the PR ready for review, never a draft. A squash merge carries a `Refs: <id>` trailer, as `AGENTS.md` asks. Move the unit to `review` while its PR is open. Close it only after it landed.
@@ -155,11 +155,11 @@ Every place moai differs from pstack, and why. The first column says where, the 
 | PR | A GitHub PR | Forge `local`: a branch merged with `--no-ff`; `github`: as upstream | Person's decision: forge is a setting |
 | Autopilot-full, step 3 | Owners run "never stacked" | A unit that builds on exactly one parent stacks on its branch; any other unit runs off the base branch | moai has no cloud agents; the supervise skill's flow, dependencies drawn with `after:` |
 | Autopilot-stack, step 1 | Stop at verified; do not merge | With forge `local`, the worker lands a verified unit after its parent has landed, bottom-up, unless it is review-gated, which waits for the person. With `github`, PRs are opened ready and left for the person to land. | moai sits between Autopilot-full and Autopilot-stack here; the supervise skill's flow. |
-| Opening a PR | "Rebase into small, landable commits" | Commit small as you build. A rebase happens only to restack a unit onto its moved parent | moai's landing flow: `--no-ff`, no squash, no history rewrite |
+| Opening a PR | "Rebase into small, landable commits" | Commit small as you build. A rebase happens only to restack a unit onto its moved parent or the base | Repository rule: `--no-ff`, no squash, no history rewrite (`CLAUDE.md`) |
 | Models | pstack's roles and `pstack-models.mdc` | moai's roles from `[models]` | Person's decision: `[models]` wins |
 | `setup-pstack` | Writes a rule file | Hand-edits `[models]`; budget starts from moai's built-in levels | Person's decision: `[models]` wins; moai's built-in levels are its own cost choices |
 | `arena`, `interrogate` panels | Roles in the rule file | pstack's defaults, since moai has no such roles | moai has no such role |
-| `AskQuestion` | Ask when stuck on a product call | Ask only for rule 5 and a plan | Repository rule: no approval gate; `AGENTS.md` |
+| `AskQuestion` | Ask when stuck on a product call; several playbooks ask the person at a step | Ask only for rule 5, a plan, and `setup-pstack`'s own questions (budget, roles, offers). Elsewhere choose and say so | Repository rule: no approval gate; `AGENTS.md` |
 | Entry | `/poteto-mode`, `/pstack:<name>` | `/moai-pstack`, `moai pstack show <name>` | moai carries the text in its binary; the plugin is not installed |
 | Subagent isolation | `isolation: "worktree"`, cloud environments | A worktree by absolute path; no `isolation` | Repository rule: workers do not enter a worktree |
 | Files moai does not carry | Read from the plugin folder | `moai pstack path <path>`, else `Skipped in moai:` | moai carries the text and fetches the heavy files on first use |
@@ -169,6 +169,9 @@ Every place moai differs from pstack, and why. The first column says where, the 
 | Fable exception | Fable runs only when the user named it for this task | A `[models]` role set to `fable` counts as named; the built-in `plan` role is `fable` | Person's decision: `[models]` wins |
 | Verifier setup | The verifier is spawned | A review issue exists first (hook rule 3) | Repository rule: hook rule 3 |
 | Forge | `gh`, or `origin pr` when Origin's CLI resolves the repository | `gh` only; forge `local` needs neither | Not carried: moai's forge setting has two values |
-| Autopilot-full, steps 2 and 5 | An owner rebases its PR onto current trunk and pushes with `--force-with-lease` | No rebase. The merge result is tested before it is committed (Forge). A rebase only restacks a unit onto its moved parent | moai's landing flow: no history rewrite |
+| Autopilot-full, steps 2 and 5 | An owner rebases its PR onto current trunk and pushes with `--force-with-lease` | With forge `local`, no rebase: the base is merged into the unit's worktree and tested there (Forge). A rebase only restacks a unit onto its moved parent or onto the base after the parent landed (`worker-pstack.md`). With `github` the steps stand as upstream wrote them | Repository rule: this repository forbids history rewrites on shared branches (`CLAUDE.md`) |
 | Bugbot | Skip a step only when the PR has no Bugbot check or comment | With forge `local`, skip the step | No PR exists to carry a Bugbot check |
+| Resume note and the root agent's store | A file under `/tmp` and the store named in the system prompt | `Next:` and other notes on the issue | Person's decision: state lives in moai |
+| Plan under `Person: away` | The plan is written and handed back | The plan is shown and confirmed; with `Person: away`, the supervisor's delegated approval stands for it | Repository rule: `AGENTS.md` fork 3; the delegation is the person's |
+| Missing model rule | poteto-mode tells the user once per session to rerun `/setup-pstack` | No such notice: moai has no rule file, and `moai models` always answers | Person's decision: `[models]` wins |
 | `max` effort | No role runs above `xhigh` | `max` runs where `[models]` says so | Person's decision: `[models]` wins |

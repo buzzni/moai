@@ -215,7 +215,12 @@ fn terms() -> Vec<Term> {
 /// 스킬 이름(`pstack/skills/<name>/...` 의 `<name>`) — 스킬 밖의 글은 `None`.
 /// cursor-team-kit 의 스킬도 센다 — moai 가 그것을 같은 어댑터로 읽히기 때문이다(upstream 생성기는 pstack 만 훑는다).
 fn skill_of(path: &str) -> Option<&str> {
-    path.strip_prefix("pstack/skills/").or_else(|| path.strip_prefix("cursor-team-kit/skills/"))?.split('/').next()
+    // 에이전트 글도 센다 — moai 는 그것을 글로 읽히므로, 거기 나온 Cursor 낱말도 줄이 있어야 한다.
+    ["pstack/skills/", "cursor-team-kit/skills/", "pstack/agents/"]
+        .iter()
+        .find_map(|prefix| path.strip_prefix(prefix))?
+        .split('/')
+        .next()
 }
 
 /// moai.md 에서 그 낱말의 줄이 서야 하는 절 — 다른 절에 우연히 나온 글자로 시험이 통과하지 않게 한다.
