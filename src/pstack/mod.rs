@@ -1,12 +1,21 @@
 //! 바이너리가 품은 upstream pstack 의 사본과 moai 의 덧붙임(moai-usre.2tn).
 //!
+//! 이 모듈이 **읽기만** 한다 — 디스크에 푸는 것은 [`cache`] 한 곳이다(moai-usre.r4e).
+//!
 //! 표는 `build.rs` 가 `vendor/cursor-plugins/MANIFEST.tsv` 의 `embed` 줄과 `src/pstack/overlay/**` 에서 짓는다
 //! (`build/pstack.rs`). 여기는 그 표를 **읽기만 한다** — 이름을 표의 줄로 풀고, 줄의 바이트를 건넨다.
 //!
 //! **인자는 표에서만 풀린다.** 사용자가 친 글을 파일 시스템 경로에 잇는 길이 없다 — `../Cargo.toml`·`/etc/passwd`
 //! ·`pstack\..\x` 는 표에 없는 이름일 뿐이다. 디스크에 아무것도 안 쓰고 트래커도 안 연다.
 
+pub mod cache;
+
 use std::cmp::min;
+
+// 빌드가 표를 지을 때 쓰는 경로 검사와 **같은 파일**이다(`build/pstack.rs`) — 푸는 쪽([`cache`])이 따로 한 벌을 두면
+// 빌드가 거른 이름을 푸는 쪽이 받는 날이 온다. 안 쓰는 함수(sha256·표 짓기)는 이 파일의 `allow(dead_code)` 가 덮는다.
+#[path = "../../build/pstack.rs"]
+mod rules;
 
 /// 한 줄이 어디에 사는가.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,6 +138,62 @@ fn similar(arg: &str) -> Vec<String> {
     found.sort();
     found.dedup();
     found.into_iter().take(5).map(|(_, n)| n.to_owned()).collect()
+}
+
+/// `path` 가 가리키는 자리 — 파일 하나이거나 트리의 디렉터리 하나.
+#[derive(Debug)]
+pub enum Spot {
+    File(&'static Entry),
+    /// 트리 경로(`pstack/skills/poteto-mode`). 표의 줄에서 잘라 낸 글이라 인자가 그대로 들지 않는다.
+    Dir(&'static str),
+}
+
+/// 디렉터리를 푸는 틀 — [`RESOLVE`] 의 파일 틀과 같은 머리들이다. 인자 끝의 `/` 는 뗀다.
+const DIR_SHAPES: &[&str] = &[
+    "{}",
+    "pstack/{}",
+    "pstack/skills/{}",
+    "pstack/skills/poteto-mode/{}",
+    "pstack/docs/{}",
+    "pstack/docs/harness/{}",
+    "cursor-team-kit/skills/{}",
+];
+
+/// 표의 줄 가운데 `head/` 아래에 드는 것이 있으면 그 `head`(표의 줄에서 잘라 낸 글)를 낸다.
+fn dir_named(head: &str) -> Option<&'static str> {
+    if head.is_empty() {
+        return None;
+    }
+    ENTRIES
+        .iter()
+        .find(|e| e.path.len() > head.len() && e.path.starts_with(head) && e.path.as_bytes()[head.len()] == b'/')
+        .map(|e| &e.path[..head.len()])
+}
+
+/// `moai pstack path` 의 인자를 푼다 — 파일 이름이 먼저고(`show` 와 같은 차례), 없으면 디렉터리다. **어느 쪽도 표에서만
+/// 푼다**: 돌아오는 경로는 표의 줄에서 나온 글이라 `..`·절대 경로·`\` 는 그냥 없는 이름이다.
+pub fn locate(arg: &str) -> Result<Spot, Vec<String>> {
+    if let Some(entry) = resolve(arg) {
+        return Ok(Spot::File(entry));
+    }
+    let bare = arg.trim_end_matches('/');
+    DIR_SHAPES
+        .iter()
+        .find_map(|shape| dir_named(&shape.replacen("{}", bare, 1)))
+        .map(Spot::Dir)
+        .ok_or_else(|| similar(arg))
+}
+
+/// `dir/` 아래의 `cache` 줄들 — 아직 풀어 둘 수 없는(받기 전의) 파일. 경로 차례다.
+pub fn cache_rows_under(dir: &str) -> Vec<&'static str> {
+    let head = format!("{dir}/");
+    ENTRIES.iter().filter(|e| e.kind == Kind::Cache && e.path.starts_with(&head)).map(|e| e.path).collect()
+}
+
+/// `dir/` 아래 줄의 수 — 그 디렉터리가 `cache` 줄만 들었는지(`cache_rows_under` 와 같으면 그렇다) 가리는 데 쓴다.
+pub fn rows_under(dir: &str) -> usize {
+    let head = format!("{dir}/");
+    ENTRIES.iter().filter(|e| e.path.starts_with(&head)).count()
 }
 
 /// `ls` 의 머리 — 인자를 트리 경로의 머리로도, `pstack/` 아래 몇 군데의 머리로도 본다. 머리가 없으면 전부.

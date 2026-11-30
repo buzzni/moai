@@ -242,12 +242,7 @@ pub(crate) fn valid_uuid(uuid: &str) -> bool {
 /// `<home>/.cache/moai/svn` with home as the user configuration finds it. `None` when neither is known — then every
 /// read asks the server.
 pub(crate) fn dir_from(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    let xdg = env("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
-    let base = match xdg {
-        Some(x) => x,
-        None => crate::user_config::home_here(&env).filter(|h| h.is_absolute())?.join(".cache"),
-    };
-    Some(base.join("moai").join("svn"))
+    Some(crate::user_config::cache_home_from(env)?.join("moai").join("svn"))
 }
 
 /// The directory this process keeps its tables in. Test builds keep theirs in their own scratch — a test never
@@ -307,7 +302,7 @@ pub(crate) fn write(path: &Path, table: &Table) -> std::io::Result<()> {
     renamed
 }
 
-fn private_dir(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn private_dir(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};

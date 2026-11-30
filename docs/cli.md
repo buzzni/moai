@@ -4735,6 +4735,7 @@ Usage: moai pstack [OPTIONS] [COMMAND]
 Commands:
   ls    List the files the table holds: path, bytes, where
   show  Print one file byte for byte
+  path  Unpack the text into your cache and print where it is
   help  Print this message or the help of the given subcommand(s)
 
 Options:
@@ -4748,6 +4749,7 @@ Options:
   moai pstack                   the pinned commit, source, licenses and sizes
   moai pstack ls [head]         files, with bytes and where each lives
   moai pstack show <name>       one file, byte for byte
+  moai pstack path [name]       unpack the text into your cache; print its path
 
   moai carries upstream pstack (github.com/cursor/plugins, MIT) at one pinned
   commit. A file is embed (inside the binary), overlay (moai's own addition,
@@ -4767,8 +4769,22 @@ Options:
   ls takes a head, read as a path prefix or under pstack/, pstack/skills/,
   pstack/skills/poteto-mode/ and pstack/docs/. --json gives one object for the
   status, an array of {path, bytes, where} for ls, and {path, bytes, sha256,
-  where, upstream, mode, text} for show. It needs no tracker and writes
-  nothing, whatever [split] rule says.
+  where, upstream, mode, text} for show. It needs no tracker, whatever
+  [split] rule says. status, ls and show write nothing.
+
+  path unpacks every embed and overlay file into
+  <cache>/moai/pstack/<pin>-<digest>/ and prints the absolute path of pstack/
+  there, or of the file or directory the name points at (same names as show,
+  and directories such as skills/poteto-mode). Upstream's text points at its
+  own tree (../<name>/SKILL.md, <path>/worker.md, <skill dir>/scripts/...);
+  this is that tree. <cache> is $XDG_CACHE_HOME when it is an absolute path,
+  else ~/.cache. A second call writes nothing and prints the same line; a
+  file that is gone or changed is written again alone, and nothing else in the
+  tree is touched. Two calls at once get the same path. A link where the key
+  directory belongs is refused, not followed. A cache file (too heavy to
+  carry) is not fetched yet: its path is printed with a Skipped: line on
+  stderr. --json gives {root, pstack, path, commit, digest, wrote, written,
+  skipped}. Without a cache directory it stops with a reason.
 ```
 
 ## `moai pstack ls`
@@ -4799,6 +4815,25 @@ Usage: moai pstack show [OPTIONS] <NAME>
 
 Arguments:
   <NAME>  A tree path or a short name (poteto-mode, bug-fix, worker, deslop)
+
+Options:
+      --json                 Machine-readable output. Every human line goes away
+      --no-color             Turn colour off (same as `--color never`)
+      --color <how>          auto|always|never (auto by default, off when piped)
+  -C, --dir <path>           Run in this directory (same as `git -C`)
+      --user <name (email)>  Who is doing this (from `git config` when absent)
+  -h, --help                 Print help
+```
+
+## `moai pstack path`
+
+```
+Unpack the text into your cache and print where it is
+
+Usage: moai pstack path [OPTIONS] [NAME]
+
+Arguments:
+  [NAME]  A file or directory name, as show reads it; pstack/ when left out
 
 Options:
       --json                 Machine-readable output. Every human line goes away
