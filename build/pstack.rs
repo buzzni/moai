@@ -52,8 +52,27 @@ pub struct Slot {
     pub source: Option<String>,
 }
 
+/// Windows 가 파일 이름으로 못 쓰게 예약한 이름인가 — **마디의 첫 점 앞**(`CON.txt`·`nul.tar.gz` 도 그 장치다)을 대소문자
+/// 없이 본다. `COM¹`·`LPT²` 처럼 위첨자 숫자도 같은 장치로 읽힌다. 닫는 뜻이 아니라 **풀 때 윈도에서 깨지는 이름**을
+/// 미리 막는 것이다 — 리눅스에서 푼 트리를 윈도가 못 읽는 일은 사본이 늘 때(동기화) 조용히 온다.
+pub fn is_reserved_name(part: &str) -> bool {
+    let stem = part.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let numbered = |head: &str| {
+        stem.strip_prefix(head).is_some_and(|rest| {
+            let mut chars = rest.chars();
+            matches!((chars.next(), chars.next()), (Some('0'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'), None))
+        })
+    };
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered("COM") || numbered("LPT")
+}
+
 /// 트리 경로가 표 안의 이름으로 설 수 있는가. **인자는 표에서만 풀리지만**, 표 자신이 `..` 를 들고 있으면 캐시에
 /// 풀 때(5) 밖으로 새므로 빌드가 먼저 막는다. 어긴 까닭을 글로 댄다.
+///
+/// 막는 것: 빈 경로·`\`·절대 경로·드라이브 머리·제어 문자·빈 마디·`.`/`..` 마디, 그리고 **풀 때 윈도에서 다른 뜻이 되는
+/// 마디** — 안의 `:`(NTFS 대체 스트림 `a:b`), 예약 이름([`is_reserved_name`]), 끝의 `.`·공백(윈도가 말없이 떼어
+/// 다른 이름이 된다), `< > " | ? *`. 대소문자만 다른 두 경로는 한 경로로는 안 보이므로 쌍으로 본다
+/// ([`check_case_twins`]).
 pub fn check_path(path: &str) -> Result<(), String> {
     if path.is_empty() {
         return Err("empty path".into());
@@ -79,8 +98,49 @@ pub fn check_path(path: &str) -> Result<(), String> {
             "." | ".." => return Err(format!("`{path}` has a `{part}` part")),
             _ => {}
         }
+        if part.contains(':') {
+            return Err(format!("`{path}` has a `:` in a part — on Windows `a:b` names a stream of `a`"));
+        }
+        if let Some(bad) = part.chars().find(|c| matches!(c, '<' | '>' | '"' | '|' | '?' | '*')) {
+            return Err(format!("`{path}` has `{bad}` in a part — Windows does not allow it in a file name"));
+        }
+        if part.ends_with('.') || part.ends_with(' ') {
+            return Err(format!(
+                "`{path}` has a part ending in `.` or a space — Windows drops it, so it names another file"
+            ));
+        }
+        if is_reserved_name(part) {
+            return Err(format!("`{path}` has `{part}`, a name Windows reserves for a device (CON, NUL, COM1 …)"));
+        }
     }
     Ok(())
+}
+
+/// 대소문자만 다른 두 경로가 있으면 어긴 둘을 댄다. 대소문자를 안 가리는 디스크(Windows·macOS 기본)에서는 둘이
+/// 한 파일이라 푼 트리의 한쪽이 다른 쪽을 덮는다 — 쌍을 보는 검사라 한 경로만 받는 [`check_path`] 와 갈린다.
+pub fn check_case_twins<'a>(paths: impl IntoIterator<Item = &'a str>) -> Result<(), String> {
+    let mut seen: std::collections::HashMap<String, &str> = std::collections::HashMap::new();
+    for path in paths {
+        if let Some(first) = seen.insert(path.to_lowercase(), path)
+            && first != path
+        {
+            return Err(format!(
+                "`{first}` and `{path}` differ only by case — a case-insensitive disk keeps one of them"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// 덧붙임 디렉터리를 훑다 만나도 **품지 않는** 이름 — 편집기·OS 가 곁에 흘린 찌꺼기다. 품으면 표와 캐시에 서서 digest 가
+/// 사람의 편집기 상태에 따라 바뀐다. `.gitkeep` 은 빈 디렉터리를 git 에 세우려는 표식이다.
+pub fn is_junk(name: &str) -> bool {
+    matches!(name, ".gitkeep" | ".DS_Store" | "Thumbs.db" | "desktop.ini")
+        || name.ends_with('~')
+        || name.starts_with(".#")
+        || name.starts_with("._")
+        || (name.len() > 2 && name.starts_with('#') && name.ends_with('#'))
+        || [".swp", ".swo", ".swx"].iter().any(|ext| name.ends_with(ext))
 }
 
 fn is_hex_digest(s: &str) -> bool {
@@ -88,7 +148,7 @@ fn is_hex_digest(s: &str) -> bool {
 }
 
 /// MANIFEST.tsv 를 읽는다. 첫 줄은 [`HEADER`] 고, 줄마다 여섯 칸이며, 두 경로 칸은 [`check_path`] 를 지나고,
-/// 같은 경로가 두 번 서지 않는다. 오류는 줄 번호와 함께 한 줄이다.
+/// 같은 경로가 두 번 서지 않고 대소문자만 다른 쌍도 없다. 오류는 줄 번호와 함께 한 줄이다(쌍은 둘을 대고 줄 번호는 없다).
 pub fn parse_manifest(text: &str) -> Result<Vec<Row>, String> {
     let mut lines = text.split('\n');
     match lines.next() {
@@ -126,6 +186,7 @@ pub fn parse_manifest(text: &str) -> Result<Vec<Row>, String> {
         }
         rows.push(Row { path: path.into(), upstream: upstream.into(), bytes, sha256: sha256.into(), mode, kind });
     }
+    check_case_twins(rows.iter().map(|r| r.path.as_str())).map_err(|e| format!("path: {e}"))?;
     Ok(rows)
 }
 

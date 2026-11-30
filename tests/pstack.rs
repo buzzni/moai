@@ -92,6 +92,111 @@ fn a_path_that_leaves_the_tree_is_refused() {
     }
 }
 
+/// 풀 때 윈도에서 다른 뜻이 되는 마디(moai-gr0h) — 리눅스에서 푼 트리를 윈도가 못 읽거나 다른 파일로 읽는다.
+#[test]
+fn a_part_that_means_something_else_on_windows_is_refused() {
+    for bad in [
+        // 마디 안의 `:` — NTFS 대체 스트림
+        "pstack/a:b",
+        "pstack/skills:evil/SKILL.md",
+        "pstack/x.md:stream",
+        "a:",
+        // 예약 장치 이름 — 확장자가 있어도, 어느 대소문자여도
+        "pstack/CON",
+        "pstack/con",
+        "pstack/Nul.md",
+        "pstack/aux.tar.gz",
+        "pstack/PRN.txt",
+        "pstack/COM1",
+        "pstack/com9.md",
+        "pstack/COM0",
+        "pstack/lpt3.sh",
+        "pstack/LPT0",
+        "pstack/COM\u{b9}",
+        "pstack/CONIN$",
+        "pstack/conout$.txt",
+        "CON/x",
+        "pstack/CON/x.md",
+        // 끝의 점과 공백 — 윈도가 떼어 다른 이름이 된다
+        "pstack/x.",
+        "pstack/x ",
+        "pstack/x./y",
+        "pstack/dir /y",
+        "pstack/...",
+        // 윈도가 이름에 못 쓰는 글자
+        "pstack/a<b",
+        "pstack/a>b",
+        "pstack/a\"b",
+        "pstack/a|b",
+        "pstack/a?b",
+        "pstack/a*b",
+    ] {
+        assert!(check_path(bad).is_err(), "{bad:?}");
+    }
+    // 비슷해 보여도 장치 이름이 아닌 것은 선다.
+    for good in [
+        "pstack/console.md",
+        "pstack/CONFIG",
+        "pstack/com10",
+        "pstack/COM",
+        "pstack/lpt",
+        "pstack/auxiliary.md",
+        "pstack/nulled",
+        "pstack/.hidden",
+        "pstack/a.b.c",
+        "pstack/a b",
+        "pstack/skills/poteto-mode/scripts/watch-pr/watch-pr",
+    ] {
+        assert!(check_path(good).is_ok(), "{good:?}");
+    }
+}
+
+#[test]
+fn two_paths_that_differ_only_by_case_are_refused() {
+    use pstack::check_case_twins;
+    let err = check_case_twins(["pstack/README.md", "pstack/skills/x", "pstack/readme.md"]).unwrap_err();
+    assert!(err.contains("pstack/README.md") && err.contains("pstack/readme.md"), "{err}");
+    assert!(check_case_twins(["a/B", "A/b"]).is_err(), "a part higher up differs");
+    assert!(check_case_twins(["pstack/a", "pstack/b", "pstack/a.md"]).is_ok());
+    // 같은 경로가 두 번 들어와도 대소문자 쌍은 아니다 — 그것은 MANIFEST 의 `listed twice` 가 잡는다.
+    assert!(check_case_twins(["a", "a"]).is_ok());
+    assert!(check_case_twins(std::iter::empty()).is_ok());
+}
+
+#[test]
+fn a_manifest_with_a_case_twin_or_a_windows_name_is_refused() {
+    let head = format!("{}\n", pstack::HEADER);
+    let err = parse_manifest(&format!("{head}{}{}", row("pstack/Readme.md"), row("pstack/README.md"))).unwrap_err();
+    assert!(err.contains("differ only by case"), "{err}");
+    for bad in ["pstack/NUL", "pstack/a:b", "pstack/x."] {
+        assert!(parse_manifest(&format!("{head}{}", row(bad))).unwrap_err().contains("line 2"), "{bad}");
+    }
+}
+
+/// 덧붙임 훑기가 거르는 이름(moai-gr0h) — 편집기·OS 찌꺼기는 표와 캐시 열쇠에 들지 않는다.
+#[test]
+fn editor_and_os_leftovers_are_not_embedded() {
+    for junk in [
+        ".gitkeep",
+        ".DS_Store",
+        "Thumbs.db",
+        "desktop.ini",
+        "moai.md.swp",
+        ".moai.md.swp",
+        "x.swo",
+        "x.swx",
+        "moai.md~",
+        ".#moai.md",
+        "#moai.md#",
+        "._moai.md",
+    ] {
+        assert!(pstack::is_junk(junk), "{junk}");
+    }
+    for real in ["moai.md", "harness", ".gitignore", "swp", "a.swap", "#", "##", "notes#", "x~y", ".hidden"] {
+        assert!(!pstack::is_junk(real), "{real}");
+    }
+}
+
 fn row(path: &str) -> String {
     format!("{path}\t{path}\t3\t{}\t644\tembed\n", sha256_hex(b"abc"))
 }

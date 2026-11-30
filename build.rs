@@ -28,8 +28,8 @@ fn stop(why: String) -> ! {
     std::process::exit(1);
 }
 
-/// `dir` 아래의 파일을 `/` 로 이은 상대 경로와 함께 낸다 — 이름 차례. `.gitkeep` 은 빈 디렉터리를 git 에
-/// 세우려는 표식이라 품지 않는다.
+/// `dir` 아래의 파일을 `/` 로 이은 상대 경로와 함께 낸다 — 이름 차례. `.gitkeep`·편집기 스왑·`.DS_Store` 같은
+/// 찌꺼기(`pstack::is_junk`)는 품지 않는다 — 품으면 사람의 편집기 상태가 표와 캐시 열쇠(digest)에 든다.
 fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
     let mut names: Vec<_> = match fs::read_dir(dir) {
         Ok(rd) => rd.filter_map(Result::ok).collect(),
@@ -44,7 +44,7 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
         let kind = e.file_type().unwrap_or_else(|err| stop(format!("{}: {err}", e.path().display())));
         if kind.is_dir() {
             walk(&e.path(), &rel, out);
-        } else if name != ".gitkeep" {
+        } else if !pstack::is_junk(&name) {
             out.push((rel, e.path()));
         }
     }
@@ -111,6 +111,7 @@ fn pstack_table() {
         };
         slots.push(pstack::Slot { row, source: Some(abs(&file)) });
     }
+    pstack::check_case_twins(slots.iter().map(|s| s.row.path.as_str())).unwrap_or_else(|e| stop(e));
     let pairs: Vec<(&str, &str)> = slots.iter().map(|s| (s.row.path.as_str(), s.row.sha256.as_str())).collect();
     let digest = pstack::digest(&pin.commit, &pairs);
     let out = PathBuf::from(env::var("OUT_DIR").unwrap_or_else(|_| stop("OUT_DIR is not set".into())))
