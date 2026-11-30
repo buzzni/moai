@@ -468,7 +468,6 @@ struct Numbered {
 }
 
 /// `after:` 한 줄을 읽는다. 쉼표로 가른 낱말마다 번호(같은 에픽 안 몇 번째 이슈)나 id 다.
-#[allow(clippy::too_many_arguments)]
 fn after_line(
     rest: &str,
     line: usize,
@@ -508,18 +507,24 @@ const UNSET: usize = usize::MAX;
 /// 번호로 적은 막음을 첨자로 푼다 — 같은 에픽 안 몇 번째 이슈다. 없는 번호·제 자신·도는 막음은 줄 번호와 거절한다.
 ///
 /// **도는 막음은 계획 안에서만 생긴다** — 이미 선 줄은 새 줄을 가리킬 수 없으니 id 로 적은 것은 고리를 못 닫는다.
+///
+/// **번호가 없으면 고리를 안 찾는다** — 계획 안의 막음(`After::Draft`)은 번호에서만 나오므로 고리도 없다. `after:` 를 안
+/// 쓴 계획이 이 셈을 지나며 줄 수의 제곱을 걷지 않게 한다(리뷰: 8,000줄 계획의 읽기가 1.3초였다). 겹친 id 를 하나로
+/// 드는 것은 번호가 없어도 한다.
 fn resolve_numbers(out: &mut [Draft], numbered: &[Numbered], errors: &mut Vec<String>, lang: Lang) {
+    // 에픽마다 이슈 줄의 첨자 — 번호 하나를 풀 때마다 계획을 처음부터 다시 세지 않는다.
+    let mut issues_of: std::collections::BTreeMap<Option<usize>, Vec<usize>> = std::collections::BTreeMap::new();
+    for (i, d) in out.iter().enumerate().filter(|(_, d)| d.kind == Kind::Issue) {
+        issues_of.entry(d.epic).or_default().push(i);
+    }
     let mut lines: std::collections::BTreeMap<(usize, usize), usize> = std::collections::BTreeMap::new();
     for n in numbered {
         let at = n.line.to_string();
-        let target = out
-            .iter()
-            .enumerate()
-            .filter(|(_, d)| d.kind == Kind::Issue && d.epic == n.epic)
-            .map(|(i, _)| i)
-            .nth(n.nth - 1);
+        let target = issues_of.get(&n.epic).and_then(|v| v.get(n.nth - 1)).copied();
         match target {
-            None => errors.push(say_fill(say(lang, "draft.after_no_such"), &[("line", &at), ("n", &n.nth.to_string())])),
+            None => {
+                errors.push(say_fill(say(lang, "draft.after_no_such"), &[("line", &at), ("n", &n.nth.to_string())]))
+            }
             Some(t) if t == n.me => errors.push(say_fill(say(lang, "draft.after_self"), &[("line", &at)])),
             Some(t) => {
                 out[n.me].after[n.slot] = After::Draft(t);
@@ -537,20 +542,30 @@ fn resolve_numbers(out: &mut [Draft], numbered: &[Numbered], errors: &mut Vec<St
         }
         d.after = kept;
     }
+    if numbered.is_empty() {
+        return;
+    }
     // 고리 찾기 — 막음이 없는 초안부터 떼어 내고(칸 위상 정렬), 끝까지 못 뗀 초안이 고리에 든다. 그 고리의 첫
     // `after:` 줄 하나를 댄다: 고리 하나에 줄을 여럿 대면 고칠 곳이 여럿인 줄 안다.
-    let mut waits: Vec<usize> =
-        out.iter().map(|d| d.after.iter().filter(|a| matches!(a, After::Draft(_))).count()).collect();
+    // 거꾸로 선 지도(막는 초안 → 그것을 기다리는 초안)를 한 번 짓는다 — 떼어 낼 때마다 계획 전체를 훑으면 제곱이다.
+    let mut waits: Vec<usize> = vec![0; out.len()];
+    let mut waiting_on: Vec<Vec<usize>> = vec![Vec::new(); out.len()];
+    for (j, d) in out.iter().enumerate() {
+        for a in &d.after {
+            if let After::Draft(t) = a {
+                waits[j] += 1;
+                waiting_on[*t].push(j);
+            }
+        }
+    }
     let mut free: Vec<usize> = (0..out.len()).filter(|&i| waits[i] == 0).collect();
     let mut done = vec![false; out.len()];
     while let Some(i) = free.pop() {
         done[i] = true;
-        for (j, d) in out.iter().enumerate() {
-            if !done[j] && d.after.contains(&After::Draft(i)) {
-                waits[j] -= 1;
-                if waits[j] == 0 {
-                    free.push(j);
-                }
+        for &j in &waiting_on[i] {
+            waits[j] -= 1;
+            if waits[j] == 0 {
+                free.push(j);
             }
         }
     }
@@ -811,6 +826,27 @@ mod tests {
         d.blocked_by = vec!["엉뚱한 값".into()];
         assert_eq!(render(&epic, &[&d]), "# 에픽\n- 손으로 고친 막음\n");
         assert_eq!(lossy(&epic, &[&d]), vec!["x-aaaa.444"]);
+    }
+
+    /// **`after:` 없는 큰 계획은 막음 셈을 안 걷는다**(리뷰) — 풀 번호가 없으면 고리 찾기도 없다. 긴 사슬도 한 번에 푼다.
+    #[test]
+    fn long_plans_resolve_without_walking_the_plan_per_line() {
+        let n = 4000;
+        let flat: String = std::iter::once("# e\n".to_string()).chain((1..=n).map(|i| format!("- {i}\n"))).collect();
+        assert!(one(&flat).iter().all(|d| d.after.is_empty()));
+        // 번호가 없어도 겹친 id 는 하나로 든다.
+        assert_eq!(one("# e\n- a\n  after: moai-ab12, moai-ab12\n")[1].after, vec![After::Id("moai-ab12".into())]);
+        let chain: String = std::iter::once("# e\n".to_string())
+            .chain((1..=n).map(|i| match i {
+                1 => "- 1\n".to_string(),
+                _ => format!("- {i}\n  after: {}\n", i - 1),
+            }))
+            .collect();
+        let got = one(&chain);
+        assert_eq!(got[n].after, vec![After::Draft(n - 1)]);
+        // 고리는 여전히 잡는다 — 사슬의 머리가 꼬리를 기다리면 하나의 고리다.
+        let looped = parse(&chain.replacen("- 1\n", &format!("- 1\n  after: {n}\n"), 1)).unwrap_err();
+        assert_eq!(looped.matches("고리").count(), 1, "{looped}");
     }
 
     /// **줄 끝의 `@YYYY-MM-DD` 가 기한이다**(moai-ghkp.u1w) — 태그와 섞여 선다. `@` 뒤가 숫자일 때만
