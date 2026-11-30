@@ -1,6 +1,6 @@
 # Codex workers — shared rules
 
-The "Codex workers" section of `moai-tmux` or `moai-cmux` sends you here. The sections named below
+The "Codex workers" section of `moai-tmux`, `moai-cmux` or `moai-herdr` sends you here. The sections named below
 ("When a worker stalls", "What never happens") and the paste path are that skill's; `references/`
 paths are this skill's (`moai-supervise`).
 

@@ -1,6 +1,6 @@
 ---
 name: moai-herdr
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, to label a worker's pane, to clear its window and to put a message into it that SendMessage could not deliver, to notice a worker that waits on the person (a permission prompt, a question) and say which pane waits on what, and to open new worker panes once the person says yes. Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "label the pane", "clear the worker", "worker stalls", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, to label a worker's pane, to clear its window and to put a message into it that SendMessage could not deliver, to notice a worker that waits on the person (a permission prompt, a question) and say which pane waits on what, to open new worker panes once the person says yes, and to run a Codex worker in a pane of herdr's (find, open, clear, paste the assignment). Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "label the pane", "clear the worker", "worker stalls", "Codex worker", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
 ---
 
 # moai-herdr — the supervisor's eyes on the workers' herdr panes
@@ -20,7 +20,7 @@ pane acts on the pane the person has in front of them — so every command here 
 message does not arrive" — and writes onto a pane's label in one ("Label the pane"). It finds each
 worker's pane, says whether its input box is one that could be typed into, and opens new worker panes
 once the person says yes ("No idle worker left"). A worker that stalls is read, never typed to ("When a
-worker stalls"). Everywhere else, and for any pane that fails the empty-box check, tell the person what
+worker stalls"). A Codex worker's pane takes the same two kinds of typing ("Codex workers"). Everywhere else, and for any pane that fails the empty-box check, tell the person what
 you found.
 
 ## First, the version
@@ -37,8 +37,9 @@ person what it said, and go on as if this skill were not here.
 
 ## What never happens
 
-- **No headless run.** A worker you read is an ordinary interactive `claude` the person can see
-  and type into. Never `claude -p`, never a `--dangerously-*` flag, never `--permission-mode`
+- **No headless run.** A worker you read is an ordinary interactive `claude` (or, in "Codex
+  workers", `codex --model <codex>`) the person can see and type into. Never `claude -p`, never a
+  `--dangerously-*` flag, never `--permission-mode`
 - **Nothing is closed or stopped.** Never `pane close`, `tab close` or `workspace close`, never
   `server stop`, never `session stop` or `session delete`, never `herdr update`. A worker that is
   done stays open, and so does a pane you opened; closing either is the person's
@@ -55,10 +56,11 @@ person what it said, and go on as if this skill were not here.
   installing is theirs
 - **Never over the person's words.** If a worker's input box holds anything, it is not yours
 - **Never in their place.** A permission prompt or a question in a worker's pane is the person's to
-  answer — you read it and tell them; you press no key, `send-keys` included
+  answer — you read it and tell them; you press no key to answer it, `send-keys` included. The one Enter
+  of "Clear the Codex window" only submits the `/clear` you typed
 - **No polling of screens or sessions.** Every look below is one look. A second one comes after
-  your next step, as its own call — never a loop, never a `sleep`. The one background wait of "When a
-  worker stalls" is a single call that herdr itself holds open, not a poll
+  your next step, as its own call — never a loop, never a `sleep`. The background wait of "When a
+  worker stalls", one per worker, is a single call that herdr itself holds open, not a poll
 - **Only a worker's pane.** Never your own pane (`$HERDR_PANE_ID`), and never a pane of another
   repository. Your own pane is named in one place, to read its layout and split it in "No idle
   worker left"
@@ -104,7 +106,7 @@ Join the two on the id, and on nothing else:
 - The row whose pane is `$HERDR_PANE_ID` is your own
 
 `agent` should read `claude` for a worker pane; a pane whose `agent` is another program is not a
-worker of this skill. `agent_status` is herdr's own word for the pane's state — it has to agree with
+Claude worker of this skill (a Codex worker is found by "Codex workers", not by this value). `agent_status` is herdr's own word for the pane's state — it has to agree with
 `ListAgents` where a step of the supervisor asks for `idle`, and it is **not** the answer to the
 next section.
 
@@ -145,7 +147,8 @@ not type: tell the person which pane holds what.
 
 **Then do not type. Tell the person which pane holds what.** — that is the rule for a pane where one
 of the four fails. A pane where all four hold is one that could be typed into: only such a pane takes
-`agent prompt`, in "Clear a worker's window" and "When a message does not arrive" and nowhere else.
+`agent prompt`, in "Clear a worker's window" and "When a message does not arrive" and nowhere else —
+a Codex pane has its own checks, in "Codex workers".
 
 ## Label the pane
 
@@ -179,9 +182,10 @@ workspace: the names in their sidebar are theirs.
 
 ## Clear a worker's window
 
-Before you send a worker its next work, you may clear its window (`/clear`) yourself. If you
-labelled that pane ("Label the pane"), **take the label off first**: a pane that loses its pair
-after the clear can no longer be reached, and the label would stay on its border. Then all of these:
+Before you send a worker its next work, you may clear its window (`/clear`) yourself. Its report
+is checked (the first condition below), and if you labelled that pane ("Label the pane") the label
+comes off then — **take the label off first**, before you read anything below: a pane that loses its
+pair after the clear can no longer be reached, and the label would stay on its border. Then all of these:
 
 1. **Its report is checked** — the supervisor's 5 held all three checks and the
    `Report-checked:` note is written
@@ -238,9 +242,9 @@ and hands the worker the same work twice. Tell the person it waits for them inst
    still look once (3): the text may stand in the box
 3. As a separate call, look once: `herdr agent get <pane>` reads `working` — the worker took it.
    `blocked` is a worker that took it and waits on the person (a permission prompt, say): it went
-   in, so do not send it again. A turn short enough to be over already reads `done` or `idle` — or
-   that is the state from before herdr noticed the work, so look once more after your next step; then
-   the message stands in the conversation and not in the box:
+   in, so do not send it again. A turn short enough to be over already reads `done` or `idle`, and
+   those words are also the state from before herdr noticed the work — look once more after your
+   next step. Either way the message then stands in the conversation and not in the box:
 
        herdr pane read <pane> --source visible --format ansi --lines 30
 
@@ -278,8 +282,8 @@ asks for it.
 or by "When a message does not arrive" — look once as its own call with `herdr agent get <pane>`.
 A look right after the send can still read the state from before herdr noticed the work (`idle` or
 `done`): look once more after your next step, as its own call. If it reads `blocked`, the worker
-already waits on the person: look once as above and tell the person; start no wait, and once they say
-they answered, look once and start it only if it then reads `working`. Only when it reads `working`, start this with the Bash tool's `run_in_background` and a Bash `timeout`
+already waits on the person: look once as above and tell the person; start no wait. Only when it
+reads `working`, start this with the Bash tool's `run_in_background` and a Bash `timeout`
 of 3660000 (Bash ends a background command after 30 minutes unless told otherwise):
 
     herdr agent wait <pane> --until blocked --timeout 3600000
@@ -289,9 +293,15 @@ of 3660000 (Bash ends a background command after 30 minutes unless told otherwis
 again only if that worker still reads `working`. If it errors — the pane is gone — look once and tell
 the person.
 
+**A `blocked` return ends that wait, and the person's answer does not start another.** Once they say
+they answered — a second prompt in the same work must be noticed too — look once and, only if the pane
+then reads `working`, start the wait again with the same line. It is still one wait per worker, started
+only after the earlier one ended, and never a loop: a pane that still reads `blocked` is theirs, and
+you wait for them to say so.
+
 - **Only `--until blocked`.** A turn that ended (`idle`, `done`) is already `notify_when_idle`'s
-- **Never on a pane that reads `idle` or `done`** — that is why you look first. On one that already
-  reads `blocked` the wait returns at once, and that is the notice
+- **Never on a pane that reads `idle`, `done` or `blocked`** — that is why you look first. A wait on
+  one that already reads `blocked` would return at once with nothing new: the person is told already
 - **One wait per worker.** Before you start another for it, see that the earlier one ended. When
   that worker's report is checked (the supervisor's 5), stop any wait still running for it with
   `TaskStop`
@@ -348,3 +358,135 @@ pane (trusting the folder, say) is theirs to answer: tell them which pane it is.
 When all are open, look at `ListAgents` once more. The new row is a worker like any other (the
 supervisor's 2) — send to it as in 3. If it does not show yet, look once more after your next
 step, as its own call.
+
+## Codex workers
+
+A Codex worker is an interactive `codex` session in a herdr pane, not a Claude review subagent. Use
+this path when the assignment says `Worker: codex`. The Claude session map above has no Codex
+records: do not add them to it, do not pair them with `agent_session`, and do not try to resume
+them through `moai-recover`. Typing into its pane is the same two places as for a Claude worker —
+its window and its assignment — with the steps below.
+
+Read `../moai-supervise/references/codex-workers.md` for the shared Codex model and review rules.
+
+### Find the Codex pane
+
+Two reads name the candidates — the panes that stand in this repository:
+
+    git -C "<root>" worktree list --porcelain
+    herdr pane list | jq -r '.result.panes[] | [.pane_id, .cwd, .foreground_cwd] | @tsv'
+
+A pane is a candidate when its `cwd` or `foreground_cwd` is the root or a path the first line names
+after `worktree` (compare real paths), and it is not `$HERDR_PANE_ID` — your own pane is never one.
+Then, for each candidate, as its own read:
+
+    herdr pane process-info --pane <pane> | jq -r '.result.process_info.foreground_processes[] | [.pid, .cwd, (.argv | join(" "))] | @tsv'
+
+It is a Codex pane only when **exactly one** foreground process has a first `argv` word whose
+basename is `codex` — a full path ending in `/codex` counts — and that process's `cwd` is the root or
+a worktree the first read named. A host or child such as `codex-code-mode-host`, and an npm
+launcher `node …/bin/codex`, are not that process. herdr's own `agent` value for the pane is a hint
+read from the screen: it never makes a pane a Codex pane, and no pane is ruled out by it. A pane
+with none or several such processes is no candidate. Re-run both reads just before each input;
+never trust a tab title or an earlier pid.
+
+### Open a Codex worker
+
+Ask once before opening a pane — the question of "No idle worker left" covers it — and open only on
+their yes. Choose the direction and split as its steps 1 and 2 do, then start Codex in the new pane
+where that skill's step 3 starts Claude Code:
+
+    herdr agent start <name> --kind codex --pane <new-pane> -- --model <codex>
+
+`<codex>` is `codex` in `moai models --json`, the person's own choice. **Nothing else after
+`--`.** `<name>` is the next free `worker-<n>`, as there. If herdr refuses, or `agent start` gives
+up, open no more, close nothing and tell the person, as there. Read the new pane's start screen in a
+separate call — folder trust, hooks trust and any permission prompt are the person's to answer: tell
+them which pane shows it. The first assignment may go into a fresh box that passed the checks below.
+
+### Is the Codex input box empty
+
+    herdr pane get <pane>
+    herdr pane read <pane> --source visible --lines 40
+
+`pane get` must show `scroll.offset_from_bottom` `0`: a pane the person has scrolled up to read is
+theirs. herdr's `agent_status` is not the Codex idle test, as cmux's `surface.input_state` is not:
+it reads a pane's screen and sees no Codex draft, question or menu for certain, and herdr's own
+Codex integration is not installed on every machine.
+
+The lowest current composer starts with `›` (U+203A) and an ordinary space (U+0020).
+Its empty placeholder is `Ask Codex to do anything`. A past user message also starts with
+`›`: read the bottom input area, not any matching line in the conversation.
+
+The placeholder alone is not an idle box. During a response it can remain visible beside
+`Working` and a spinner; a past `Worked for …` is different. Do not type while a current
+response, draft (including continued lines), approval prompt, unanswered question, slash
+menu or work directory menu is visible. A cropped or contradictory screen is the person's:
+do not type; tell them which tab or pane and what could not be read.
+
+Codex is absent from the Claude session map. Just before typing, re-read the process list
+and check a live Codex PID: use cmux top's `cmux_process_pids`, tmux's `pane_pid` and
+its process tree, or herdr's `pane process-info` (its `argv`), with `ps -p <pid> -o args=`. Check the first executable's basename is
+`codex`; a truncated `comm` or a child such as `codex-code-mode-host` is not that proof, nor
+is an npm install's `node …/bin/codex` launcher — the native `codex` it starts is.
+Require that PID, a clear empty composer and the completed report checked by the supervisor
+(or a fresh startup screen before its first assignment) together. A shell under a dead
+Codex's old composer is not a box to send work into.
+
+cmux's `surface.input_state` can partly recognize Codex drafts and dialogs, and guards can
+refuse a paste. They can also leave stale lifecycle values, miss questions or menus, or read
+`empty` while Codex is working. Do not use that state as the Codex idle test and do not rely
+on a paste refusal to protect a draft: a fresh unregistered agent can accept text over it.
+If any check is unclear or any input is refused, do not type again; ask the person.
+
+### Clear the Codex window
+
+Only after `Report-checked:`. If you labelled that pane ("Label the pane"), take the label off first,
+before you read anything below. Then, just before typing, read the live Codex process and an empty box
+in that pane. Type the command text, and do not assume a newline is Enter:
+
+    herdr pane send-text <pane> '/clear'
+    herdr pane read <pane> --source visible --lines 40
+    herdr pane send-keys <pane> enter
+    herdr pane read <pane> --source visible --lines 40
+
+Each is its own call. A read right after the typing can still show the screen from before it —
+0.8.0 live: the first read had no `/clear` in it, the next one did. If it does, read once more after
+your next step, as its own call; do not type again. Before the Enter, the composer holds `/clear` and
+nothing else — if it does not, stop and tell the person. Never guess an Enter count: this one is the only key this skill
+presses. Require a fresh screen in the same cwd and an empty composer before assigning work. An
+unexpected menu, question or permission prompt belongs to the person: tell them which pane shows it,
+and read the screen again after they answer. If a command remains typed, a screen is cropped or herdr
+refuses any input, stop and tell the person. Do not resend the command or paste the work over it.
+
+### Paste the assignment
+
+Use the supervisor's `message()` assignment fields, with `<codex>` as the model in `Model:` (not a
+Claude model), plus `Worker: codex`. Replace the steps-file path in the first line with the
+**absolute** path to `references/worker-codex.md` beside the supervisor skill. The last line is
+`from: <supervisor name>`. If `.moai/config.toml` has `[supervise] extra_lines`, those lines go just
+before it — `moai -C "<root>" supervise message <id>` assembles the whole message with them, flags
+as its `--help` lists. Save the whole message in the scratchpad. Label the pane as "Label the pane"
+says, with the pane's agent name in herdr as `<worker>`. Paste only after you read the live process,
+its cwd and the empty box again, just before:
+
+    herdr agent prompt <pane> "$(cat <file>)"
+
+The whole text is one argument — herdr pastes it into the composer as one message and presses Enter
+once — with no `--` before it and no `--wait`, as "When a message does not arrive" says. If herdr
+refuses or errors, do not try again: tell the person what herdr said and which pane may hold the text
+unsent. If the paste went in and the work did not start, the message is already in the box: do not
+paste again.
+
+### Watch the epic for the Codex report
+
+Before sending, record the latest `journal[].ts` of `moai -C "<root>" show <epic> --json`
+(an empty journal uses `1970-01-01T00:00:00Z`). Arm a `Monitor` with
+`moai -C "<root>" watch <epic> --since <timestamp>`; it prints one JSON event containing
+`head`, `ts`, and a resumable `cursor`. It returns immediately for a matching existing
+note — `--since` is inclusive, so an event at the recorded timestamp may be a note you
+already handled: check it, and if so re-arm with its `cursor`. To continue, start the next monitor with `--cursor <cursor>`. Keep the cursor on
+expiry; identical notes in the same second are one event. A failed read is an alert.
+Watch the backlog until `Unfolded:`, then watch its new epic from the beginning. On
+`Decision needed:` ask the person, on `Review-ready:` start review, and on `report:`
+check the final report and write `Report-checked:`. Never poll the worker screen.

@@ -19,7 +19,7 @@ directory's slug and a `-` (2). Nobody registers and nobody is asked which windo
 The message you send is the whole assignment, and it names the file of the worker's steps,
 which the worker reads (3). A Codex worker's assignment also carries the repository's
 optional `[supervise] extra_lines` just before `from:` — `moai supervise message` inserts them
-(`moai-tmux`, `moai-cmux`).
+(`moai-tmux`, `moai-cmux`, `moai-herdr`).
 
 Five things about the messaging, one line each:
 
@@ -58,9 +58,10 @@ way (`moai skill install --with moai-cmux`); inside cmux without it, tell the pe
 line plants it, and carry on as if outside cmux.
 
 **Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set,
-`moai-herdr` gives you the same hands on the workers' herdr panes, at some of the same points: it finds a
+`moai-herdr` gives you the same hands on the workers' herdr panes, at the same five points: it finds a
 worker's pane from its session, opens new worker panes (2) once the person says yes, labels a pane as
-you send and delivers a message `SendMessage` could not (3), notices a worker that waits on the person (4), and clears a reported window (5). It needs herdr 0.8.0 or later and says so itself. Inside herdr in a cmux tab you are in herdr,
+you send and delivers a message `SendMessage` could not (3), notices a worker that waits on the person (4), and clears a reported window (5).
+It also runs a Codex worker in a herdr pane. It needs herdr 0.8.0 or later and says so itself. Inside herdr in a cmux tab you are in herdr,
 not cmux. `moai-herdr` is optional the same way (`moai skill install --with moai-herdr`); without it,
 tell the person that one line plants it, and carry on as if outside herdr.
 
