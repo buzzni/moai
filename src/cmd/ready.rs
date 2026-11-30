@@ -10,7 +10,7 @@ use crate::report;
 use crate::store::Repo;
 use crate::view;
 
-/// `limit` 은 `-n` 이다(moai-efoc) — **집을 것만 자른다.** `held`·`outside` 는 목록이 왜 짧은지를
+/// `limit` 은 `-n` 이다(moai-efoc) — **집을 것만 자른다**(pstack 의 쌓을 줄도 집을 것이다). `held`·`outside` 는 목록이 왜 짧은지를
 /// 대는 자리라 통째로 남는다: 그것까지 자르면 막힌 까닭이 앞 n 줄만 남아 도는 고리가 그 밖의
 /// 막음을 "없다" 로 읽는다.
 pub fn run(ctx: &Ctx, worktree: bool, limit: Option<usize>) -> R<Vec<String>> {
@@ -38,13 +38,16 @@ pub fn run(ctx: &Ctx, worktree: bool, limit: Option<usize>) -> R<Vec<String>> {
     let me = || asked.get_or_init(|| super::me_at(ctx, &repo.root)).as_ref();
     let judge = if picks.is_empty() && stacks.as_ref().is_none_or(|s| s.is_empty()) { None } else { me() };
     // 쌓을 줄도 내 것과 남의 것을 가른다 — 남의 줄은 규칙 5 대로 묻고 집는다. 사람을 모르면 가르지 않는다.
-    let stacks: Option<Vec<(report::Stack, Option<report::Owner>)>> =
+    let mut stacks: Option<Vec<(report::Stack, Option<report::Owner>)>> =
         stacks.map(|s| s.into_iter().map(|x| (x, judge.and_then(|me| report::owner(me, x.issue)))).collect());
     let (mut picks, mut others) = report::by_owner(picks, judge);
     // `ready` 의 차례는 `report::ready_in` 이 이미 세웠다 — 여기서는 끊기만 한다. 내 것이 아닌 줄도
     // 같은 `-n` 으로 자른다(사용자 결정) — 여러 사람이 쓰는 저장소에서 화면이 남의 일로 길어지지 않는다.
     let more = crate::query::cut(&mut picks, limit);
     let others_more = crate::query::cut(&mut others, limit);
+    // 쌓을 줄도 집을 것이라 같은 `-n` 으로 자른다(moai-bpz4 리뷰) — pstack 의 화면도 `-n` 을 주면 짧아야 한다. 머리의 셈은
+    // `others` 처럼 자른 것까지 센다.
+    let stack_more = stacks.as_mut().map_or(0, |s| crate::query::cut(s, limit));
     // 미뤄 둔 것·빈 묶음에 막혀 못 집는 것. 안 대면 `ready` 가 까닭 없이 빈다.
     let held = report::held(&load.issues, &repo.config);
     if ctx.json {
@@ -150,7 +153,7 @@ pub fn run(ctx: &Ctx, worktree: bool, limit: Option<usize>) -> R<Vec<String>> {
         from: repo.config.first_status(),
     };
     let mut out = view::ready(&picks, more, others, &report::epic_labels(&load.issues), &wip, &held, &focus, screen);
-    out.extend(view::stackable(stacks.as_deref().unwrap_or_default(), repo.config.naming, screen));
+    out.extend(view::stackable(stacks.as_deref().unwrap_or_default(), stack_more, repo.config.naming, screen));
     Ok(out)
 }
 

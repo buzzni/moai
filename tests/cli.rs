@@ -35541,6 +35541,19 @@ fn ready_names_stackable_work_only_under_pstack() {
     assert_eq!(got["stackable"], serde_json::json!([]));
     // 기본 규칙의 첫 출력과 같은 상태로 돌아왔으니, pstack 의 사람 화면도 쌓을 줄이 없으면 옛 화면과 같다.
     assert_eq!(ok_with(s.path(), &cfg, &["ready"]), default_human);
+
+    // `-n` 은 쌓을 줄도 자른다(리뷰) — 머리의 셈은 자른 것까지 세고, 꼬리가 나머지를 댄다.
+    let second = field(&ok_with(s.path(), &cfg, &["add", "둘째 자식", "--json"]), "id");
+    ok_with(s.path(), &cfg, &["link", &parent, "--blocks", &second]);
+    ok_with(s.path(), &cfg, &["mv", &parent, "in_progress"]);
+    let got: serde_json::Value = serde_json::from_str(&ok_with(s.path(), &cfg, &["ready", "--json"])).unwrap();
+    assert_eq!(got["stackable"].as_array().unwrap().len(), 2, "{got}");
+    let got: serde_json::Value =
+        serde_json::from_str(&ok_with(s.path(), &cfg, &["ready", "-n", "1", "--json"])).unwrap();
+    assert_eq!(got["stackable"].as_array().unwrap().len(), 1, "-n 이 쌓을 줄을 안 잘랐다: {got}");
+    let human = ok_with(s.path(), &cfg, &["ready", "-n", "1"]);
+    assert_eq!([&child, &second].iter().filter(|id| human.contains(id.as_str())).count(), 1, "{human}");
+    assert!(human.contains("2건") && human.contains("`moai ready`"), "{human}");
 }
 
 /// `moai split` 은 `moai writing` 과 같은 자로 읽는다 — 없으면 `default`, 틀린 값은 한 줄로 알리고 종료 0, 파일은

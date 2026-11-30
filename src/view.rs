@@ -1586,8 +1586,11 @@ pub fn prime_commands(lang: Lang) -> Vec<(&'static str, &'static str)> {
 
 /// `moai ready` 꼬리의 쌓을 줄(moai-bpz4.x1t) — pstack 규칙에서만 받는다. **없으면 아무것도 안 낸다**: 기본 규칙의 화면은
 /// 이 토막 전과 바이트째 같다. 글리프는 `^` 다 — 막혔지만 위에 쌓을 수 있다는 뜻이고, 고칠 것(`!`)이 아니다.
+///
+/// `more` 는 `-n` 에 잘려 `stacks` 에 없는 줄 수다 — [`ready`] 의 `more` 처럼 머리의 셈에 들고 꼬리에 한 줄로 선다.
 pub fn stackable(
     stacks: &[(crate::report::Stack, Option<crate::report::Owner>)],
+    more: usize,
     naming: crate::config::Naming,
     screen: Screen,
 ) -> Vec<String> {
@@ -1596,7 +1599,7 @@ pub fn stackable(
     }
     let lang = screen.lang;
     let mut out = vec![String::new()];
-    let said = fill(say(lang, "ready.stackable"), &[("n", &stacks.len().to_string())]);
+    let said = fill(say(lang, "ready.stackable"), &[("n", &(stacks.len() + more).to_string())]);
     out.push(format!("{} {}", paint(style::DIM, "^"), paint(style::DIM, &said)));
     let heads: Vec<(String, usize)> = stacks
         .iter()
@@ -1618,6 +1621,9 @@ pub fn stackable(
             .trim_end()
             .to_string(),
         );
+    }
+    if more > 0 {
+        out.push(format!("  {}", paint(style::DIM, &format!("{} — `moai ready`", more_of(more, lang)))));
     }
     out
 }
