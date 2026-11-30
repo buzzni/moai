@@ -637,251 +637,31 @@ read stdin, so either put the plan in a file and stream the body —
 `moai add --from plan.md --body -` — or keep the plan on stdin and pass the body as
 text — `moai add --from - --body '<text>'`."#;
 
+/// pstack 규칙의 감독 바퀴(moai-bpz4.e4d) — 감독 스킬 곁의 `references/supervise-pstack.md`. 기본 바퀴는 그대로 서고, 이
+/// 글은 걸음마다 달라지는 것만 적는다. 감독 본문의 "One round" 머리 한 단락이 `moai split --json` 을 읽고 이리 보낸다.
+///
+/// 글은 `src/pstack/guide/supervise.md` 에 있다 — `guide.rs` 밖이라 pstack 글을 고치는 일이 이 파일의 다른 자리와 안 부딪힌다.
+pub fn supervise_pstack() -> String {
+    include_str!("pstack/guide/supervise.md").to_string()
+}
+
+/// pstack 규칙의 일꾼 걸음(moai-bpz4.e4d) — 감독 스킬 곁의 `references/worker-pstack.md`. 감독의 메시지가 이 파일을 걸음
+/// 파일로 댄다. `references/worker.md` 의 규칙은 그대로 서고, 이 파일은 PR 하나를 끝까지 지는 걸음만 바꿔 적는다.
+///
+/// 글은 `src/pstack/guide/worker.md` 에 있다 — `guide.rs` 밖이라 pstack 글을 고치는 일이 이 파일의 다른 자리와 안 부딪힌다.
+pub fn worker_pstack() -> String {
+    include_str!("pstack/guide/worker.md").to_string()
+}
+
 /// pstack 규칙의 계획 글(moai-bpz4.zuh) — `moai` 스킬 곁의 `references/split-pstack.md`. `[split] rule = "pstack"` 일 때만
 /// 읽힌다: 갈래 3([`FORKS`])과 `/moai-plan` 이 이 파일로 보낸다. 기본 규칙의 글은 그대로다.
 ///
 /// Lauren Tan 의 pstack(Cursor `pstack` 플러그인의 multi-phase plan·sequence-verifiable-units)을 moai 의 낱말로 옮겼다 —
 /// 계획 파일 대신 에픽과 멤버, 의존 그래프 대신 `after:` 줄(`blocked_by`), 체크박스 대신 멤버 본문의 검증 절.
-const SPLIT_PSTACK: &str = r#"# Splitting by the pstack rule
-
-Read this when `moai split --json` says `"rule": "pstack"`. It replaces fork 3's "one epic
-plus three to seven issues" in `references/commands.md`; asking the person once, the
-running milestone and the deadline stand as fork 3 says. The rule follows Lauren Tan's
-pstack: **one pull request is one change with its own evidence.**
-
-## The unit
-
-- **One member is one pull request** — one change a reviewer can check on its own, with
-  its own evidence. A member that needs two unrelated proofs is two members.
-- **The epic is the program** — why these changes land together and in what order.
-  There is no count to hit: as many members as there are separately verifiable changes.
-- **Skip the plan** when the change is one or two files with an obvious approach: say
-  so and make one issue.
-- Settle an open question with a quick prototype before planning. Ask the person only
-  what no run can settle — a product or preference call.
-
-## Order and the dependency graph
-
-- Write the members in **landing order** — the order they merge.
-- Under a member that builds on another, put an `after:` line: the number of the issue
-  it waits on in the same epic (1 is the first) or an existing id. It becomes
-  `blocked_by`.
-- **A member with no `after:` is independent.** It branches from the base branch and
-  lands on its own, side by side with the others.
-- **A member with one `after:` stacks** on that issue's branch. It can start once that
-  issue is picked up — `moai ready --json` lists it under `stackable` with the parent in
-  `on` — and it lands after the parent.
-- **A member with two or more `after:` targets does not stack**, even once all but one
-  have landed: the remaining parent's branch may predate the others. It waits until
-  every target has landed, then branches from the base branch like an independent one.
-- Draw an edge only where the code builds on the other change, not to impose an order
-  you merely prefer. Each edge serialises work.
-- Two members that would edit the same file without building on each other become one
-  member or get an `after:` — otherwise they collide at merge.
-
-```sh
-moai add --from plan.md --body - <<'EPIC'
-<the epic body below>
-EPIC
-```
-
-with `plan.md`:
-
-```
-# Snapshot recovery
-- [p1] write the snapshot atomically
-- [p1] recover a truncated last line
-  after: 1
-- [p2] report recovered lines in status
-  after: 2
-- [p2] document the snapshot format
-```
-
-## The epic body
-
-Besides the usual sections, open with the members in landing order and the graph in
-one list — which are independent, which stack on which, and the files each may touch.
-Name the **review-gated** members (below) and what stays unproven after the last one
-lands.
-
-## Each member's body
-
-Pass the bodies separately (`moai edit <member> -b -`). Each has these sections:
-
-- **Depends on** — the `after:` targets and what it builds on in them; `none` for an
-  independent member.
-- **Files** — the files it may touch. Members that run side by side share none.
-- **The change** — the one change it builds.
-- **What you will see** — the observable result once it lands.
-- **Verification** — three boxes. A member is verified only when all three are ticked:
-  - `- [ ] unit` — the tests that prove it.
-  - `- [ ] live` — drive the real surface (the CLI, the screen, the API) through a
-    concrete scenario with a pass predicate. Tests alone are not enough.
-  - `- [ ] perf` — the metric, the probe, the baseline measured on the base branch first
-    and the number that fails; `n/a: <why>` when nothing measurable moves.
-- **Review-gated** — `yes` when the change alters an interaction a person uses; it then
-  waits for the person's review before it lands. Otherwise `no`.
-"#;
-
-/// pstack 규칙의 감독 바퀴(moai-bpz4.e4d) — 감독 스킬 곁의 `references/supervise-pstack.md`. 기본 바퀴는 그대로 서고, 이
-/// 글은 걸음마다 달라지는 것만 적는다. 감독 본문의 "One round" 머리 한 단락이 `moai split --json` 을 읽고 이리 보낸다.
-const SUPERVISE_PSTACK: &str = r#"# A round under the pstack rule
-
-Read this when `moai split --json` says `"rule": "pstack"`. The round in `SKILL.md`
-stands — reclaim, pick, raise, send, check — with these changes.
-
-- **The unit is a member issue, not an epic.** You send one worker per member. The epic
-  is the program and closes with its last member. Measure each member's role and model
-  alone in 2-1; a member is not lifted by its siblings.
-- **Unfold for pstack.** When you unfold a backlog (2-2), add two lines under `Writing:`
-  in the unfolding brief — `Split: pstack` and `Read <split reference> and split by it.`,
-  where `<split reference>` is the absolute path of the `moai` skill's
-  `references/split-pstack.md`. Members then come back as pull requests in landing
-  order, with `after:` lines for the dependency graph.
-- **Pick from `moai ready --json`.** A `ready` row is an independent unit: send it with
-  `Base branch:` the base branch you chose for the round and `Stacked on: none`. A
-  `stackable` row waits on one picked-up parent: send it with the same `Base branch:`
-  and `Stacked on: <on>` once the parent has a `Verified:` note — before that its
-  branch holds nothing to build on. The child is then built while the parent waits to
-  land. A row that is in neither list is not sent.
-- **Fan out across seams.** Units whose bodies name the same files do not run side by
-  side; hold one back for the next round, as you do for backlog.
-- **The message** is message 3 with its first line replaced, and one line added right
-  after `Base branch:`:
-
-      You are handed issue <id> — <title> — under the pstack rule. Read <worker steps> and follow it.
-      Stacked on: <parent id | none>
-
-  `<worker steps>` is the absolute path of `references/worker-pstack.md` beside this
-  file.
-- **Check the report** (5) against the unit: a `Verified:` note whose patch id matches
-  the head that landed, and either the merge on the base branch or an open pull request
-  with the unit in `review`. A `waiting: <parent>` report means the parent was not
-  verified, or had not landed, yet; send the unit again after the parent's worker
-  reports. A `waiting: review` report is a review-gated unit ready to land: show
-  the person `git diff <base branch>...worktree-<id>` and ask. On a yes, send it again
-  with `Reviewed by: <who said yes>` right after `Stacked on:`.
-- **Land bottom-up.** A child never lands before its parent. When a parent lands, tell
-  the worker holding its child to restack onto the base branch, or send the child again
-  if that worker has finished.
-- **No epic-end review.** Each unit was verified by an agent that did not write it.
-"#;
-
-/// pstack 규칙의 일꾼 걸음(moai-bpz4.e4d) — 감독 스킬 곁의 `references/worker-pstack.md`. 감독의 메시지가 이 파일을 걸음
-/// 파일로 댄다. `references/worker.md` 의 규칙은 그대로 서고, 이 파일은 PR 하나를 끝까지 지는 걸음만 바꿔 적는다.
-const WORKER_PSTACK: &str = r#"# One pull request under the pstack rule
-
-The supervisor sent you one member issue, not an epic, because `moai split --json` says
-`pstack`. You carry that one change from its branch to its landing. Read
-`references/worker.md` beside this file first: its rules hold unless a step below
-replaces them — "Stay in the root", the tracker you edit is the root's (4-1), tmux tests
-(4-2), files the work beside you holds (4-3), the model line (9-1), `Next:` (11) and
-the report (12). The steps below replace its 1–3 and 5–10. `<unit>` is your member and
-`<epic>` its epic.
-
-The message carries `Base branch:` and `Stacked on:`. With `Stacked on: none` you branch
-from the base branch and land on it. With `Stacked on: <parent>` you branch from the
-parent's branch, `worktree-<parent>`, and land after the parent.
-
-**Sent again.** A unit that stopped on `waiting:` comes back with the same lines, plus
-`Reviewed by:` after a review. Do not start over. Stopped at step 2, it is still
-`in_progress`: go on from step 2. Stopped at step 7, its worktree, commits and
-`Verified:` note stand: move it back with `moai -C "<root>" mv <unit> in_progress --from
-review` and go on from step 6.
-
-1. Pick it up in the root and read it:
-
-       moai -C "<root>" mv <unit> in_progress --from todo
-       moai -C "<root>" show <unit>
-
-   Its body is your bar: `Depends on`, `Files`, `The change`, `What you will see`,
-   `Verification` and `Review-gated`. Touch only the files it names. A change outside
-   them is a new member of `<epic>` with an `after:` edge, not a quiet widening.
-2. Raise your worktree from the branch the message names:
-
-       git -C "<root>" worktree add -b worktree-<unit> "<root>/.worktrees/<unit>" <branch>
-
-   `<branch>` is the base branch, or `worktree-<parent>` when stacked. Stack only on a
-   built parent: if the branch is not there yet, or `moai -C "<root>" show <parent>`
-   has no `Verified:` note, report `waiting: <parent>` and stop.
-3. Build the one change in small commits that each pass the repository's tests, with
-   `<unit>` in every subject. Deliver in the order that proves it — the failing test
-   first, then the fix.
-4. Tick the boxes yourself, with evidence, one note each:
-
-       moai -C "<root>" note <unit> 'Verification: unit — <what ran and its result>'
-       moai -C "<root>" note <unit> 'Verification: live — <scenario, pass predicate, what you saw>'
-       moai -C "<root>" note <unit> 'Verification: perf — <metric: base value → new value>'
-
-   Write `n/a: <why>` after `perf —` when nothing measurable moves. Tests alone are not
-   the live box: drive the real surface (the CLI, the screen, the API) through the
-   scenario the body names.
-5. Have it verified by an agent that did not write it. Create and pick up the review
-   issue (hook rule 3):
-
-       moai -C "<root>" add 'review — <unit>' -t review --parent <unit> -b '<angle>'
-       moai -C "<root>" mv <review id> in_progress --from todo
-
-   Fill "The review brief" in `references/worker.md` for this unit's diff alone —
-   `git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD` — and raise it as a fresh
-   subagent on the `review` model from `moai models --json`. Its answer must start with
-   `Model ran:` and its real model name, and end in a verdict: `PASS`, `PASS+NOTES` or
-   `FAIL`. Record the verdict on the unit with the head
-   it covers and that head's patch id:
-
-       git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD | git patch-id --verbatim
-       moai -C "<root>" note <unit> 'Verified: <verdict> <head sha> patch-id <patch id>'
-
-   `--verbatim` keeps whitespace, so a whitespace-only fix changes the id (git older than
-   2.39 lacks it: use `--stable` and say so in the note). On `FAIL`, fix it in a separate
-   `fix:` commit and verify again with a new subagent.
-   A problem the base already has does not block: note it in one line and go on.
-   Close the review issue with your decision, as hook rule 3 says.
-6. Restack when the parent moves. If `Stacked on:` names a parent whose head changed
-   after you branched, move your commits onto it:
-
-       git -C "<root>/.worktrees/<unit>" rebase --onto worktree-<parent> <old parent head>
-
-   Take the patch id again. The same id keeps the verdict; a different id needs one new
-   verifier (5) before the unit lands.
-7. Land bottom-up. A stacked unit lands only after its parent has landed on the base
-   branch; then restack it onto the base branch (6, with the base branch in place of
-   the parent) and land it.
-   - **When the repository lands work through pull requests** — `gh repo view` resolves
-     it and the person lands work that way — push the branch and open a pull request
-     against its base, ready for review, never a draft. A stacked unit's pull request
-     targets `worktree-<parent>` until the parent lands, then the base branch. Move the
-     unit to `review` (`moai -C "<root>" mv <unit> review --from in_progress`). Landing
-     is the person's, and a review-gated unit waits for their review.
-   - **Otherwise** merge it from the root into the base branch with `--no-ff`, as
-     `references/worker.md` step 8 does, then remove the worktree and branch as its
-     step 9 does. A stacked unit first checks that its parent landed:
-     `moai -C "<root>" show <parent> --json` says `done`. Until then its branch carries
-     the parent's commits, and merging it would land them unverified — move the unit
-     to `review`, note `Next: land after <parent>`, report `waiting: <parent>` and stop.
-     A review-gated unit lands only after the person reviewed it, and the message says
-     so with a `Reviewed by:` line. Without it, move the unit to `review`, note
-     `Next: land after the person reviews worktree-<unit>`, report `waiting: review`
-     and stop.
-8. Close only what landed on the base branch — `moai -C "<root>" mv <unit> done` — never
-   a unit whose pull request is still open. Then write the model line (9-1 — a subagent
-   worker skips it and names its model in the report) and `Next:` (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull
-   request.
-"#;
-
-/// [`SUPERVISE_PSTACK`] — 감독 스킬이 `references/supervise-pstack.md` 로 심는다.
-pub fn supervise_pstack() -> String {
-    SUPERVISE_PSTACK.to_string()
-}
-
-/// [`WORKER_PSTACK`] — 감독 스킬이 `references/worker-pstack.md` 로 심는다.
-pub fn worker_pstack() -> String {
-    WORKER_PSTACK.to_string()
-}
-
-/// [`SPLIT_PSTACK`] — `moai` 스킬이 `references/split-pstack.md` 로 심는다.
+///
+/// 글은 `src/pstack/guide/split.md` 에 있다 — `guide.rs` 밖이라 pstack 글을 고치는 일이 이 파일의 다른 자리와 안 부딪힌다.
 pub fn split_pstack() -> String {
-    SPLIT_PSTACK.to_string()
+    include_str!("pstack/guide/split.md").to_string()
 }
 
 /// 에이전트가 이슈에 적는 글의 모양(moai-j8aq). **권고다** — 어겨도 아무것도 막히지 않는다.
