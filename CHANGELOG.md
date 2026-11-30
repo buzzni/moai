@@ -12,6 +12,12 @@ does not commit and it does not tag — see `CONTRIBUTING.md`.
 
 ## [Unreleased]
 
+### Added
+
+- A split rule picks how agents split and carry work: `[split] rule = "default"` (one epic of three to seven issues, one worktree and one review per epic — what moai did before) or `"pstack"`, after Lauren Tan's pstack (one issue is one pull request, planned in landing order with a dependency graph, verified by an agent that did not write it, stacked on its parent's branch and landed bottom-up). Set it in your user config; a repository may recommend one in `.moai/config.toml`, and your setting wins. `moai split` shows the effective rule and where it came from. The `moai` and supervisor skills plant `references/split-pstack.md`, `references/supervise-pstack.md` and `references/worker-pstack.md` and read them only under `pstack`; the AGENTS block is unchanged. (moai-bpz4.8av, moai-bpz4.zuh, moai-bpz4.e4d)
+- A plan for `moai add --from` and `moai backlog promote --from` takes an `after:` line under an issue — the number of an issue in the same epic or an existing id — and writes it as that issue's `blocked_by`. Missing numbers, self-waits, circles, unknown ids and backlog items are refused with the line number before anything is written; `--dry-run` shows the graph and its JSON carries `drafts[].after`. `moai show <epic> --as-plan` now writes members' blockers back as `after:` lines. (moai-bpz4.87g)
+- Under the `pstack` rule, `moai ready` lists, apart from what you can pick, the rows whose one open blocker is an issue someone has picked up and that can start on that issue's branch; `--json` carries them under `stackable` with the parent in `on`. Under the default rule the output is unchanged. (moai-bpz4.x1t)
+
 ## [1.5.0] - 2026-11-18
 
 ### Added
