@@ -1,6 +1,7 @@
 //! 바이너리가 품은 upstream pstack 의 사본과 moai 의 덧붙임(moai-usre.2tn).
 //!
-//! 이 모듈이 **읽기만** 한다 — 디스크에 푸는 것은 [`cache`] 한 곳이다(moai-usre.r4e).
+//! 이 모듈이 **읽기만** 한다 — 디스크에 푸는 것은 [`cache`] 한 곳이고, 무거운 파일을 받아 오는 것은 [`fetch`] 한 곳이다
+//! (moai-usre.r4e·moai-usre.4z5).
 //!
 //! 표는 `build.rs` 가 `vendor/cursor-plugins/MANIFEST.tsv` 의 `embed` 줄과 `src/pstack/overlay/**` 에서 짓는다
 //! (`build/pstack.rs`). 여기는 그 표를 **읽기만 한다** — 이름을 표의 줄로 풀고, 줄의 바이트를 건넨다.
@@ -9,6 +10,7 @@
 //! ·`pstack\..\x` 는 표에 없는 이름일 뿐이다. 디스크에 아무것도 안 쓰고 트래커도 안 연다.
 
 pub mod cache;
+pub mod fetch;
 
 use std::cmp::min;
 
@@ -184,16 +186,10 @@ pub fn locate(arg: &str) -> Result<Spot, Vec<String>> {
         .ok_or_else(|| similar(arg))
 }
 
-/// `dir/` 아래의 `cache` 줄들 — 아직 풀어 둘 수 없는(받기 전의) 파일. 경로 차례다.
-pub fn cache_rows_under(dir: &str) -> Vec<&'static str> {
+/// `dir/` 아래의 `cache` 줄들 — 처음 쓸 때 받아 오는 파일. 경로 차례다.
+pub fn cache_rows_under(dir: &str) -> Vec<&'static Entry> {
     let head = format!("{dir}/");
-    ENTRIES.iter().filter(|e| e.kind == Kind::Cache && e.path.starts_with(&head)).map(|e| e.path).collect()
-}
-
-/// `dir/` 아래 줄의 수 — 그 디렉터리가 `cache` 줄만 들었는지(`cache_rows_under` 와 같으면 그렇다) 가리는 데 쓴다.
-pub fn rows_under(dir: &str) -> usize {
-    let head = format!("{dir}/");
-    ENTRIES.iter().filter(|e| e.path.starts_with(&head)).count()
+    ENTRIES.iter().filter(|e| e.kind == Kind::Cache && e.path.starts_with(&head)).collect()
 }
 
 /// `ls` 의 머리 — 인자를 트리 경로의 머리로도, `pstack/` 아래 몇 군데의 머리로도 본다. 머리가 없으면 전부.
