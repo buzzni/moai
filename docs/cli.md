@@ -4791,13 +4791,13 @@ Options:
   MOAI_PSTACK_URL replaces that base, for a mirror. A file whose sha256 is not
   the manifest's, or that is longer than its bytes, is dropped and never
   stands in the tree. A line on stderr says what is being fetched, and when
-  something could not be, one Skipped: line gives the count and the first
-  reason; the exit is still 0 and the path is still printed, so a run offline
-  goes on. Call it again and only what is missing is asked for. A path with no
-  name fetches nothing. After a fetch, show prints the file from the tree,
-  checked against its sha256. --json gives {root, pstack, path, commit,
-  digest, wrote, written, fetched, skipped: [{path, why}]}. Without a cache
-  directory it stops with a reason.
+  something could not be, one Skipped: line gives the first reason (and the
+  number of files when there are several); the exit is still 0 and the path
+  is still printed, so a run offline goes on. Call it again and only what is
+  missing is asked for. A path with no name fetches nothing. After a fetch,
+  show prints the file from the tree, checked against its sha256. --json
+  gives {root, pstack, path, commit, digest, wrote, written, fetched, skipped:
+  [{path, why}]}. Without a cache directory it stops with a reason.
 ```
 
 ## `moai pstack ls`

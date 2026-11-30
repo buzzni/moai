@@ -46,6 +46,10 @@ fn run(dir: &Path, args: &[&str]) -> Output {
         .env("MOAI_CONFIG", dir.join("no-such-config.toml"))
         .env("MOAI_LANG", "en")
         .env("NO_COLOR", "1")
+        // `ls` 는 받아 둔 파일이 있나 캐시를 읽는다 — 사람의 `~/.cache` 를 읽지 않게 없는 자리로 돌린다.
+        .env("XDG_CACHE_HOME", dir.join("no-such-cache"))
+        .env("HOME", dir.join("no-such-home"))
+        .env("USERPROFILE", dir.join("no-such-home"))
         .output()
         .expect("moai 를 실행하지 못했다")
 }

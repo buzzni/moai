@@ -13,9 +13,11 @@
 //! `User-Agent` 는 `moai/<판>` 하나고 개인 정보를 싣지 않는다. 프록시·사내 망은 `ureq` 의 기본을 따르고 설정을 더하지 않는다.
 //! `https` 로 나간 부름이 평문으로 내려가는 것은 그 길의 문이 막는다.
 //!
-//! **망이 안 닿으면 건너뛴다**(사람의 결정). 한 파일의 실패는 그 파일만 `skipped` 에 세고 나머지는 계속 받지만, **망 자체의
-//! 실패**(이름을 못 풀거나 못 붙거나 시간이 다 됐거나 TLS 가 안 서거나 부름 수를 다 태웠을 때)는 남은 파일을 시도하지 않고
-//! 같은 까닭으로 건너뛴다 — 안 닿는 망에서 490 파일이 하나씩 시간 끝을 기다리지 않게. 받은 것은 두고, 다시 부르면 빠진 것만 받는다.
+//! **망이 안 닿으면 건너뛴다**(사람의 결정). 한 파일의 실패는 그 파일만 `skipped` 에 세고 나머지는 계속 받는다. 그러나 **망 쪽의
+//! 실패**(못 붙음·소켓 끊김·시간 초과·TLS·부름 수 초과, 5xx 를 다시 청해도 안 풀림)가 **아무 성공도 없이 [`TRIP`] 번 이어지면**
+//! 남은 파일을 시도하지 않고 같은 까닭으로 건너뛴다 — 안 닿는 망에서 490 파일이 하나씩 시간 끝을 기다리지 않게. 한 번의 끊김(낡은
+//! 연결·한 파일의 403)으로는 서지 않는다: 성공이나 서버의 답(404·sha256 불일치)이 오면 셈이 처음으로 돌아간다. 받은 것은 두고,
+//! 다시 부르면 빠진 것만 받는다.
 //!
 //! 트래커가 아니다 — `store::with_write` 와 무관하고 `.moai` 를 열지 않는다. 이 모듈이 부르는 쪽은 [`crate::cmd`] 의 `pstack path` 하나다.
 
@@ -35,9 +37,12 @@ pub const ENV_BASE: &str = "MOAI_PSTACK_URL";
 /// 동시에 받는 파일 수.
 const WORKERS: usize = 8;
 
-/// 파일 하나를 받는 데 기다리는 상한 — 머리부터 몸까지 통째로 잰다. 가장 큰 파일이 0.45MB 라 넉넉하고, 안 붙는 망은
-/// 이 시간 안에 끊는다.
-const TIMEOUT: Duration = Duration::from_secs(30);
+/// 파일 하나를 받는 데 기다리는 상한 — 머리부터 몸까지 통째로 잰다. 가장 큰 파일이 0.45MB 라 7KB/s 만 나도 되고, 안 붙는 망은
+/// 이 시간 안에 끊는다([`TRIP`] 번이 한꺼번에 시간을 다 쓰니 첫 부름이 이 상한 하나로 선다).
+const TIMEOUT: Duration = Duration::from_secs(60);
+
+/// 성공 없이 망 쪽 실패가 이만큼 이어지면 남은 파일을 건너뛴다 — 동시에 받는 수와 같아, 일꾼이 한 번씩 다 실패한 때다.
+const TRIP: usize = WORKERS;
 
 /// 이번에 쓸 원천 — `MOAI_PSTACK_URL` 이 비지 않았으면 그것(끝의 `/` 는 뗀다), 아니면 [`DEFAULT_BASE`].
 pub fn base_from(env: Option<String>) -> String {
@@ -108,6 +113,8 @@ fn failure(w: &latest::Why) -> Failure {
         // `fetch_with` 가 읽는 것은 바이트뿐이라 이 갈래는 우리가 건 상한에 걸린 것이다.
         Trouble::Garbled => "the response is larger than the manifest says".to_owned(),
         _ if said.is_empty() => w.kind.name().to_owned(),
+        // `said` 가 이미 `http status: 503` 이라 갈래 이름을 또 붙이면 `http: http status` 가 된다.
+        Trouble::Http => said,
         _ => format!("{}: {said}", w.kind.name()),
     };
     let host = matches!(w.kind, Trouble::Offline | Trouble::Timeout | Trouble::Tls | Trouble::RateLimited);
@@ -141,7 +148,8 @@ fn one(agent: &ureq::Agent, e: &Entry, root: &Path, base: &str) -> Result<(), Fa
                 tries += 1;
                 std::thread::sleep(BACKOFF * tries);
             }
-            Err(w) => return Err(failure(&w)),
+            // 다시 청해도 5xx 면 서버나 길 위의 프록시 쪽 문제라 망 쪽 실패로 센다([`TRIP`]).
+            Err(w) => return Err(Failure { host: failure(&w).host || is_server_hiccup(&w), ..failure(&w) }),
         }
     };
     if cache::sha256_hex(&bytes) != e.sha256 {
@@ -156,6 +164,8 @@ pub fn fetch(entries: &[&'static Entry], root: &Path, base: &str) -> Report {
     let next = AtomicUsize::new(0);
     // 망 자체가 안 될 때 처음 만난 까닭 — 이 뒤로는 시도하지 않는다.
     let down: Mutex<Option<String>> = Mutex::new(None);
+    // 성공 없이 이어진 망 쪽 실패의 수.
+    let streak = AtomicUsize::new(0);
     let done: Mutex<Vec<(&'static Entry, Result<(), String>)>> = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..WORKERS.min(entries.len()) {
@@ -166,12 +176,17 @@ pub fn fetch(entries: &[&'static Entry], root: &Path, base: &str) -> Report {
                     let stopped = down.lock().unwrap_or_else(|p| p.into_inner()).clone();
                     let result = match stopped {
                         Some(why) => Err(why),
-                        None => one(&agent, e, root, base).map_err(|f| {
-                            if f.host {
-                                down.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(|| f.why.clone());
-                            }
-                            f.why
-                        }),
+                        None => {
+                            one(&agent, e, root, base).inspect(|()| streak.store(0, Ordering::Relaxed)).map_err(|f| {
+                                if !f.host {
+                                    // 서버가 답했으니 망은 산다.
+                                    streak.store(0, Ordering::Relaxed);
+                                } else if streak.fetch_add(1, Ordering::Relaxed) + 1 >= TRIP {
+                                    down.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(|| f.why.clone());
+                                }
+                                f.why
+                            })
+                        }
                     };
                     done.lock().unwrap_or_else(|p| p.into_inner()).push((e, result));
                 }
@@ -215,6 +230,11 @@ mod tests {
 
         /// 처음 `flaky` 번의 요청에 503 을 내는 서버 — 서버가 잠깐 못 낸 답을 흉내 낸다.
         fn start_flaky(files: HashMap<String, Vec<u8>>, flaky: usize) -> Server {
+            Server::start_with(files, flaky, 503)
+        }
+
+        /// 처음 `flaky` 번의 요청에 `status` 로 답한다 — `0` 이면 아무것도 안 쓰고 연결을 끊는다.
+        fn start_with(files: HashMap<String, Vec<u8>>, flaky: usize, status: u16) -> Server {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let addr = listener.local_addr().unwrap();
             let seen = Arc::new(Mutex::new(Vec::new()));
@@ -229,7 +249,7 @@ mod tests {
                     }
                     let Ok(conn) = conn else { continue };
                     let (files, seen, left) = (files.clone(), seen2.clone(), left.clone());
-                    std::thread::spawn(move || serve(conn, &files, &seen, &left));
+                    std::thread::spawn(move || serve(conn, &files, &seen, &left, status));
                 }
             });
             Server { addr, seen, stop }
@@ -251,7 +271,13 @@ mod tests {
         }
     }
 
-    fn serve(conn: TcpStream, files: &HashMap<String, Vec<u8>>, seen: &Mutex<Vec<String>>, flaky: &AtomicUsize) {
+    fn serve(
+        conn: TcpStream,
+        files: &HashMap<String, Vec<u8>>,
+        seen: &Mutex<Vec<String>>,
+        flaky: &AtomicUsize,
+        status: u16,
+    ) {
         let mut reader = BufReader::new(conn.try_clone().unwrap());
         let mut head = String::new();
         if reader.read_line(&mut head).unwrap_or(0) == 0 {
@@ -267,13 +293,16 @@ mod tests {
         seen.lock().unwrap().push(path.clone());
         let mut conn = conn;
         let hiccup = flaky.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok();
+        if hiccup && status == 0 {
+            return; // 답 없이 끊는다 — 두 손잡이를 다 놓아 연결이 닫힌다.
+        }
         let _ = match files.get(&path).filter(|_| !hiccup) {
             Some(body) => {
                 let _ = write!(conn, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
                 conn.write_all(body)
             }
             None if hiccup => {
-                write!(conn, "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                write!(conn, "HTTP/1.1 {status} Hiccup\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             }
             None => write!(conn, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),
         };
@@ -417,7 +446,7 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_port_skips_everything_with_one_reason_and_stops_trying() {
+    fn a_closed_port_skips_everything_with_one_reason() {
         let scratch = Scratch::new("pstack-fetch");
         let (rows, _server, _) = fixture();
         // 닫힌 포트 — 잡았다 놓은 자리.
@@ -579,5 +608,54 @@ mod tests {
         assert_eq!(got.skipped.len(), 1);
         assert!(got.skipped[0].1.contains("503"), "{:?}", got.skipped);
         assert_eq!(server.requests().len(), 1 + RETRIES as usize);
+    }
+
+    /// 이 시험이 지은 줄 `n` 개 — 서버에 없는 파일이라 어느 줄도 받아지지 않는다.
+    fn many_rows(n: usize) -> Vec<&'static Entry> {
+        (0..n).map(|i| row(&format!("pstack/x/f{i}"), &format!("up/f{i}"), b"x", 0o644)).collect()
+    }
+
+    #[test]
+    fn a_run_of_network_side_failures_stops_the_rest_from_being_asked() {
+        let scratch = Scratch::new("pstack-fetch");
+        let rows = many_rows(100);
+        // 모든 요청에 429 — 부름 수를 다 태운 서버다.
+        let server = Server::start_with(HashMap::new(), usize::MAX, 429);
+        let root = scratch.path().join("tree");
+        std::fs::create_dir(&root).unwrap();
+        let got = fetch(&rows, &root, &server.base());
+        assert_eq!(got.skipped.len(), 100);
+        let first = &got.skipped[0].1;
+        assert!(first.starts_with("rate_limited") && got.skipped.iter().all(|(_, why)| why == first), "{first}");
+        // 여덟 번 이어진 뒤에는 청하지 않는다 — 날고 있던 요청까지 쳐도 백을 한참 밑돈다.
+        assert!(server.requests().len() <= 2 * TRIP, "{} requests", server.requests().len());
+    }
+
+    #[test]
+    fn a_5xx_that_never_clears_trips_the_run_after_a_few_files_not_after_all_of_them() {
+        let scratch = Scratch::new("pstack-fetch");
+        let rows = many_rows(60);
+        let server = Server::start_with(HashMap::new(), usize::MAX, 503);
+        let root = scratch.path().join("tree");
+        std::fs::create_dir(&root).unwrap();
+        let got = fetch(&rows, &root, &server.base());
+        assert_eq!(got.skipped.len(), 60);
+        assert!(got.skipped[0].1.contains("503"), "{:?}", got.skipped[0]);
+        // 한 파일이 1 + RETRIES 번 청한다. 여덟이 이어진 뒤에 서므로 날고 있던 것까지 해서 두 배 안이다.
+        assert!(server.requests().len() <= 2 * TRIP * (1 + RETRIES as usize), "{} requests", server.requests().len());
+    }
+
+    #[test]
+    fn one_dropped_connection_costs_one_file_and_not_the_run() {
+        let scratch = Scratch::new("pstack-fetch");
+        let (rows, _server, served) = fixture();
+        // 처음 한 요청은 답 없이 끊긴다(낡은 연결·한 번의 리셋).
+        let server = Server::start_with(served, 1, 0);
+        let root = scratch.path().join("tree");
+        std::fs::create_dir(&root).unwrap();
+        let got = fetch(&rows, &root, &server.base());
+        assert_eq!(got.skipped.len(), 1, "{:?}", got.skipped);
+        assert_eq!(got.fetched.len(), 2);
+        assert_eq!(server.requests().len(), 3);
     }
 }
