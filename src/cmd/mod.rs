@@ -24,6 +24,7 @@ pub mod mv;
 pub mod note;
 pub mod prime;
 pub mod project;
+pub mod pstack;
 pub mod read;
 pub mod ready;
 pub(crate) mod request;
@@ -805,6 +806,8 @@ fn dispatch(ctx: &Ctx, cli: Cli) -> R<Vec<String>> {
         Cmd::Models => models::run(ctx),
         Cmd::Writing => writing::run(ctx),
         Cmd::Split => split::run(ctx),
+        // 품은 글을 읽기만 한다(moai-usre.2tn) — 트래커를 안 찾는다.
+        Cmd::Pstack(a) => pstack::run(ctx, a),
         // 사람의 키 파일을 읽기만 한다(moai-so7w) — 트래커를 안 찾는다.
         Cmd::Keys(a) => keys::run(ctx, a),
         Cmd::Config => config::run(ctx),

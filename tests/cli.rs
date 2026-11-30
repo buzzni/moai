@@ -9853,6 +9853,7 @@ const JSON_SWEEP: &[&str] = &[
     "supervise",
     "writing",
     "split",
+    "pstack",
     "init",
     // 저장소의 설정을 기본값을 채워 읽는다(moai-wk7i.qtq).
     "config",
@@ -10678,6 +10679,7 @@ fn every_command_still_speaks_json() {
         vec!["daemon", "status", "--json"],
         vec!["writing", "--json"],
         vec!["split", "--json"],
+        vec!["pstack", "--json"],
         vec!["status", "--json"],
         vec!["ready", "--json"],
         vec!["prime", "--json"],

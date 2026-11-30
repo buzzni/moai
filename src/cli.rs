@@ -1308,6 +1308,33 @@ Examples:
   steps. Edit the files by hand.")]
     Split,
 
+    /// Read the pstack text this binary carries
+    #[command(after_help = "  moai pstack                   the pinned commit, source, licenses and sizes
+  moai pstack ls [head]         files, with bytes and where each lives
+  moai pstack show <name>       one file, byte for byte
+
+  moai carries upstream pstack (github.com/cursor/plugins, MIT) at one pinned
+  commit. A file is embed (inside the binary), overlay (moai's own addition,
+  inside the binary) or cache (too heavy to carry; fetched on first use). show
+  prints an embed or overlay file exactly as it is: no newline added, no
+  colour. Its sha256 is the one vendor/cursor-plugins/MANIFEST.tsv lists.
+
+  A name is looked up in this order and the first hit wins: the exact tree
+  path, pstack/<name>, pstack/skills/<name>/SKILL.md, the poteto-mode
+  playbooks (bug-fix), pstack/skills/poteto-mode/<name>.md (worker),
+  pstack/agents/<name>.md, pstack/docs/harness/<name>.md and
+  cursor-team-kit/skills/<name>/SKILL.md. A name is only looked up in that
+  table; it is never joined to a path on disk. A name not in it stops with the
+  code not_found and names a few close ones; a cache file stops with the code
+  unsupported.
+
+  ls takes a head, read as a path prefix or under pstack/, pstack/skills/,
+  pstack/skills/poteto-mode/ and pstack/docs/. --json gives one object for the
+  status, an array of {path, bytes, where} for ls, and {path, bytes, sha256,
+  where, upstream, mode, text} for show. It needs no tracker and writes
+  nothing, whatever [split] rule says.")]
+    Pstack(PstackArgs),
+
     /// Wait for a matching journal note; this command only reads
     #[command(after_help = "  Outputs one JSON event with id, ts, head and resumable cursor. Existing
   matching notes at or after --since return immediately. Reuse --cursor
@@ -2516,6 +2543,27 @@ const STATS_HELP: &str = "  Counts the rows the filters pick - the same filters 
                           \"lines\":31}],
              \"by_grade\":[{\"grade\":\"high\",\"lines\":12,...},...]},
      \"reviews\":{\"rows\":6,\"work\":{...the same keys as work...}}}";
+
+/// `moai pstack` 이 받는 것(moai-usre.2tn) — 하위 명령이 없으면 상태다.
+#[derive(Args, Debug)]
+pub struct PstackArgs {
+    #[command(subcommand)]
+    pub cmd: Option<PstackCmd>,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum PstackCmd {
+    /// List the files the table holds: path, bytes, where
+    Ls {
+        /// A path prefix such as playbooks or agents; all files when left out
+        head: Option<String>,
+    },
+    /// Print one file byte for byte
+    Show {
+        /// A tree path or a short name (poteto-mode, bug-fix, worker, deslop)
+        name: String,
+    },
+}
 
 /// `moai keys` 가 받는 것(moai-so7w).
 #[derive(Args, Debug)]
