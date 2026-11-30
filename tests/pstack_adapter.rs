@@ -504,8 +504,6 @@ fn check_roles(tree: &Tree, out: &mut Vec<String>) {
     }
 }
 
-/// Divergences 의 pstack 칸(둘째 칸)이 upstream 글을 옮겨 인용한 것 — 따옴표 안의 글(moai-4jxv). 동기화로 원문이 바뀌면
-/// 그 인용이 사본에 더는 없다는 붉음이 난다. 따옴표 없이 옮긴 것은 `UNQUOTED_DIVERGENCES` 가 맡는다.
 /// (Divergences 의 첫 칸, 그 글이 선 upstream 파일, 글). 파일을 대는 것은 같은 글이 다른 파일에 있어도 속지 않으려는 것이다.
 const UNQUOTED_DIVERGENCES: &[(&str, &str, &str)] =
     &[("Autopilot-stack, step 1", "pstack/skills/poteto-mode/playbooks/autopilot-stack.md", "do not merge")];
@@ -514,6 +512,8 @@ fn squash(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
+/// Divergences 의 pstack 칸(둘째 칸)이 upstream 글을 옮겨 인용한 것 — 따옴표 안의 글(moai-4jxv). 동기화로 원문이 바뀌면
+/// 그 인용이 사본에 더는 없다는 붉음이 난다. 따옴표 없이 옮긴 것은 `UNQUOTED_DIVERGENCES` 가 맡는다.
 fn check_quotes(tree: &Tree, out: &mut Vec<String>) {
     // 인용은 라우터의 플레이북에서 온 것만 센다 — 같은 글이 automations 나 팀 킷 스킬에 있어도 그 줄의 근거는 아니다(moai-4jxv).
     let upstream: String = tree
@@ -529,7 +529,8 @@ fn check_quotes(tree: &Tree, out: &mut Vec<String>) {
         let (Some(whereat), Some(theirs)) = (cells.next(), cells.next()) else { continue };
         seen.insert(whereat);
         for (i, quoted) in theirs.split('"').enumerate() {
-            if i % 2 == 1 && !upstream.contains(&squash(quoted)) {
+            // 한 낱말(`"worktree"`)은 코드 값이지 옮겨 인용한 글이 아니다.
+            if i % 2 == 1 && quoted.contains(' ') && !upstream.contains(&squash(quoted)) {
                 out.push(format!(
                     "Divergences row `{whereat}` quotes \"{quoted}\" as pstack's words, which the pinned copy no longer has"
                 ));
@@ -832,7 +833,7 @@ fn parse_span(seg: &str) -> Option<Span> {
     }
     // `moai -C "<root>" …` 처럼 전역 옵션이 앞서는 꼴.
     while let Some(t) = toks.next_if(|t| t.starts_with('-')) {
-        if matches!(t, "-C" | "--dir" | "--user") {
+        if matches!(t, "-C" | "--dir" | "--user" | "--color") {
             toks.next();
         }
     }
@@ -844,9 +845,20 @@ fn parse_span(seg: &str) -> Option<Span> {
         return None;
     }
     let (mut flags, mut arg) = (Vec::new(), None);
+    let mut quote: Option<char> = None;
     for t in toks {
-        if t.starts_with('\'') || t.starts_with('"') {
-            break;
+        // 따옴표 안의 글은 건너뛴다 — 닫는 따옴표가 든 낱말까지.
+        if let Some(q) = quote {
+            if t.ends_with(q) {
+                quote = None;
+            }
+            continue;
+        }
+        if let Some(q) = t.chars().next().filter(|c| matches!(c, '\'' | '"')) {
+            if !(t.len() > 1 && t.ends_with(q)) {
+                quote = Some(q);
+            }
+            continue;
         }
         if let Some(f) = t.strip_prefix("--") {
             let f: String = f.chars().take_while(|c| c.is_ascii_lowercase() || *c == '-').collect();
@@ -919,7 +931,7 @@ fn missing_commands(spans: &BTreeSet<Span>, help: &dyn Fn(&[String]) -> Option<S
         }
         let text = help(&chain[..deepest]).unwrap_or_default();
         for flag in &span.flags {
-            if !text.contains(flag.as_str()) {
+            if !lists_flag(&text, flag) {
                 out.push(format!(
                     "`moai {}` is named with `{flag}`, which its help does not list",
                     chain[..deepest].join(" ")
@@ -930,11 +942,17 @@ fn missing_commands(spans: &BTreeSet<Span>, help: &dyn Fn(&[String]) -> Option<S
     out
 }
 
-/// `moai pstack show <이름>`·`moai pstack path <이름>` 에 글이 대는 이름.
+/// 도움말이 그 플래그를 낱말로 대는가 — `--from` 이 `--from-file` 에 속지 않는다.
+fn lists_flag(help: &str, flag: &str) -> bool {
+    help.match_indices(flag)
+        .any(|(i, _)| !help[i + flag.len()..].chars().next().is_some_and(|c| c.is_ascii_lowercase() || c == '-'))
+}
+
+/// `moai pstack show <이름>` 에 글이 대는 이름 — `path` 는 디렉터리와 캐시에만 있는 파일도 받아 `show` 로 풀리지 않는다.
 fn pstack_names(spans: &BTreeSet<Span>) -> BTreeSet<String> {
     spans
         .iter()
-        .filter(|s| s.chain.len() >= 2 && s.chain[0] == "pstack" && (s.chain[1] == "show" || s.chain[1] == "path"))
+        .filter(|s| s.chain.len() >= 2 && s.chain[0] == "pstack" && s.chain[1] == "show")
         .filter_map(|s| s.chain.get(2).cloned().or_else(|| s.arg.clone()))
         .collect()
 }
@@ -946,6 +964,9 @@ fn run_moai(args: &[String]) -> std::process::Output {
         .env("MOAI_CONFIG", root().join("no-such-config.toml"))
         .env("MOAI_LANG", "en")
         .env("NO_COLOR", "1")
+        .env_remove("COLUMNS")
+        .env_remove("MOAI_HERE")
+        .env_remove("MOAI_ACTOR")
         .output()
         .expect("moai 를 실행하지 못했다")
 }
@@ -989,7 +1010,7 @@ fn every_moai_command_the_texts_name_exists() {
         assert!(chains.contains(&want), "moai.md no longer names `moai {}`", want.join(" "));
     }
     // 글이 가리키는 플레이북 경로도 사본에 있어야 한다.
-    assert!(Tree::load().files.contains_key(PLAYBOOK), "{PLAYBOOK} is not in the copy");
+    assert!(tree.files.contains_key(PLAYBOOK), "{PLAYBOOK} is not in the copy");
 }
 
 #[test]
@@ -1023,13 +1044,24 @@ fn cited_steps(text: &str) -> BTreeSet<String> {
     out
 }
 
+/// 플레이북의 번호 걸음 수 — 걸음이 끼어들거나 쪼개져 번호가 밀리면 글이 대는 번호는 그대로 있어도 엉뚱한 걸음을 가리킨다.
+fn step_count(playbook: &str) -> usize {
+    (1..).take_while(|n| playbook.contains(&format!("\n{n}. "))).count()
+}
+
 fn steps_missing(split: &str, playbook: &str) -> Vec<String> {
-    cited_steps(split)
+    let cited = cited_steps(split);
+    let top = cited.iter().filter_map(|n| n.parse::<usize>().ok()).max().unwrap_or(0);
+    let mut out: Vec<String> = cited
         .into_iter()
         .filter(
             |n| if n == "Reply" { !playbook.contains("**Reply:**") } else { !playbook.contains(&format!("\n{n}. ")) },
         )
-        .collect()
+        .collect();
+    if step_count(playbook) != top {
+        out.push(format!("steps: the playbook has {}, split.md cites up to {top}", step_count(playbook)));
+    }
+    out
 }
 
 #[test]
@@ -1044,7 +1076,12 @@ fn the_steps_split_md_cites_are_in_the_playbook() {
     assert!(missing.is_empty(), "split.md cites steps the pinned playbook lacks: {missing:?}");
     // 사본이 걸음을 잃으면 붉다.
     let cut = tree.text(PLAYBOOK).replace("\n5. ", "\n5) ").replace("**Reply:**", "Reply:");
-    assert_eq!(steps_missing(&split, &cut), vec!["5".to_string(), "Reply".to_string()]);
+    let missing = steps_missing(&split, &cut);
+    assert!(missing.iter().any(|m| m == "5") && missing.iter().any(|m| m == "Reply"), "{missing:?}");
+    // 걸음이 끼어들어 번호가 밀려도 붉다.
+    let more = tree.text(PLAYBOOK).replace("\n5. ", "\n5. A new step.\n6. ");
+    let missing = steps_missing(&split, &more);
+    assert!(missing.iter().any(|m| m.starts_with("steps:")), "{missing:?}");
 }
 
 #[test]
