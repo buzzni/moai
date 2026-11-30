@@ -8,10 +8,12 @@ pstack: **one pull request is one change with its own evidence.**
 **The procedure is upstream's.** Follow the Multi-phase plan playbook step by step.
 `moai pstack show multi-phase-plan` prints it; it is
 `<pstack>/skills/poteto-mode/playbooks/multi-phase-plan.md`, where `<pstack>` is what
-`moai pstack path` prints. Read moai's word map once as well,
-`moai pstack show docs/harness/moai.md`. This file only carries the playbook's words
-over to moai and adds this repository's rules. Where it and the playbook disagree, the
-playbook wins. Each section below names the playbook step it carries over.
+`moai pstack path` prints. moai's word map is `moai pstack show docs/harness/moai.md`;
+its Tracker section is the part planning uses. This file only carries the playbook's
+words over to moai and adds this repository's rules. Where it and the playbook disagree,
+the playbook wins — except for those repository rules, which the word map says stand
+over the playbook (the yes before an epic exists, the delegation under `Person: away`).
+Each section below names the playbook step it carries over.
 
 | The playbook says | In moai |
 |---|---|
@@ -19,6 +21,7 @@ playbook wins. Each section below names the playbook step it carries over.
 | PR, PR id | a member issue, its number in the plan |
 | the checkboxes of a PR's section | the sections of the member's body |
 | plan path | the epic id (a draft plan file until the person says yes) |
+| trunk | the base branch the supervisor sets (`Base branch:`) |
 | the operator | the person |
 
 You own the plan, not the code. The plan is the deliverable: do not implement, and do
@@ -93,8 +96,7 @@ Pass the bodies separately (`moai edit <member> -b -`). Each has these sections:
 - **Files** — the files it may touch. Members that run side by side share none.
 - **The change** — the one change it builds.
 - **What you will see** — the observable result once it lands.
-- **Verification** — three boxes. Tests alone are not sufficient: a member is verified
-  only when its unit, live and perf boxes are all ticked:
+- **Verification** — three boxes. A member is verified only when all three are ticked:
   - `- [ ] unit` — the tests that prove it.
   - `- [ ] live` — drive the real surface (the CLI, the screen, the API) through a
     concrete scenario with a pass predicate. Tests alone are not enough.
@@ -105,10 +107,15 @@ Pass the bodies separately (`moai edit <member> -b -`). Each has these sections:
 
 ## Handing back (Multi-phase plan step 5 and Reply)
 
-Hand back the plan and stop. Execution starts on the person's explicit go: the plan is
-shown and the person says yes before it becomes an epic, as fork 3 says, and nothing is
-picked up. With `Person: away` the supervisor's delegated approval stands for that go,
-and it is left as a `Decided alone:` note on the epic.
+Hand back the plan and stop; execution starts on the person's explicit go. In moai that
+go is the yes before the plan becomes an epic, as fork 3 says, and nothing is picked up.
+With `Person: away` the supervisor's delegated approval stands for it, and it is left as
+a `Decided alone:` note on the epic.
 
-Reply with the epic id (a draft plan file before the epic exists), the members with
-their `after:` lines, the review-gated set, and what stays unproven.
+The brief that sent you here sets the form of your reply, and whether the epic is made
+at once. A drafting subagent returns the files its brief names and makes nothing; a
+subagent whose brief unfolds a backlog item makes the epic as that brief says and does
+not stop for a yes. Put the Reply's content into that form: the epic id (a draft plan
+file before the epic exists), the members with their `after:` lines, the review-gated
+set, and what stays unproven. A plan skipped under step 1 is reported the way that brief
+reports a plan that was not made, with the one issue recommended in the reason.
