@@ -56,6 +56,7 @@ Commands:
   models        Read the model per role from your config and the repository's
   writing       Read how much agents should write
   split         Read which rule agents split and carry work by
+  pstack        Read the pstack text this binary carries
   watch         Wait for a matching journal note; this command only reads
   supervise     Print a supervisor assignment
   keys          Show the explorer's keys and what your keys.toml changed
@@ -4722,6 +4723,90 @@ Options:
   takes precedence. Invalid values warn and are ignored: the next layer or the
   default stands. This command only reads; the skills read it to pick their
   steps. Edit the files by hand.
+```
+
+## `moai pstack`
+
+```
+Read the pstack text this binary carries
+
+Usage: moai pstack [OPTIONS] [COMMAND]
+
+Commands:
+  ls    List the files the table holds: path, bytes, where
+  show  Print one file byte for byte
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable output. Every human line goes away
+      --no-color             Turn colour off (same as `--color never`)
+      --color <how>          auto|always|never (auto by default, off when piped)
+  -C, --dir <path>           Run in this directory (same as `git -C`)
+      --user <name (email)>  Who is doing this (from `git config` when absent)
+  -h, --help                 Print help
+
+  moai pstack                   the pinned commit, source, licenses and sizes
+  moai pstack ls [head]         files, with bytes and where each lives
+  moai pstack show <name>       one file, byte for byte
+
+  moai carries upstream pstack (github.com/cursor/plugins, MIT) at one pinned
+  commit. A file is embed (inside the binary), overlay (moai's own addition,
+  inside the binary) or cache (too heavy to carry; fetched on first use). show
+  prints an embed or overlay file exactly as it is: no newline added, no
+  colour. Its sha256 is the one vendor/cursor-plugins/MANIFEST.tsv lists.
+
+  A name is looked up in this order and the first hit wins: the exact tree
+  path, pstack/<name>, pstack/skills/<name>/SKILL.md, the poteto-mode
+  playbooks (bug-fix), pstack/skills/poteto-mode/<name>.md (worker),
+  pstack/agents/<name>.md, pstack/docs/harness/<name>.md and
+  cursor-team-kit/skills/<name>/SKILL.md. A name is only looked up in that
+  table; it is never joined to a path on disk. A name not in it stops with the
+  code not_found and names a few close ones; a cache file stops with the code
+  unsupported.
+
+  ls takes a head, read as a path prefix or under pstack/, pstack/skills/,
+  pstack/skills/poteto-mode/ and pstack/docs/. --json gives one object for the
+  status, an array of {path, bytes, where} for ls, and {path, bytes, sha256,
+  where, upstream, mode, text} for show. It needs no tracker and writes
+  nothing, whatever [split] rule says.
+```
+
+## `moai pstack ls`
+
+```
+List the files the table holds: path, bytes, where
+
+Usage: moai pstack ls [OPTIONS] [HEAD]
+
+Arguments:
+  [HEAD]  A path prefix such as playbooks or agents; all files when left out
+
+Options:
+      --json                 Machine-readable output. Every human line goes away
+      --no-color             Turn colour off (same as `--color never`)
+      --color <how>          auto|always|never (auto by default, off when piped)
+  -C, --dir <path>           Run in this directory (same as `git -C`)
+      --user <name (email)>  Who is doing this (from `git config` when absent)
+  -h, --help                 Print help
+```
+
+## `moai pstack show`
+
+```
+Print one file byte for byte
+
+Usage: moai pstack show [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>  A tree path or a short name (poteto-mode, bug-fix, worker, deslop)
+
+Options:
+      --json                 Machine-readable output. Every human line goes away
+      --no-color             Turn colour off (same as `--color never`)
+      --color <how>          auto|always|never (auto by default, off when piped)
+  -C, --dir <path>           Run in this directory (same as `git -C`)
+      --user <name (email)>  Who is doing this (from `git config` when absent)
+  -h, --help                 Print help
 ```
 
 ## `moai watch`
