@@ -1296,9 +1296,16 @@ Examples:
   epic's end. pstack makes one issue one pull request: issues wait on each
   other through blocked_by, each is verified by an agent that did not write
   it, a child may stack on its parent's branch, and they land bottom-up.
+
+  Reads [split] forge too: local (default) or github. local means a pull
+  request is the unit's branch, merged with --no-ff. github means it is opened
+  with gh as a GitHub pull request. The binary does not branch on it; only the
+  skills do.
+
   A repository may recommend a value in .moai/config.toml; your user config
-  takes precedence. Invalid values warn and fall back to default. This command
-  only reads; the skills read it to pick their steps. Edit the files by hand.")]
+  takes precedence. Invalid values warn and are ignored: the next layer or the
+  default stands. This command only reads; the skills read it to pick their
+  steps. Edit the files by hand.")]
     Split,
 
     /// Wait for a matching journal note; this command only reads

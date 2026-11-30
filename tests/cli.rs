@@ -35566,6 +35566,7 @@ fn split_reads_precedence_and_warns_without_writing() {
     assert!(missing.status.success());
     let got: serde_json::Value = serde_json::from_slice(&missing.stdout).unwrap();
     assert_eq!(got["rule"], "default");
+    assert_eq!(got["forge"], "local");
     for src in ["[split]\nrule = \"stack\"\n", "[split]\nrule = 3\n", "[split]\nfuture = \"x\"\n", "split = 3\n"] {
         std::fs::write(&cfg, src).unwrap();
         let out = moai_with(s.path(), &cfg, &["split", "--json"]);
@@ -35588,6 +35589,7 @@ fn split_reads_precedence_and_warns_without_writing() {
     assert!(got["repo_path"].as_str().is_some_and(|p| p.ends_with("config.toml")));
     let human = String::from_utf8(moai_with(s.path(), &cfg, &["split"]).stdout).unwrap();
     assert!(human.starts_with("rule  pstack  "), "{human}");
+    assert!(human.lines().any(|l| l.starts_with("forge  local  ") && l.contains("default")), "{human}");
     std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
     let out = moai_with(s.path(), &cfg, &["split", "--json"]);
     let got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -35596,6 +35598,68 @@ fn split_reads_precedence_and_warns_without_writing() {
     assert_eq!(got["repo"], serde_json::json!([]));
     assert_eq!(got["repo_path"], serde_json::Value::Null);
     ok(s.path(), &["status"]);
+}
+
+/// `forge` 는 키마다 출처를 든다 — 저장소가 `github` 를 권하고, 사람이 `local` 을 적으면 `local` 이 이기고, `rule` 만 적으면
+/// 두 줄의 출처가 갈린다. 틀린 값은 한 줄 알림 + 종료 0 이고 같은 표의 `rule` 은 산다(moai-usre.26c).
+#[test]
+fn split_forge_is_read_per_key_with_its_own_source() {
+    let s = Scratch::new("split-forge");
+    let cfg = s.path().join("user.toml");
+    git(s.path(), &["init", "-q"]);
+    ok(s.path(), &["init", "argos"]);
+    let repo = s.path().join(".moai/config.toml");
+    let mut text = std::fs::read_to_string(&repo).unwrap();
+    text.push_str("\n[split]\nforge = \"github\"\n");
+    std::fs::write(&repo, text).unwrap();
+    let json = |cfg_text: &str| {
+        std::fs::write(&cfg, cfg_text).unwrap();
+        let out = moai_with(s.path(), &cfg, &["split", "--json"]);
+        assert!(out.status.success());
+        (serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap(), String::from_utf8_lossy(&out.stderr).into_owned())
+    };
+    let human = |cfg_text: &str| {
+        std::fs::write(&cfg, cfg_text).unwrap();
+        String::from_utf8(moai_with(s.path(), &cfg, &["split"]).stdout).unwrap()
+    };
+    let (got, said) = json("");
+    assert_eq!((got["forge"].as_str(), got["rule"].as_str()), (Some("github"), Some("default")));
+    assert_eq!(got["repo"], serde_json::json!(["forge"]));
+    assert_eq!(said, "");
+    // 출처 낱말은 언어를 따른다 — 영어 `repo`·`default`, 한국어 `저장소 (repo)`·`기본값 (default)` 가 모두 영어 낱말을 든다.
+    let line = |text: &str, key: &str| text.lines().find(|l| l.starts_with(key)).unwrap_or_default().to_string();
+    let text = human("");
+    assert!(line(&text, "forge  github  ").contains("repo"), "{text}");
+    assert!(line(&text, "rule  default  ").contains("default"), "{text}");
+    // 사람은 `rule` 만, 저장소는 `forge` 만 — 키마다 출처가 선다.
+    let text = human("[split]\nrule = \"pstack\"\n");
+    assert_eq!(line(&text, "rule"), "rule  pstack", "{text}");
+    assert!(line(&text, "forge  github  ").contains("repo"), "{text}");
+    // 사람이 `local` 을 적으면 저장소의 `github` 가 진다.
+    let (got, _) = json("[split]\nforge = \"local\"\n");
+    assert_eq!(got["forge"], "local");
+    assert_eq!((got["written"].clone(), got["repo"].clone()), (serde_json::json!(["forge"]), serde_json::json!([])));
+    assert_eq!(got["repo_path"], serde_json::Value::Null);
+    let text = human("[split]\nforge = \"local\"\n");
+    assert_eq!(line(&text, "forge"), "forge  local", "{text}");
+    // 틀린 값: 키를 대는 한 줄, 종료 0, 같은 표의 옆 키는 산다. 모르는 키 경고는 `forge` 에 안 선다.
+    for bad in ["\"gitlab\"", "1"] {
+        let (got, said) = json(&format!("[split]\nrule = \"pstack\"\nforge = {bad}\n"));
+        assert_eq!((got["rule"].as_str(), got["forge"].as_str()), (Some("pstack"), Some("github")));
+        assert_eq!(said.lines().count(), 1, "{bad}: {said}");
+        assert!(said.contains("split.forge") && !said.contains("not a known split key"), "{said}");
+    }
+    let (_, said) = json("[split]\nforge = \"github\"\n");
+    assert_eq!(said, "");
+    std::fs::write(&cfg, "").unwrap();
+    // 저장소의 따옴표 없는 값
+    let mut text = std::fs::read_to_string(&repo).unwrap();
+    text = text.replace("forge = \"github\"", "forge = github");
+    std::fs::write(&repo, text).unwrap();
+    let out = moai_with(s.path(), &cfg, &["split", "--json"]);
+    assert!(out.status.success());
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["forge"], "local");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("split.forge"));
 }
 
 #[test]

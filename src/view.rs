@@ -3726,16 +3726,16 @@ pub fn writing(
 
 /// `[split]` 의 탈 하나 — [`writing_trouble`] 과 같은 꼴이다(moai-bpz4.8av).
 pub fn split_trouble(lang: Lang, why: &crate::user_config::SplitTrouble) -> String {
-    use crate::user_config::{SPLIT, SPLIT_RULES, SplitTrouble};
+    use crate::user_config::{SPLIT, SplitTrouble, split_words};
     let want = |key: &str, wanted: &str, found: &str| {
         fill(say(lang, "look.want"), &[("key", &format!("{SPLIT}.{key}")), ("want", wanted), ("found", found)])
     };
     match why {
         SplitTrouble::NotATable { found } => fill(say(lang, "look.not_a_table"), &[("key", SPLIT), ("found", found)]),
         SplitTrouble::NotAWord { key, found } => want(key, say(lang, "look.want_word"), &crate::text::one_line(found)),
-        SplitTrouble::NotARule { key, raw } => want(
+        SplitTrouble::NotAValue { key, raw } => want(
             key,
-            &fill(say(lang, "models.want_level"), &[("known", &SPLIT_RULES.join("|"))]),
+            &fill(say(lang, "models.want_level"), &[("known", &split_words(key).unwrap_or_default().join("|"))]),
             &crate::text::one_line(&format!("{raw:?}")),
         ),
         SplitTrouble::UnknownKey { key } => {
@@ -3763,22 +3763,28 @@ pub fn split_problems(reg: &crate::user_config::Registry, lang: Lang) -> Vec<Str
         })
         .collect()
 }
-/// `moai split` 의 사람 화면 — [`writing`] 과 같은 꼴이다. 값의 출처가 꼬리에 선다(사람이 적었으면 빈칸).
+/// `moai split` 의 사람 화면 — [`writing`] 과 같은 꼴이다. 값의 출처가 꼬리에 서고(사람이 적었으면 빈칸), **키마다 낸다** —
+/// 한 키는 사용자 설정에서, 다른 키는 저장소에서 올 수 있다(`moai models` 화면과 같다).
 pub fn split(
     split: &crate::user_config::Split,
     path: Option<&std::path::Path>,
     repo_path: Option<&std::path::Path>,
     lang: Lang,
 ) -> Vec<String> {
-    let mark = if !split.written.is_empty() {
-        ""
-    } else if !split.repo.is_empty() {
-        say(lang, "models.repo")
-    } else {
-        say(lang, "models.default")
-    };
-    let suffix = if mark.is_empty() { String::new() } else { format!("  {mark}") };
-    let mut out = vec![format!("rule  {}{suffix}", split.values["rule"])];
+    let mut out: Vec<String> = crate::user_config::SPLIT_DEFAULT
+        .iter()
+        .map(|&(key, _)| {
+            let mark = if split.written.iter().any(|k| k == key) {
+                ""
+            } else if split.repo.iter().any(|k| k == key) {
+                say(lang, "models.repo")
+            } else {
+                say(lang, "models.default")
+            };
+            let suffix = if mark.is_empty() { String::new() } else { format!("  {mark}") };
+            format!("{key}  {}{suffix}", split.values[key])
+        })
+        .collect();
     let path = path
         .map(|p| crate::text::one_line(&p.display().to_string()))
         .unwrap_or_else(|| say(lang, "models.no_path").to_string());
