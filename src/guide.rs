@@ -816,14 +816,17 @@ parent's branch, `worktree-<parent>`, and land after the parent.
 
    Fill "The review brief" in `references/worker.md` for this unit's diff alone —
    `git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD` — and raise it as a fresh
-   subagent on the `review` model from `moai models --json`. Its answer must end in a
-   verdict: `PASS`, `PASS+NOTES` or `FAIL`. Record the verdict on the unit with the head
+   subagent on the `review` model from `moai models --json`. Its answer must start with
+   `Model ran:` and its real model name, and end in a verdict: `PASS`, `PASS+NOTES` or
+   `FAIL`. Record the verdict on the unit with the head
    it covers and that head's patch id:
 
-       git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD | git patch-id --stable
+       git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD | git patch-id --verbatim
        moai -C "<root>" note <unit> 'Verified: <verdict> <head sha> patch-id <patch id>'
 
-   On `FAIL`, fix it in a separate `fix:` commit and verify again with a new subagent.
+   `--verbatim` keeps whitespace, so a whitespace-only fix changes the id (git older than
+   2.39 lacks it: use `--stable` and say so in the note). On `FAIL`, fix it in a separate
+   `fix:` commit and verify again with a new subagent.
    A problem the base already has does not block: note it in one line and go on.
    Close the review issue with your decision, as hook rule 3 says.
 6. Restack when the parent moves. If `Stacked on:` names a parent whose head changed
@@ -853,8 +856,8 @@ parent's branch, `worktree-<parent>`, and land after the parent.
      `Next: land after the person reviews worktree-<unit>`, report `waiting: review`
      and stop.
 8. Close only what landed on the base branch — `moai -C "<root>" mv <unit> done` — never
-   a unit whose pull request is still open. Then write the model line (9-1) and `Next:`
-   (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull
+   a unit whose pull request is still open. Then write the model line (9-1 — a subagent
+   worker skips it and names its model in the report) and `Next:` (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull
    request.
 "#;
 
@@ -7661,7 +7664,7 @@ stop sending outside work while a release runs",
         let steps = worker_pstack();
         for must in [
             "Stacked on:",
-            "git patch-id --stable",
+            "git patch-id --verbatim",
             "'Verified: <verdict> <head sha> patch-id <patch id>'",
             "rebase --onto worktree-<parent>",
             "-t review --parent <unit>",
