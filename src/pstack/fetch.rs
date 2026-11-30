@@ -114,6 +114,17 @@ fn failure(w: &latest::Why) -> Failure {
     Failure { host, why }
 }
 
+/// 서버가 잠깐 못 낸 답(5xx)인가 — 같은 파일을 다시 청하면 풀린다. 4xx 는 그 파일이 없거나 막힌 것이라 다시 청하지 않는다.
+/// 상태 코드는 [`latest::Why`] 에 따로 없고 `ureq` 가 지은 글(`http status: 503`)에만 있다.
+fn is_server_hiccup(w: &latest::Why) -> bool {
+    w.kind == Trouble::Http && w.said.starts_with("http status: 5")
+}
+
+/// 5xx 를 만났을 때 같은 파일을 더 청하는 횟수와 첫 기다림. raw.githubusercontent 는 여덟 갈래로 몰아 받으면 몇 파일에 503 을
+/// 낸다(라이브에서 496 중 7 — 곧바로 다시 청하면 200 이다).
+const RETRIES: u32 = 3;
+const BACKOFF: Duration = Duration::from_millis(300);
+
 /// 한 파일을 받아 sha256 을 견주고 트리에 둔다.
 fn one(agent: &ureq::Agent, e: &Entry, root: &Path, base: &str) -> Result<(), Failure> {
     if e.upstream.is_empty() {
@@ -122,7 +133,17 @@ fn one(agent: &ureq::Agent, e: &Entry, root: &Path, base: &str) -> Result<(), Fa
     let url = url_of(base, PIN_COMMIT, e);
     // 상한은 줄의 바이트 **하나 위**다 — ureq 의 상한은 다 읽은 뒤 EOF 를 확인하는 읽기에서도 걸려, 딱 맞는 크기의 답이 막힌다.
     // 그래서 한 바이트라도 더 오면 상한에 걸려 버려지고, 딱 맞는 답은 지나 sha256 으로 간다.
-    let bytes = latest::fetch_with(agent, &url, e.len + 1, "*/*").map_err(|w| failure(&w))?;
+    let mut tries = 0;
+    let bytes = loop {
+        match latest::fetch_with(agent, &url, e.len + 1, "*/*") {
+            Ok(bytes) => break bytes,
+            Err(w) if is_server_hiccup(&w) && tries < RETRIES => {
+                tries += 1;
+                std::thread::sleep(BACKOFF * tries);
+            }
+            Err(w) => return Err(failure(&w)),
+        }
+    };
     if cache::sha256_hex(&bytes) != e.sha256 {
         return Err(Failure { host: false, why: "the sha256 differs from the manifest — not kept".to_owned() });
     }
@@ -189,11 +210,17 @@ mod tests {
 
     impl Server {
         fn start(files: HashMap<String, Vec<u8>>) -> Server {
+            Server::start_flaky(files, 0)
+        }
+
+        /// 처음 `flaky` 번의 요청에 503 을 내는 서버 — 서버가 잠깐 못 낸 답을 흉내 낸다.
+        fn start_flaky(files: HashMap<String, Vec<u8>>, flaky: usize) -> Server {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let addr = listener.local_addr().unwrap();
             let seen = Arc::new(Mutex::new(Vec::new()));
             let stop = Arc::new(AtomicBool::new(false));
             let files = Arc::new(files);
+            let left = Arc::new(AtomicUsize::new(flaky));
             let (seen2, stop2) = (seen.clone(), stop.clone());
             std::thread::spawn(move || {
                 for conn in listener.incoming() {
@@ -201,8 +228,8 @@ mod tests {
                         break;
                     }
                     let Ok(conn) = conn else { continue };
-                    let (files, seen) = (files.clone(), seen2.clone());
-                    std::thread::spawn(move || serve(conn, &files, &seen));
+                    let (files, seen, left) = (files.clone(), seen2.clone(), left.clone());
+                    std::thread::spawn(move || serve(conn, &files, &seen, &left));
                 }
             });
             Server { addr, seen, stop }
@@ -224,7 +251,7 @@ mod tests {
         }
     }
 
-    fn serve(conn: TcpStream, files: &HashMap<String, Vec<u8>>, seen: &Mutex<Vec<String>>) {
+    fn serve(conn: TcpStream, files: &HashMap<String, Vec<u8>>, seen: &Mutex<Vec<String>>, flaky: &AtomicUsize) {
         let mut reader = BufReader::new(conn.try_clone().unwrap());
         let mut head = String::new();
         if reader.read_line(&mut head).unwrap_or(0) == 0 {
@@ -239,10 +266,14 @@ mod tests {
         }
         seen.lock().unwrap().push(path.clone());
         let mut conn = conn;
-        let _ = match files.get(&path) {
+        let hiccup = flaky.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok();
+        let _ = match files.get(&path).filter(|_| !hiccup) {
             Some(body) => {
                 let _ = write!(conn, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
                 conn.write_all(body)
+            }
+            None if hiccup => {
+                write!(conn, "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             }
             None => write!(conn, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),
         };
@@ -513,5 +544,40 @@ mod tests {
         assert_eq!(again.wrote, 0);
         assert!(rows.iter().all(|e| cache::fetched(&tree.root, e).is_some()));
         assert_eq!(server.requests().len(), 3);
+    }
+
+    #[test]
+    fn a_503_is_asked_again_and_a_404_is_not() {
+        let scratch = Scratch::new("pstack-fetch");
+        let (rows, _server, served) = fixture();
+        // 처음 두 요청이 503 — 그 파일들은 다시 청해 받는다.
+        let server = Server::start_flaky(served.clone(), 2);
+        let root = scratch.path().join("tree");
+        std::fs::create_dir(&root).unwrap();
+        let got = fetch(&rows, &root, &server.base());
+        assert!(got.skipped.is_empty(), "{:?}", got.skipped);
+        assert_eq!(server.requests().len(), 5, "three files and two retries: {:?}", server.requests());
+        // 404 는 다시 청하지 않는다 — 요청이 파일 수와 같다.
+        let mut served = served;
+        let gone = served.keys().find(|k| k.ends_with("one.jpg")).unwrap().clone();
+        served.remove(&gone);
+        let server = Server::start(served);
+        let root = scratch.path().join("tree2");
+        std::fs::create_dir(&root).unwrap();
+        assert_eq!(fetch(&rows, &root, &server.base()).skipped.len(), 1);
+        assert_eq!(server.requests().len(), 3);
+    }
+
+    #[test]
+    fn a_server_that_keeps_saying_503_ends_as_that_files_trouble_after_a_few_asks() {
+        let scratch = Scratch::new("pstack-fetch");
+        let (rows, _server, served) = fixture();
+        let server = Server::start_flaky(served, 1000);
+        let root = scratch.path().join("tree");
+        std::fs::create_dir(&root).unwrap();
+        let got = fetch(&rows[..1], &root, &server.base());
+        assert_eq!(got.skipped.len(), 1);
+        assert!(got.skipped[0].1.contains("503"), "{:?}", got.skipped);
+        assert_eq!(server.requests().len(), 1 + RETRIES as usize);
     }
 }
