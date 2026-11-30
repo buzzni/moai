@@ -29,7 +29,8 @@ stands — reclaim, pick, raise, send, check — with these changes.
 - **Check the report** (5) against the unit: a `Verified:` note whose patch id matches
   the head that landed, and either the merge on the base branch or an open pull request
   with the unit in `review`. A `waiting: <parent>` report means the parent had not
-  raised its branch yet; send the unit again after the parent's worker reports.
+  raised its branch, or had not landed, yet; send the unit again after the parent's
+  worker reports.
 - **Land bottom-up.** A child never lands before its parent. When a parent lands, tell
   the worker holding its child to restack onto the base branch, or send the child again
   if that worker has finished.

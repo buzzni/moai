@@ -74,7 +74,10 @@ parent's branch, `worktree-<parent>`, and land after the parent.
      is the person's, and a review-gated unit waits for their review.
    - **Otherwise** merge it from the root into the base branch with `--no-ff`, as
      `references/worker.md` step 8 does, then remove the worktree and branch as its
-     step 9 does.
+     step 9 does. A stacked unit first checks that its parent landed:
+     `moai -C "<root>" show <parent> --json` says `done`. Until then its branch carries
+     the parent's commits, and merging it would land them unverified — move the unit
+     to `review`, note `Next: land after <parent>`, report `waiting: <parent>` and stop.
 8. Close only what landed on the base branch — `moai -C "<root>" mv <unit> done` — never
    a unit whose pull request is still open. Then write the model line (9-1) and `Next:`
    (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull

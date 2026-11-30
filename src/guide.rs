@@ -753,7 +753,8 @@ stands — reclaim, pick, raise, send, check — with these changes.
 - **Check the report** (5) against the unit: a `Verified:` note whose patch id matches
   the head that landed, and either the merge on the base branch or an open pull request
   with the unit in `review`. A `waiting: <parent>` report means the parent had not
-  raised its branch yet; send the unit again after the parent's worker reports.
+  raised its branch, or had not landed, yet; send the unit again after the parent's
+  worker reports.
 - **Land bottom-up.** A child never lands before its parent. When a parent lands, tell
   the worker holding its child to restack onto the base branch, or send the child again
   if that worker has finished.
@@ -838,7 +839,10 @@ parent's branch, `worktree-<parent>`, and land after the parent.
      is the person's, and a review-gated unit waits for their review.
    - **Otherwise** merge it from the root into the base branch with `--no-ff`, as
      `references/worker.md` step 8 does, then remove the worktree and branch as its
-     step 9 does.
+     step 9 does. A stacked unit first checks that its parent landed:
+     `moai -C "<root>" show <parent> --json` says `done`. Until then its branch carries
+     the parent's commits, and merging it would land them unverified — move the unit
+     to `review`, note `Next: land after <parent>`, report `waiting: <parent>` and stop.
 8. Close only what landed on the base branch — `moai -C "<root>" mv <unit> done` — never
    a unit whose pull request is still open. Then write the model line (9-1) and `Next:`
    (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull
@@ -7649,6 +7653,8 @@ stop sending outside work while a release runs",
             "-t review --parent <unit>",
             "Verification: live",
             "never a draft",
+            // 병합으로 들이는 저장소에서 쌓은 줄이 부모보다 먼저 들면 부모의 검증 안 된 커밋을 싣는다(리뷰).
+            "report `waiting: <parent>` and stop",
         ] {
             assert!(steps.contains(must), "일꾼 걸음에 {must} 가 없다");
         }
