@@ -2701,9 +2701,9 @@ workers talk with Claude Code's own tools:
   subscribes
 - A reply comes in as a cross-session message. Answer it by copying its `from` as `to`
 
-**Every session here is an interactive one the person can see.** Outside tmux, cmux and Saycode
-the supervisor launches no session; inside one of them it may open a worker pane or
-session, only after the person says yes (`moai-tmux`, `moai-cmux` or `moai-saycode`, below).
+**Every session here is an interactive one the person can see.** Outside tmux, cmux, herdr and
+Saycode the supervisor launches no session; inside one of them it may open a worker pane or
+session, only after the person says yes (`moai-tmux`, `moai-cmux`, `moai-herdr` or `moai-saycode`, below).
 **A worker is every idle session of this
 repository in `ListAgents`, except you** — a row whose name starts with the root
 directory's slug and a `-` (2). Nobody registers and nobody is asked which windows count.
@@ -2750,8 +2750,9 @@ line plants it, and carry on as if outside cmux.
 
 **Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set,
 `moai-herdr` finds each worker's herdr pane from its session and
-says whether that pane's input box is one that could be typed into. It does not type yet: what
-it hands you is the pane and that verdict, for you to tell the person. It needs herdr 0.8.0 or
+says whether that pane's input box is one that could be typed into, and it opens new worker panes
+when no worker is idle (2), once the person says yes. It types into no worker's pane yet: what
+it hands you for one is the pane and that verdict, for you to tell the person. It needs herdr 0.8.0 or
 later and says so itself. Inside herdr in a cmux tab you are in herdr, not cmux. `moai-herdr` is
 optional the same way (`moai skill install --with moai-herdr`); inside herdr without it, tell the
 person that one line plants it, and carry on as if outside herdr.
@@ -2762,7 +2763,7 @@ Saycode lists at the same five points, through Saycode instead of a pane: it ope
 sessions (2), sends the work as a prompt and is told when the turn ends (3), reads a stalled
 worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux, or
 inside herdr or cmux; then `moai-tmux`, `moai-herdr` or `moai-cmux` is only for a worker Saycode
-does not list, and for the pane labels (the person's decision). **When several stand, Saycode comes first,
+does not list. **When several stand, Saycode comes first,
 then tmux, then herdr, then cmux** (tmux in a herdr or cmux pane is tmux, above; and a shell in a cmux
 tab with `HERDR_ENV` set is herdr). `moai-saycode`
 is optional the same way (`moai skill install --with moai-saycode`); inside Saycode without
@@ -2998,7 +2999,8 @@ worker, and the message is the whole assignment.
   worker sessions (`moai-saycode`, "No idle worker left"). Otherwise, inside
   tmux, ask the person first whether to open new worker panes
   (`moai-tmux`, "No idle worker left"); inside cmux, whether to open new worker tabs
-  (`moai-cmux`, "No idle worker left"). On a no, stop
+  (`moai-cmux`, "No idle worker left"); inside herdr, whether to open new worker panes
+  (`moai-herdr`, "No idle worker left"). On a no, stop
 - **A worker that refused the work comes out of the candidates and is not sent to
   again.** Some sessions take work only from their own person
 - **A test agent is no worker.** One raised for a test is opened outside the repository (a
@@ -4858,7 +4860,7 @@ fn herdr_full() -> String {
     format!(
         r#"---
 name: moai-herdr
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in, from its ListAgents session and to tell whether that pane's input box is one the person left empty. Triggers on "herdr", "worker pane", "worker's pane", "일꾼 칸", "일꾼 창".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, and to open new worker panes once the person says yes. Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
 ---
 
 # moai-herdr — the supervisor's eyes on the workers' herdr panes
@@ -4874,9 +4876,10 @@ herdr's words: a workspace holds tabs, a tab holds panes, and a pane is one term
 reads `<workspace>:p<n>` (`wQ:p3`); your own is `$HERDR_PANE_ID`. A herdr command that names no
 pane acts on the pane the person has in front of them — so every command here names its pane.
 
-**This skill does not type.** It finds each worker's pane and says whether its input box is one
-that could be typed into. What to do with that — send, clear, open — is not in this skill yet:
-tell the person what you found.
+**This skill types into no worker's pane.** It finds each worker's pane and says whether its input
+box is one that could be typed into, and it opens new worker panes once the person says yes ("No idle
+worker left"). What to do with a pane that stands — send, clear — is not in this skill yet: tell the
+person what you found.
 
 ## First, the version
 
@@ -4896,7 +4899,7 @@ person what it said, and go on as if this skill were not here.
   and type into. Never `claude -p`, never a `--dangerously-*` flag, never `--permission-mode`
 - **Nothing is closed or stopped.** Never `pane close`, `tab close` or `workspace close`, never
   `server stop`, never `session stop` or `session delete`, never `herdr update`. A worker that is
-  done stays open; closing it is the person's
+  done stays open, and so does a pane you opened; closing either is the person's
 - **The person's screen stays theirs.** No `focus`, no `--focus`, no `move`, `swap`, `zoom` or
   `resize`. A bare `herdr` starts the TUI: it is never run here
 - **The person's settings stay theirs.** No `herdr integration install` or `uninstall`, no
@@ -4910,7 +4913,8 @@ person what it said, and go on as if this skill were not here.
 - **No polling of screens or sessions.** Every look below is one look. A second one comes after
   your next step, as its own call — never a loop, never a `sleep`
 - **Only a worker's pane.** Never your own pane (`$HERDR_PANE_ID`), and never a pane of another
-  repository
+  repository. Your own pane is named in one place, to read its layout and split it in "No idle
+  worker left"
 
 ## Which pane is which worker
 
@@ -4968,6 +4972,54 @@ in the round may be a worker that has died or moved since.
 
 **Then do not type. Tell the person which pane holds what.** Even when all of it holds, this skill
 types nothing: it is the answer to "could it be typed into", and the person hears it.
+
+## No idle worker left
+
+When the supervisor's 2 finds no worker, ask the person **once** whether to open new worker
+panes, and how many — one question covers several. Open one only on their yes, or when they asked
+you for it. A new pane stands beside yours, in your own tab: a new tab or workspace is the person's
+to ask for. On a yes, for each pane, three steps.
+
+1. Read your own pane's layout once, to choose the direction:
+
+       herdr pane layout --pane "$HERDR_PANE_ID"
+
+   `result.layout.area` is its size in cells, and a cell is about twice as tall as it is wide:
+   the direction is `right` when `width` is at least twice `height`, and `down` otherwise. Read it
+   again before the next pane — yours shrinks with every split, and a row of unusably narrow
+   columns is what it is read for
+2. Split it. The pane named here is **yours** — without `--pane` the split lands on whatever pane
+   the person has in front of them — and the new pane does not take the focus:
+
+       herdr pane split --pane "$HERDR_PANE_ID" --direction <direction> --cwd "<root>" --no-focus
+
+   `<root>` is the `root dir` of the supervisor's 2. It stands in double quotes: a path holding `"`,
+   `$`, a backtick or `\` is not one this line can carry — build none, and tell the person which
+   path it is. It reaches herdr as `--cwd`, not through a shell, so a `!` in it is no trouble. The
+   answer is JSON; the new pane's id is `.result.pane.pane_id`
+3. Start Claude Code in the new pane:
+
+       herdr agent start <name> --kind claude --pane <new-pane> -- --model <model>
+
+   `<model>` is the model picked in the supervisor's 2-1. **Nothing else after `--`:** no `-p`, no
+   `--dangerously-*`, no `--permission-mode`. `<name>` is herdr's own name for the agent — not its
+   `ListAgents` name, and it has to be free: `worker-<n>`, with the smallest `<n>` (from 1) that
+   no `name` among the live agents holds
+
+       herdr agent list | jq -r '.result.agents[].name // empty'
+
+   `agent start` takes a pane that stands at its shell prompt, and returns once Claude Code takes
+   input — so that is the whole start, with no second look to tell. It waits at most 30 seconds:
+   **never lengthen it with `--timeout`**
+
+**If herdr refuses** — no room for a split, or `agent start` gives up — open no more, and do not
+try the same pane again. Tell the person how many opened and what herdr said. Close nothing: a pane
+that stands without Claude Code in it is theirs to close, so name it. A question that stands in a new
+pane (trusting the folder, say) is theirs to answer: tell them which pane it is.
+
+When all are open, look at `ListAgents` once more. The new row is a worker like any other (the
+supervisor's 2) — send to it as in 3. If it does not show yet, look once more after your next
+step, as its own call.
 "#
     )
 }
@@ -9969,12 +10021,16 @@ stop sending outside work while a release runs",
         let text = herdr();
         let never = section(&text, "## What never happens");
         let rest = text.replace(SESSIONS, "").replace(never, "");
-        // **허용 목록이다**(리뷰 moai-hjy0.yey.bi0) — 첫 판은 읽기뿐이라 쓰는 낱말 쌍은 이 일곱이다. 글의 어디서든 `herdr` 다음에
-        // 하위 명령 낱말이 오면 그 쌍을 잰다 — 들여 쓴 줄·울타리·목록 안·백틱 안을 가리지 않는다. 칸을 대는 줄은 `<pane>`·
-        // `"$HERDR_PANE_ID"`·`--current` 를 든다. 치기·열기·이름표(`send-text`·`run`·`split`·`rename`)는 이어지는 멤버가 쥔다 —
-        // 그때 이 목록을 그 멤버가 넓힌다.
-        let allowed: [&[&str]; 7] = [
+        // **허용 목록이다**(리뷰 moai-hjy0.yey.bi0) — 쓰는 낱말 쌍은 이 열이다. 글의 어디서든 `herdr` 다음에
+        // 하위 명령 낱말이 오면 그 쌍을 잰다 — 들여 쓴 줄·울타리·목록 안·백틱 안·이어진 줄(`\` 로 끝나는 줄은 다음 줄과 한 줄로
+        // 잰다)·경로(`/…/herdr`, `\herdr`)·`{herdr` 를 가리지 않는다. 칸을 대는 줄은 `<pane>`·`<new-pane>`·`"$HERDR_PANE_ID"`·
+        // `--current` 를 든다. 치기·이름표(`send-text`·`run`·`rename`)는 이어지는 멤버가 쥔다 — 그때 이 목록을 그 멤버가 넓힌다.
+        // 열기(`split`·`agent start`)는 멤버 2(moai-hjy0.f4t)가 넓혔고, 그 줄의 깃발은 아래 "새 칸" 단락이 따로 잰다.
+        let allowed: [&[&str]; 10] = [
             &["--version"],
+            &["pane", "layout"],
+            &["pane", "split"],
+            &["agent", "start"],
             &["agent", "list"],
             &["agent", "get"],
             &["pane", "get"],
@@ -10001,16 +10057,20 @@ stop sending outside work while a release runs",
             "completion",
             "update",
         ];
-        for line in HERDR_EMPTY_BOX.lines().chain(rest.lines()) {
+        // 줄 끝의 `\` 는 다음 줄과 한 줄이다 — 이어 쓰면 뒤 줄의 `herdr` 줄이 첫 줄의 깃발 검사를 피하지 못한다.
+        let joined = format!("{HERDR_EMPTY_BOX}\n{rest}").replace("\\\n", " ");
+        for line in joined.lines() {
             // 쉘 구분자(`&&`·`||`·`;`·`|`·`$(`·백틱)로 토막 내고, 낱말 `herdr` 가 어디 서든 그 뒤 토막 끝까지를 잰다.
-            // 글 가운데의 "herdr's pane" 은 낱말이 `herdr` 가 아니라 명령이 아니다.
+            // 글 가운데의 "herdr's pane" 은 낱말이 `herdr` 가 아니라 명령이 아니다. 낱말 앞의 경로(`/usr/bin/herdr`·`\herdr`)와
+            // 여는 괄호·중괄호(`{herdr`)는 떼고 센다.
             let cut = line
                 .replace("&&", " ; ")
                 .replace("||", " ; ")
                 .replace(['|', ';', '`', ')'], " ; ")
                 .replace("$(", " ; ");
             let words: Vec<&str> = cut.split_whitespace().collect();
-            for at in (0..words.len()).filter(|&at| words[at].trim_matches(|c| "\"'(*".contains(c)) == "herdr") {
+            let is_herdr = |w: &str| w.trim_matches(|c| "\"'(*{".contains(c)).rsplit(['/', '\\']).next() == Some("herdr");
+            for at in (0..words.len()).filter(|&at| is_herdr(words[at])) {
                 let sub: Vec<&str> = words[at + 1..].iter().copied().take_while(|w| *w != ";").collect();
                 // `herdr answers …` 같은 글은 낱말 둘째가 하위 명령이 아니라 거른다.
                 let head = sub.first().copied().unwrap_or("");
@@ -10020,7 +10080,7 @@ stop sending outside work while a release runs",
                 calls += 1;
                 assert!(allowed.iter().any(|a| sub.starts_with(a)), "허용 목록에 없는 herdr 줄 — {line}");
                 let list = sub == ["agent", "list"];
-                let named = sub.iter().any(|w| matches!(*w, "<pane>" | "\"$HERDR_PANE_ID\"" | "--current"));
+                let named = sub.iter().any(|w| matches!(*w, "<pane>" | "<new-pane>" | "\"$HERDR_PANE_ID\"" | "--current"));
                 assert!(list || sub == ["--version"] || named, "칸을 안 겨눈 herdr 줄 — {line}");
             }
         }
@@ -10106,8 +10166,74 @@ stop sending outside work while a release runs",
             "cmux 스킬이 herdr 를 안 가린다"
         );
         assert!(tmux().contains("starts with `/tmp/cmux-`"), "tmux 스킬의 cmux 가짜 TMUX 가 사라졌다");
-        // 이 글은 아직 아무것도 안 친다.
-        assert!(text.contains("**This skill does not type.**"), "치지 않는다는 말이 없다");
+        // 이 글은 일꾼의 칸에 아직 아무것도 안 친다 — 여는 칸만 열고 `claude` 를 띄운다.
+        assert!(text.contains("**This skill types into no worker's pane.**"), "치지 않는다는 말이 없다");
+    }
+
+    /// **새 일꾼 칸은 물은 뒤에만, 한 번 묻고, 감독 칸을 쪼개되 포커스를 안 뺏는다**(2026-12-01 사용자 결정, moai-hjy0).
+    /// `pane split` 에 `--pane` 이 없으면 UI 가 포커스한 칸 — 사람의 칸일 수 있다 — 이 쪼개진다. `claude` 를 띄우는 줄은 하나고
+    /// `--` 뒤에는 `--model <model>` 뿐이다. 거절되면 더 열지 않고 연 칸을 닫지 않는다. 감독 글이 대는 절 이름은 이 스킬에 서 있다.
+    #[test]
+    fn the_herdr_skill_opens_worker_panes_only_after_asking() {
+        let text = herdr();
+        let open = section(&text, "## No idle worker left");
+        assert!(open.contains("ask the person **once**") && open.contains("only on their yes"), "묻지 않고 칸을 연다");
+        assert!(open.contains("how many — one question covers several"), "몇 칸인지를 한 번에 안 묻는다");
+        // 쪼개는 줄은 하나고 셋이 다 선다 — 감독 칸을 겨누고, 포커스를 안 뺏고, 뿌리에서 연다.
+        let splits: Vec<&str> = text.lines().filter(|l| l.contains("herdr pane split")).collect();
+        assert_eq!(splits.len(), 1, "쪼개는 줄이 하나가 아니다 — {splits:?}");
+        assert_eq!(
+            splits[0].trim(),
+            "herdr pane split --pane \"$HERDR_PANE_ID\" --direction <direction> --cwd \"<root>\" --no-focus",
+            "쪼개는 줄이 감독 칸·방향·뿌리·포커스 안 뺏기를 다 안 든다"
+        );
+        // `--focus` 는 서지 않는다 — `--no-focus` 를 빼고도 남으면 붉다(`focus` 하위 명령은 허용 목록이 막는다).
+        let rest = text.replace(section(&text, "## What never happens"), "");
+        assert!(!rest.replace("--no-focus", "").contains("--focus"), "열기 절에 `--focus` 가 선다");
+        // 방향은 감독 칸의 크기로 고른다 — 읽기 전용 줄 하나.
+        assert!(open.contains("    herdr pane layout --pane \"$HERDR_PANE_ID\"\n"), "방향을 칸의 크기로 안 고른다");
+        assert!(open.contains("`right` when `width` is at least twice `height`"), "방향의 잣대가 없다");
+        assert!(open.contains("`.result.pane.pane_id`"), "새 칸의 id 를 어디서 읽는지 없다");
+        // `claude` 를 띄우는 줄은 하나고, `--` 뒤의 깃발은 모델 하나다.
+        let starts: Vec<&str> = text.lines().filter(|l| l.contains("herdr agent start")).collect();
+        assert_eq!(starts.len(), 1, "claude 를 띄우는 줄이 하나가 아니다 — {starts:?}");
+        assert!(
+            starts[0].trim().ends_with("--kind claude --pane <new-pane> -- --model <model>"),
+            "띄우는 줄에 다른 깃발이 섰다 — {}",
+            starts[0]
+        );
+        assert!(open.contains("**Nothing else after `--`:**"), "`--` 뒤에 모델 말고 못 둔다는 말이 없다");
+        // 이름은 herdr 의 에이전트 이름이다 — ListAgents 의 이름과 갈리고, 산 에이전트와 겹치지 않는다.
+        assert!(open.contains("`worker-<n>`") && open.contains("not its\n   `ListAgents` name"), "이름의 꼴이 없다");
+        assert!(open.contains(".result.agents[].name // empty"), "겹치지 않는 이름을 어디서 보는지 없다");
+        // 기다림을 늘리지 않고, 거절되면 더 안 열고, 연 칸을 안 닫는다.
+        assert!(open.contains("**never lengthen it with `--timeout`**"), "시간을 늘려 기다린다");
+        assert!(!open.contains("--timeout 3") && !open.contains("sleep"), "기다림 루프가 선다");
+        assert!(open.contains("**If herdr refuses**") && open.contains("open no more"), "거절된 뒤에도 연다");
+        assert!(open.contains("do not\ntry the same pane again"), "거절된 칸에 또 시도한다");
+        assert!(open.contains("Close nothing:") && open.contains("is theirs to close"), "연 칸을 닫는다");
+        assert!(open.contains("is theirs to answer: tell them which pane it is"), "새 칸에 선 물음을 사람에게 안 넘긴다");
+        // 새 줄은 다른 일꾼과 같다.
+        assert!(open.contains("a worker like any other (the\nsupervisor's 2)"), "새 일꾼을 보통 일꾼으로 안 본다");
+        // **감독 글이 대는 절은 이 스킬에 서 있다**, 그리고 감독 글에 herdr 명령은 없다.
+        let supervise = supervise();
+        let mut named = 0;
+        for piece in supervise.split("`moai-herdr`, ").skip(1) {
+            if let Some(after) = piece.strip_prefix('"') {
+                let (heading, _) = after.split_once('"').expect("닫는 따옴표가 없다");
+                named += 1;
+                assert!(text.contains(&format!("\n## {heading}\n")), "감독 글이 herdr 스킬에 없는 절 \"{heading}\" 을 댄다");
+            }
+        }
+        assert!(named >= 1, "감독 글의 2 가 herdr 스킬의 절을 안 댄다");
+        assert!(
+            supervise.contains("inside herdr, whether to open new worker panes\n  (`moai-herdr`, \"No idle worker left\")"),
+            "감독 글의 2 에 herdr 갈래가 없다"
+        );
+        assert!(
+            supervise.contains("Outside tmux, cmux, herdr and\nSaycode the supervisor launches no session"),
+            "감독 글이 herdr 밖에서도 세션을 연다는 말이다"
+        );
     }
 
     /// 글이 가르치는 `cmux` 줄을 세며 하나하나 잰다 — 셋 중 하나다: surface 를 `--surface` 로 겨누거나, `rpc` 의 JSON 이

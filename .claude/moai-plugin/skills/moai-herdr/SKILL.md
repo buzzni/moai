@@ -1,6 +1,6 @@
 ---
 name: moai-herdr
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in, from its ListAgents session and to tell whether that pane's input box is one the person left empty. Triggers on "herdr", "worker pane", "worker's pane", "일꾼 칸", "일꾼 창".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, and to open new worker panes once the person says yes. Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
 ---
 
 # moai-herdr — the supervisor's eyes on the workers' herdr panes
@@ -16,9 +16,10 @@ herdr's words: a workspace holds tabs, a tab holds panes, and a pane is one term
 reads `<workspace>:p<n>` (`wQ:p3`); your own is `$HERDR_PANE_ID`. A herdr command that names no
 pane acts on the pane the person has in front of them — so every command here names its pane.
 
-**This skill does not type.** It finds each worker's pane and says whether its input box is one
-that could be typed into. What to do with that — send, clear, open — is not in this skill yet:
-tell the person what you found.
+**This skill types into no worker's pane.** It finds each worker's pane and says whether its input
+box is one that could be typed into, and it opens new worker panes once the person says yes ("No idle
+worker left"). What to do with a pane that stands — send, clear — is not in this skill yet: tell the
+person what you found.
 
 ## First, the version
 
@@ -38,7 +39,7 @@ person what it said, and go on as if this skill were not here.
   and type into. Never `claude -p`, never a `--dangerously-*` flag, never `--permission-mode`
 - **Nothing is closed or stopped.** Never `pane close`, `tab close` or `workspace close`, never
   `server stop`, never `session stop` or `session delete`, never `herdr update`. A worker that is
-  done stays open; closing it is the person's
+  done stays open, and so does a pane you opened; closing either is the person's
 - **The person's screen stays theirs.** No `focus`, no `--focus`, no `move`, `swap`, `zoom` or
   `resize`. A bare `herdr` starts the TUI: it is never run here
 - **The person's settings stay theirs.** No `herdr integration install` or `uninstall`, no
@@ -52,7 +53,8 @@ person what it said, and go on as if this skill were not here.
 - **No polling of screens or sessions.** Every look below is one look. A second one comes after
   your next step, as its own call — never a loop, never a `sleep`
 - **Only a worker's pane.** Never your own pane (`$HERDR_PANE_ID`), and never a pane of another
-  repository
+  repository. Your own pane is named in one place, to read its layout and split it in "No idle
+  worker left"
 
 ## Which pane is which worker
 
@@ -136,3 +138,51 @@ not type: tell the person which pane holds what.
 
 **Then do not type. Tell the person which pane holds what.** Even when all of it holds, this skill
 types nothing: it is the answer to "could it be typed into", and the person hears it.
+
+## No idle worker left
+
+When the supervisor's 2 finds no worker, ask the person **once** whether to open new worker
+panes, and how many — one question covers several. Open one only on their yes, or when they asked
+you for it. A new pane stands beside yours, in your own tab: a new tab or workspace is the person's
+to ask for. On a yes, for each pane, three steps.
+
+1. Read your own pane's layout once, to choose the direction:
+
+       herdr pane layout --pane "$HERDR_PANE_ID"
+
+   `result.layout.area` is its size in cells, and a cell is about twice as tall as it is wide:
+   the direction is `right` when `width` is at least twice `height`, and `down` otherwise. Read it
+   again before the next pane — yours shrinks with every split, and a row of unusably narrow
+   columns is what it is read for
+2. Split it. The pane named here is **yours** — without `--pane` the split lands on whatever pane
+   the person has in front of them — and the new pane does not take the focus:
+
+       herdr pane split --pane "$HERDR_PANE_ID" --direction <direction> --cwd "<root>" --no-focus
+
+   `<root>` is the `root dir` of the supervisor's 2. It stands in double quotes: a path holding `"`,
+   `$`, a backtick or `\` is not one this line can carry — build none, and tell the person which
+   path it is. It reaches herdr as `--cwd`, not through a shell, so a `!` in it is no trouble. The
+   answer is JSON; the new pane's id is `.result.pane.pane_id`
+3. Start Claude Code in the new pane:
+
+       herdr agent start <name> --kind claude --pane <new-pane> -- --model <model>
+
+   `<model>` is the model picked in the supervisor's 2-1. **Nothing else after `--`:** no `-p`, no
+   `--dangerously-*`, no `--permission-mode`. `<name>` is herdr's own name for the agent — not its
+   `ListAgents` name, and it has to be free: `worker-<n>`, with the smallest `<n>` (from 1) that
+   no `name` among the live agents holds
+
+       herdr agent list | jq -r '.result.agents[].name // empty'
+
+   `agent start` takes a pane that stands at its shell prompt, and returns once Claude Code takes
+   input — so that is the whole start, with no second look to tell. It waits at most 30 seconds:
+   **never lengthen it with `--timeout`**
+
+**If herdr refuses** — no room for a split, or `agent start` gives up — open no more, and do not
+try the same pane again. Tell the person how many opened and what herdr said. Close nothing: a pane
+that stands without Claude Code in it is theirs to close, so name it. A question that stands in a new
+pane (trusting the folder, say) is theirs to answer: tell them which pane it is.
+
+When all are open, look at `ListAgents` once more. The new row is a worker like any other (the
+supervisor's 2) — send to it as in 3. If it does not show yet, look once more after your next
+step, as its own call.
