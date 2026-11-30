@@ -1,13 +1,13 @@
 ---
 name: moai-recover
-description: Use in Claude Code when the person asks to bring back the sessions of this repository that died — after a restart, an OOM kill or a crash — so the supervisor and its workers carry on where they stopped. Finds the dead sessions, draws the state each was in, points out background work that never returned and broken target links, and resumes each one in a new tmux pane or cmux tab, or prints the command to type. Triggers on "recover the sessions", "bring the sessions back", "resume the dead sessions", "되살려", "세션 복구", "이어 가게 해".
+description: Use in Claude Code when the person asks to bring back the sessions of this repository that died — after a restart, an OOM kill or a crash — so the supervisor and its workers carry on where they stopped. Finds the dead sessions, draws the state each was in, points out background work that never returned and broken target links, and resumes each one in a new tmux pane, cmux tab or herdr pane, or prints the command to type. Triggers on "recover the sessions", "bring the sessions back", "resume the dead sessions", "되살려", "세션 복구", "이어 가게 해".
 ---
 
 # moai-recover — bring back the sessions that died
 
 Use this when the person asks for it: the sessions of this repository — a supervisor, its
 workers — died together, after a restart, an OOM kill or a crash, and the person wants them
-to carry on. **Their asking is the yes:** inside tmux or cmux you open the panes without asking
+to carry on. **Their asking is the yes:** inside tmux, cmux or herdr you open the panes without asking
 again.
 None of this is a moai command; it is you reading Claude Code's own records and typing where
 the person can watch.
@@ -19,10 +19,14 @@ the person can watch.
   `--permission-mode`
 - **Nothing is killed.** Never `kill-server`, `kill-session` or `kill-pane`, never `pkill`
   or `killall` aimed at tmux (hook rule 4); inside cmux never `close-surface`, `close-workspace`
-  or `close-window`, and never `--force`. A session that is alive is left alone
+  or `close-window`, and never `--force`; inside herdr never `pane close`, `tab close`,
+  `workspace close` or `server stop`, and no `--focus` — the person's screen stays theirs. A
+  session that is alive is left alone
 - **Only the panes you opened.** Type only into a pane this skill opened, by the `%N` that
   `split-window` printed — every call names it, `-t <pane>`. Inside cmux it is the surface UUID
-  `new-split` printed, `--surface <surface>`
+  `new-split` printed, `--surface <surface>`. Inside herdr it is the pane id `pane split` printed
+  (`.result.pane.pane_id`), named in every call after it; your own pane, `$HERDR_PANE_ID`, is only
+  the one the split is made from
 - **Never over the person's words.** Paste only into an empty input box ("Is the input box
   empty" below); otherwise tell the person
 - **No polling.** Every look is one look; the next comes after your next step, as its own
@@ -68,7 +72,40 @@ note that the session last asked the person something — a permission prompt, a
 it can stay `true` after an API error or an interrupt. None of these is a box to type into, and
 neither is an error or an answer without `state`.
 
-The session map is the lines of 1 below, run again.
+Inside herdr:
+
+    herdr pane get <pane>
+    herdr agent get <pane>
+    herdr pane process-info --pane <pane>
+    herdr pane read <pane> --source visible --format ansi --lines 20
+
+The box is **empty** only when all four hold, and the session map, run again just before, still
+reads that session `alive` and still pairs it with that same pane:
+
+1. `pane get` — `scroll.offset_from_bottom` is `0`. A pane the person has scrolled up to read
+   is theirs: do not type
+2. `agent get` — `agent` is `claude`, `agent_status` is `idle` or `done`, and
+   `agent_session.value` is that row's `sessionId`. `done` is a pane the person has not looked
+   at yet; it takes input like `idle`. `working` is a turn in progress and `blocked` is a
+   permission prompt or a question — both are the person's. `unknown` is not proof that the
+   session ended, and not a box either. An error, or an answer with no `agent_status`, is no
+   answer: do not type
+3. `process-info` — the foreground process (`foreground_processes[0].name`, or the first word of
+   its `argv`) is `claude`. A shell there means Claude Code ended: the screen above it is its last
+   frame, box and all, and keys would run in that shell
+4. `pane read` — Claude Code's input box is what stands under the conversation between two `─`
+   rules, and it starts with the `❯` line. **Empty** is `❯` followed by nothing, or by Claude Code's
+   dim placeholder, with every other line between the two rules blank — a draft can begin on the
+   line under `❯`. The placeholder is drawn dim (SGR `2`) where the person's text is not; a
+   grey you cannot tell from dim is not a placeholder. Anything else — a word, a pasted block, a half-typed command — is the
+   person's, and if you cannot tell the placeholder from their draft, it is theirs. A pane with no
+   `❯` box at all (a shell prompt, a dialog) is not a box either
+
+If the map no longer reads that session `alive` in that pane, or pairs it with another pane, do
+not type: tell the person which pane holds what.
+
+The session map is the lines of 1 below, run again. Inside herdr its `pane` column reads `-` (it
+is for tmux and cmux): the pair is the `sessionId`, the one `agent get` gives as `agent_session.value`.
 
 **When it is not empty, do not paste.** Tell the person which pane holds what — the words in it
 are theirs.
@@ -278,10 +315,10 @@ single quotes as well: write each `'` in it as `'\''` there.
 
 If a candidate still standing after the drops above has a `cwd` holding any of those
 characters, build no shell line on that `cwd` — no `git -C`, `readlink` or `test -e` in 2
-and 3, no pane or tab, no line of 7. Tell the person its path and `sessionId`, so they can
+and 3, no pane or tab, no line of 8. Tell the person its path and `sessionId`, so they can
 quote it by hand and bring it back themselves.
 
-**A Saycode session** comes back through Saycode (8), never in a pane — resumed in a pane, its
+**A Saycode session** comes back through Saycode (9), never in a pane — resumed in a pane, its
 conversation would run outside Saycode while the Saycode session stays ended. Its transcript
 (below) says which candidate is one: its lines carry `"entrypoint":"remote_mobile"`, where a
 session opened in a terminal carries `"cli"`. That holds outside Saycode too, and for a
@@ -299,7 +336,7 @@ It is empty for a session that died in the middle of a turn — pair that one by
 against what the transcript was doing, and ask the person when two rows could match. Name an
 ended row that pairs with no candidate to the person apart, with its `summary`. A Saycode
 candidate left without an id — outside Saycode, or paired with no row — is still never
-resumed in a pane: the person reopens it from Saycode's session list (8).
+resumed in a pane: the person reopens it from Saycode's session list (9).
 
 **A session's transcript** is `~/.claude/projects/<slug>/<sessionId>.jsonl`, one JSON object
 per line. The slug is a directory with every character that is not a letter or a digit
@@ -378,13 +415,13 @@ send or wait for a report.
 
 **Workers first, the supervisor last**, in every way below — the supervisor's `ListAgents`
 has to see the workers when it starts. A Saycode session is back only once the person
-reopens it (8), so when a worker is one, give the person its line first and open the
+reopens it (9), so when a worker is one, give the person its line first and open the
 supervisor's pane — or print its line — only after they say that worker is back.
 
 ## 5. Inside tmux — open a pane each
 
 `$TMUX` is set in your shell and does not start with `/tmp/cmux-` (that one is cmux's stand-in —
-6 below). For each session that is not a Saycode session (8), in that order. The panes open in
+6 below). For each session that is not a Saycode session (9), in that order. The panes open in
 the window of `$TMUX_PANE` — inside a session Saycode's daemon started, that is the daemon's
 pane, not yours — so say which window they are in:
 
@@ -418,12 +455,13 @@ all are open, tell the person which pane is which session.
 
 ## 6. Inside cmux — open a tab each
 
-`CMUX_SURFACE_ID` is set in your shell and `$TMUX` is not, or is cmux's stand-in
-(`/tmp/cmux-…`) — and the cmux is 0.65.0 or later:
+`CMUX_SURFACE_ID` is set in your shell, `$TMUX` is not or is cmux's stand-in
+(`/tmp/cmux-…`), and `HERDR_ENV` is not `1` (a herdr running in a cmux tab is 7) — and the cmux
+is 0.65.0 or later:
 `cmux capabilities` lists `surface.input_state` in its `methods`. On an older cmux, tell the
-person that this way needs cmux 0.65.0, and go to 7; when it prints an error instead of a
-`methods` list, tell them what it said, and go to 7. For each session that is not a Saycode
-session (8), in that order:
+person that this way needs cmux 0.65.0, and go to 8; when it prints an error instead of a
+`methods` list, tell them what it said, and go to 8. For each session that is not a Saycode
+session (9), in that order:
 
     cmux --id-format both new-split right --surface "$CMUX_SURFACE_ID" --command 'cd "<cwd>" && claude --resume <sessionId>'
 
@@ -433,7 +471,7 @@ is the new tab, the second your workspace. The command is typed into the tab's s
 shell stays when `claude` exits, and the split does not take focus. **If cmux refuses a split**
 — no space for a new pane, as every split lands in your row, or it cannot find your tab in the
 workspace this session started in — open no more: the sessions left, the supervisor among them,
-get the lines of 7, and tell the person what it said. When all are open, even the splits out
+get the lines of 8, and tell the person what it said. When all are open, even the splits out
 once:
 
     cmux rpc workspace.equalize_splits '{"workspace_id":"<workspace UUID>"}'
@@ -450,18 +488,81 @@ box. If the box has not shown yet, look again after your next step. A prompt in 
 the folder, say) is the person's to answer — tell them which tab. When all are open, tell the
 person which tab is which session.
 
-## 7. Outside tmux and cmux — say what to type
+## 7. Inside herdr — open a pane each
 
-Neither way above stands: open nothing. Print, per session in the same order, the line the
+`HERDR_ENV` is `1` and `$HERDR_PANE_ID` is set in your shell, and `$TMUX` is not set or is cmux's
+stand-in (`/tmp/cmux-…`) — a real tmux inside a herdr pane is 5, and a herdr inside a cmux tab is
+this one. This way needs herdr 0.8.0 or later. Look once, before the first pane:
+
+    herdr --version
+    herdr pane current --current
+
+If the version is older than 0.8.0, tell the person that this way needs herdr 0.8.0, and go to 8.
+When either line prints an error instead — a socket it cannot reach, a sandbox — tell them what it
+said and go to 8: an error says nothing about the version. `$HERDR_PANE_ID` unset means this shell
+does not stand in a pane of herdr's, so there is no pane of yours to split: say so, and go to 8.
+For each session that is not a Saycode session (9), in that order, read your own pane's size, split
+that pane, then start Claude Code in the new one. Every split narrows your own pane, so choose the
+direction each time:
+
+    herdr pane layout --pane "$HERDR_PANE_ID" | jq '.result.layout.panes[] | select(.pane_id == env.HERDR_PANE_ID) | .rect'
+    herdr pane split --pane "$HERDR_PANE_ID" --direction <direction> --cwd "<cwd>" --no-focus
+    herdr agent start <name> --kind claude --pane <new-pane> -- --resume <sessionId>
+
+`rect` is your pane's size in cells. A cell is about twice as tall as it is wide: the direction is
+`right` when `width` is at least twice `height`, and `down` otherwise. If the read prints nothing,
+use `down` and tell the person that you could not read your pane's size. The split prints JSON; the
+new pane's id, `<new-pane>`, is `.result.pane.pane_id`. It does not take
+the focus, and the person's screen stays as it is. `--pane "$HERDR_PANE_ID"` is not optional: a
+split that names no pane lands on the pane the person has in front of them. `<cwd>` stands in double
+quotes (1) and reaches herdr as `--cwd`, not through a shell, so a `!` in it is no trouble.
+`<name>` is herdr's own name for the agent, not the session's: `worker-<n>`, with the smallest `<n>`
+(from 1) that no `name` among the live agents holds, read just before each start:
+
+    herdr agent list | jq -r '.result.agents[].name // empty'
+
+**Nothing after `--` but `--resume <sessionId>`**, as in 5 and 6. `agent start` takes a pane that stands at its shell prompt and returns once
+Claude Code takes input, after 30 seconds at most: **never lengthen it with `--timeout`**.
+**If herdr refuses** — no room for a split, or `agent start` gives up or prints an error (a
+`--resume` that fails at once, no such conversation, is one) — open no more, and do not try the same
+pane again. Before that session gets the lines of 8, look once at its new pane as its own call:
+
+    herdr agent get <pane>
+
+A slow start or a folder question can still bring Claude Code up there. When `agent` reads `claude` and
+`agent_session.value` is that `sessionId`, the session is open: do not hand out its line, and do not
+start it again. Otherwise it gets the lines of 8, and so do the sessions left, the supervisor among
+them. Tell the person how many opened, what herdr said, and which pane stands without Claude Code in
+it; close nothing — that pane is theirs to close. With the line of 8 for a session whose pane was
+opened, tell the person to look at that pane before typing the line: if Claude Code came up there
+with that session, it is already open, and the line is not typed.
+
+Then, as a separate call per pane, look once: when its box is empty ("Is the input box empty"
+above — the session map reads the resumed session `alive`, and `agent get` gives the same
+`sessionId`), paste the block:
+
+    herdr agent prompt <pane> "$(cat <file>)"
+
+The whole text is one argument; herdr pastes it into the box as one message and presses Enter once.
+**Put no `--` before it** (0.8.0 reads `--` as an unknown option) and **do not add `--wait`**: it
+holds your call open for the session's whole turn. If herdr refuses or errors, do not try again;
+tell the person which pane and what herdr said — the block may stand in its box. If the box has not
+shown yet, look again after your next step, as its own call. A question in the pane (trusting the
+folder, say) is the person's to answer — tell them which pane. When all are open, tell the person
+which pane is which session.
+
+## 8. Outside tmux, cmux and herdr — say what to type
+
+None of the ways above stands: open nothing. Print, per session in the same order, the line the
 person types in a terminal of their own, and under it the block to paste once its box shows:
 
     cd "<cwd>" && claude --resume <sessionId>
 
 If `<cwd>` contains `!`, do not print this command: tell the person the path and sessionId so they can quote it themselves. The destination is an interactive shell, which can expand `!` even inside double quotes.
 
-A Saycode session gets the line of 8 instead.
+A Saycode session gets the line of 9 instead.
 
-## 8. Saycode sessions — say how to reopen them
+## 9. Saycode sessions — say how to reopen them
 
 No `happy agent` verb brings an ended session back, and you open none in its place — a new
 session from `spawn` is not the one that died. The person reopens each, in the same order as
