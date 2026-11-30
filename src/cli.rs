@@ -1303,9 +1303,9 @@ Examples:
   skills do.
 
   A repository may recommend a value in .moai/config.toml; your user config
-  takes precedence. Invalid values warn and fall back to the default. This
-  command only reads; the skills read it to pick their steps. Edit the files by
-  hand.")]
+  takes precedence. Invalid values warn and are ignored: the next layer or the
+  default stands. This command only reads; the skills read it to pick their
+  steps. Edit the files by hand.")]
     Split,
 
     /// Wait for a matching journal note; this command only reads

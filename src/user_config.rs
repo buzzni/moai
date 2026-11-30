@@ -315,7 +315,7 @@ impl Split {
         if !words.contains(&word) {
             return Err(SplitTrouble::NotAValue { key: key.into(), raw: word.into() });
         }
-        // 키는 `SPLIT_DEFAULT` 의 것이다 — `values` 의 키가 `&'static str` 이라 낱말 목록 쪽 철자를 쓴다.
+        // `values` 의 키가 `&'static str` 이라 `SPLIT_DEFAULT` 쪽 철자를 쓴다 — 둘이 같은 키를 든다는 약속은 시험이 지킨다.
         let key = SPLIT_DEFAULT.iter().map(|&(k, _)| k).find(|&k| k == key).expect("split_words knows only default keys");
         self.values.insert(key, word.into());
         Ok(key)
@@ -4619,6 +4619,15 @@ mod tests {
         let (layered, problems) = Split::default().with_repo(&repo("[split]\nforge = github\n"));
         assert_eq!(layered.forge(), Forge::Local);
         assert_eq!(problems, [SplitTrouble::NotQuoted { key: "forge".into(), raw: "github".into(), line: 3 }]);
+    }
+
+    /// [`Split::put`] 은 키의 `&'static str` 을 [`SPLIT_DEFAULT`] 에서 찾는다 — 낱말을 받는 키가 거기 없으면 설정을 읽다 멈춘다.
+    #[test]
+    fn every_split_key_with_words_has_a_default() {
+        for &(key, default) in SPLIT_DEFAULT {
+            assert!(split_words(key).is_some_and(|words| words.contains(&default)), "{key}");
+        }
+        assert_eq!(SPLIT_DEFAULT.len(), 2, "새 키를 더했으면 split_words 와 put 의 갈래를 함께 본다");
     }
 
     #[test]
