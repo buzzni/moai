@@ -5,18 +5,42 @@ plus three to seven issues" in `references/commands.md`; asking the person once,
 running milestone and the deadline stand as fork 3 says. The rule follows Lauren Tan's
 pstack: **one pull request is one change with its own evidence.**
 
-## The unit
+**The procedure is upstream's.** Follow the Multi-phase plan playbook step by step.
+`moai pstack show multi-phase-plan` prints it; it is
+`<pstack>/skills/poteto-mode/playbooks/multi-phase-plan.md`, where `<pstack>` is what
+`moai pstack path` prints. Read moai's word map once as well,
+`moai pstack show docs/harness/moai.md`. This file only carries the playbook's words
+over to moai and adds this repository's rules. Where it and the playbook disagree, the
+playbook wins. Each section below names the playbook step it carries over.
+
+| The playbook says | In moai |
+|---|---|
+| plan file | the epic, its body, and one member per pull request, made with `moai add --from` |
+| PR, PR id | a member issue, its number in the plan |
+| the checkboxes of a PR's section | the sections of the member's body |
+| plan path | the epic id (a draft plan file until the person says yes) |
+| the operator | the person |
+
+You own the plan, not the code. The plan is the deliverable: do not implement, and do
+not pick up any member.
+
+## Whether to plan (Multi-phase plan steps 1 and 2)
+
+- **Skip the plan** when the change is one or two files with an obvious approach: say so,
+  recommend the one issue it is (`moai add`, fork 1), and stop. No epic.
+- Settle an open question with a quick prototype before you write, as
+  `moai pstack show prototype` says. Ask the person only about a product or preference
+  call that no run can settle.
+
+## The unit (Multi-phase plan step 3)
 
 - **One member is one pull request** — one change a reviewer can check on its own, with
   its own evidence. A member that needs two unrelated proofs is two members.
 - **The epic is the program** — why these changes land together and in what order.
   There is no count to hit: as many members as there are separately verifiable changes.
-- **Skip the plan** when the change is one or two files with an obvious approach: say
-  so and make one issue.
-- Settle an open question with a quick prototype before planning. Ask the person only
-  what no run can settle — a product or preference call.
+  The principle behind it is `moai pstack show principle-sequence-verifiable-units`.
 
-## Order and the dependency graph
+## Order and the dependency graph (Multi-phase plan step 3)
 
 - Write the members in **landing order** — the order they merge.
 - Under a member that builds on another, put an `after:` line: the number of the issue
@@ -53,14 +77,14 @@ with `plan.md`:
 - [p2] document the snapshot format
 ```
 
-## The epic body
+## The epic body (Multi-phase plan step 3)
 
-Besides the usual sections, open with the members in landing order and the graph in
-one list — which are independent, which stack on which, and the files each may touch.
-Name the **review-gated** members (below) and what stays unproven after the last one
-lands.
+Besides the usual sections, open with what changes, then the members in landing order
+and the graph in one list — which are independent, which stack on which, and the files
+each may touch. Name the **review-gated** members (below) and what stays unproven after
+the last one lands.
 
-## Each member's body
+## Each member's body (Multi-phase plan steps 3 and 4)
 
 Pass the bodies separately (`moai edit <member> -b -`). Each has these sections:
 
@@ -69,7 +93,8 @@ Pass the bodies separately (`moai edit <member> -b -`). Each has these sections:
 - **Files** — the files it may touch. Members that run side by side share none.
 - **The change** — the one change it builds.
 - **What you will see** — the observable result once it lands.
-- **Verification** — three boxes. A member is verified only when all three are ticked:
+- **Verification** — three boxes. Tests alone are not sufficient: a member is verified
+  only when its unit, live and perf boxes are all ticked:
   - `- [ ] unit` — the tests that prove it.
   - `- [ ] live` — drive the real surface (the CLI, the screen, the API) through a
     concrete scenario with a pass predicate. Tests alone are not enough.
@@ -77,3 +102,13 @@ Pass the bodies separately (`moai edit <member> -b -`). Each has these sections:
     and the number that fails; `n/a: <why>` when nothing measurable moves.
 - **Review-gated** — `yes` when the change alters an interaction a person uses; it then
   waits for the person's review before it lands. Otherwise `no`.
+
+## Handing back (Multi-phase plan step 5 and Reply)
+
+Hand back the plan and stop. Execution starts on the person's explicit go: the plan is
+shown and the person says yes before it becomes an epic, as fork 3 says, and nothing is
+picked up. With `Person: away` the supervisor's delegated approval stands for that go,
+and it is left as a `Decided alone:` note on the epic.
+
+Reply with the epic id (a draft plan file before the epic exists), the members with
+their `after:` lines, the review-gated set, and what stays unproven.
