@@ -12,6 +12,12 @@ The message carries `Base branch:` and `Stacked on:`. With `Stacked on: none` yo
 from the base branch and land on it. With `Stacked on: <parent>` you branch from the
 parent's branch, `worktree-<parent>`, and land after the parent.
 
+**Sent again.** A unit that stopped on `waiting:` comes back with the same lines, plus
+`Reviewed by:` after a review. Do not start over. Stopped at step 2, it is still
+`in_progress`: go on from step 2. Stopped at step 7, its worktree, commits and
+`Verified:` note stand: move it back with `moai -C "<root>" mv <unit> in_progress --from
+review` and go on from step 6.
+
 1. Pick it up in the root and read it:
 
        moai -C "<root>" mv <unit> in_progress --from todo

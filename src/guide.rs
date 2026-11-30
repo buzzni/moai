@@ -782,6 +782,12 @@ The message carries `Base branch:` and `Stacked on:`. With `Stacked on: none` yo
 from the base branch and land on it. With `Stacked on: <parent>` you branch from the
 parent's branch, `worktree-<parent>`, and land after the parent.
 
+**Sent again.** A unit that stopped on `waiting:` comes back with the same lines, plus
+`Reviewed by:` after a review. Do not start over. Stopped at step 2, it is still
+`in_progress`: go on from step 2. Stopped at step 7, its worktree, commits and
+`Verified:` note stand: move it back with `moai -C "<root>" mv <unit> in_progress --from
+review` and go on from step 6.
+
 1. Pick it up in the root and read it:
 
        moai -C "<root>" mv <unit> in_progress --from todo
@@ -7674,6 +7680,7 @@ stop sending outside work while a release runs",
             "report `waiting: <parent>` and stop",
             // 병합 갈래에서 사람의 리뷰를 기다릴 줄이 리뷰 없이 들던 자리(연습에서 드러났다).
             "report `waiting: review`",
+            "**Sent again.**",
         ] {
             assert!(steps.contains(must), "일꾼 걸음에 {must} 가 없다");
         }
