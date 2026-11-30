@@ -758,7 +758,7 @@ character; other commands are not affected. The array can span lines, use
 literal or basic strings, and include comments and a trailing comma. Upgrade all
 moai binaries used for this repository before using a multiline array: v0.49
 and earlier reject the configuration for every command. JSON-only escapes such
-as `\/` are not valid TOML and are refused; write `/` instead. Under cmux the supervisor
+as `\/` are not valid TOML and are refused; write `/` instead. Under cmux or herdr the supervisor
 puts the same lines in the same place, or assembles the message with
 `supervise message` (moai-n6fs).
 
@@ -839,10 +839,10 @@ Saycode, tmux, herdr, cmux. **It needs herdr 0.8.0 or later**: the skill checks
 if it were not there. A herdr it cannot reach (a socket, a sandbox) is not an old
 one: it says what it read and goes on the same way. Updating herdr is yours.
 
-**It also needs herdr's Claude Code integration.** herdr counts a pane's Claude
-session itself, and that is how a pane is matched to a worker. Where the
-integration is not installed (`herdr integration status`), a pane carries no
-session and no worker can be found; the skill tells you once per round that
+**It also needs herdr's Claude Code integration.** herdr records a pane's Claude
+session through that integration, and that is how a pane is matched to a worker.
+Where the integration is not installed, a pane carries no session and no worker
+can be found; the skill tells you once per round that
 `herdr integration install claude` fills it. That command edits
 `~/.claude/settings.json`, so running it is yours.
 
@@ -851,13 +851,13 @@ session and no worker can be found; the skill tells you once per round that
   a worker's pane is the one whose session id equals its record's — never by
   title, directory or a name you gave the pane. A session two panes both claim
   has no pane, and nor has a row no pane claims (another terminal, another herdr
-  server). Every herdr call names its pane by id, since a call that names none
-  acts on the pane in front of you
+  server). Every herdr call that acts on a pane names it by id, since a call that
+  names none acts on the pane in front of you
 - **A label on the pane.** Once a round it asks whether worker panes should carry
   labels; on a yes it sets the pane's own label (`herdr pane rename`) to
   `<worker> <id>` and takes it off once the report is checked. The label is the
-  pane's `label`, not the title Claude Code keeps writing, so it survives the
-  worker's turns and a `/clear`. herdr does not say who set a label, so the
+  pane's `label`, not the title Claude Code keeps writing, so it stays through the
+  worker's turns until it is taken off. herdr does not say who set a label, so the
   supervisor reads it first: a pane with none gets one, a name you gave the pane
   stays yours, and only a label that reads `<worker> <id>` comes off. No tab,
   workspace or agent is renamed
@@ -894,7 +894,7 @@ until you close it. A worker a pane runs is never headless.
 
 **Codex workers.** The skill finds a Codex worker's pane by its foreground
 process: exactly one process whose command is `codex`, standing in the root or a
-named worktree. herdr's own `agent` label is only a hint. New panes need your yes
+named worktree. herdr's own `agent` value is only a hint. New panes need your yes
 and start `herdr agent start worker-<n> --kind codex -- --model <codex>` with the
 `[models] codex` of `moai models --json`. A Codex pane that stops at a trust
 question or a prompt is yours to answer. Before it types, it checks the live
@@ -910,7 +910,7 @@ When the supervisor runs inside a Saycode session (`SAYCODE_AGENT_ENV` is set,
 and `happy agent whoami` answers) and the `moai-saycode` skill is planted
 ([optional skills](#optional-skills) — `moai skill install --with
 moai-saycode`), it drives the workers Saycode lists through `happy agent`
-(moai-l244). A Saycode session often runs inside tmux or cmux too; then Saycode
+(moai-l244). A Saycode session often runs inside tmux, herdr or cmux too; then Saycode
 comes first, and `moai-tmux`, `moai-herdr` or `moai-cmux` is only for a worker
 Saycode does not list and for the pane labels.
 
