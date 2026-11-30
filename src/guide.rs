@@ -2760,11 +2760,11 @@ person that one line plants it, and carry on as if outside herdr.
 in your shell and Saycode's `whoami` answers ok, the skill `moai-saycode` drives every worker
 Saycode lists at the same five points, through Saycode instead of a pane: it opens new worker
 sessions (2), sends the work as a prompt and is told when the turn ends (3), reads a stalled
-worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux
-or cmux as well; then `moai-tmux` or `moai-cmux` is only for a worker Saycode does not list,
-and for the pane labels (the person's decision). **When several stand, Saycode comes first,
-then tmux, then herdr, then cmux** (tmux in a herdr or cmux pane is tmux, above; herdr in a cmux
-tab is herdr). `moai-saycode`
+worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux, or
+inside herdr or cmux; then `moai-tmux`, `moai-herdr` or `moai-cmux` is only for a worker Saycode
+does not list, and for the pane labels (the person's decision). **When several stand, Saycode comes first,
+then tmux, then herdr, then cmux** (tmux in a herdr or cmux pane is tmux, above; and a shell in a cmux
+tab with `HERDR_ENV` set is herdr). `moai-saycode`
 is optional the same way (`moai skill install --with moai-saycode`); inside Saycode without
 it, tell the person that one line plants it.
 
@@ -4817,10 +4817,11 @@ reads that session `alive` and still pairs it with that same pane:
 3. `process-info` — the foreground process (`foreground_processes[0].name`, or the first word of
    its `argv`) is `claude`. A shell there means Claude Code ended: the screen above it is its last
    frame, box and all, and keys would run in that shell
-4. `pane read` — Claude Code's input box is the line that starts with `❯`, under the
-   conversation, between two `─` rules. **Empty** is `❯` followed by nothing, or by Claude Code's
-   dim placeholder — the placeholder is drawn dim (SGR `2`, or a grey foreground) where the
-   person's text is not. Anything else — a word, a pasted block, a half-typed command — is the
+4. `pane read` — Claude Code's input box is what stands under the conversation between two `─`
+   rules, and it starts with the `❯` line. **Empty** is `❯` followed by nothing, or by Claude Code's
+   dim placeholder, with every other line between the two rules blank — a draft can begin on the
+   line under `❯`. The placeholder is drawn dim (SGR `2`) where the person's text is not; a
+   grey you cannot tell from dim is not a placeholder. Anything else — a word, a pasted block, a half-typed command — is the
    person's, and if you cannot tell the placeholder from their draft, it is theirs. A pane with no
    `❯` box at all (a shell prompt, a dialog) is not a box either
 
@@ -4864,7 +4865,7 @@ description: Use in Claude Code together with moai-supervise when the supervisor
 
 This is the supervisor's (`moai-supervise`) companion **when it runs inside herdr** —
 `HERDR_ENV` is `1` in its shell and `$TMUX` is not set. Inside a real tmux — one running in a
-herdr pane included — what you type goes to tmux: that is `moai-tmux`, and none of this applies.
+herdr's panes included — what you type goes to tmux: that is `moai-tmux`, and none of this applies.
 Outside both herdr and tmux none of this applies either: the supervisor works through messages
 and the person alone. The herdr here is **the person's own**: every workspace and tab they have
 lives in it, and every pane you read is one they may be looking at.
@@ -4935,7 +4936,7 @@ herdr answers which agent stands in which pane. One read, no pane to name — it
     herdr agent list
 
 It prints JSON: `result.agents[]`, one per pane herdr watches, in **every** workspace of that
-herdr server. Each has `pane_id`, `agent`, `agent_status`, `agent_session.value` and `cwd`. With
+server. Each has `pane_id`, `agent`, `agent_status`, `agent_session.value` and `cwd`. With
 `jq`, one line each:
 
     herdr agent list | jq -r '.result.agents[] | [.pane_id, .agent, .agent_status, (.agent_session.value // "-"), .cwd] | @tsv'
@@ -9968,30 +9969,43 @@ stop sending outside work while a release runs",
         let text = herdr();
         let never = section(&text, "## What never happens");
         let rest = text.replace(SESSIONS, "").replace(never, "");
-        // 명령 줄 — 들여 쓴 줄과, 백틱 안에서 `herdr ` 로 여는 조각. 파이프 뒤(`jq`)는 명령이 아니다.
+        // **허용 목록이다**(리뷰 moai-hjy0.yey.bi0) — 첫 판은 읽기뿐이라 쓰는 낱말 쌍은 이 일곱이다. 글의 어디서든 `herdr` 다음에
+        // 하위 명령 낱말이 오면 그 쌍을 잰다 — 들여 쓴 줄·울타리·목록 안·백틱 안을 가리지 않는다. 칸을 대는 줄은 `<pane>`·
+        // `"$HERDR_PANE_ID"`·`--current` 를 든다. 치기·열기·이름표(`send-text`·`run`·`split`·`rename`)는 이어지는 멤버가 쥔다 —
+        // 그때 이 목록을 그 멤버가 넓힌다.
+        let allowed: [&[&str]; 7] = [
+            &["--version"],
+            &["agent", "list"],
+            &["agent", "get"],
+            &["pane", "get"],
+            &["pane", "read"],
+            &["pane", "process-info"],
+            &["pane", "current"],
+        ];
         let mut calls = 0;
-        let box_lines = HERDR_EMPTY_BOX.lines().chain(rest.lines());
-        for line in box_lines {
-            let spans: Vec<&str> = line.split('`').skip(1).step_by(2).collect();
-            let block = line.strip_prefix("    ").map(str::trim);
-            for cmd in block.into_iter().chain(spans.iter().copied()).filter(|c| c.starts_with("herdr ")) {
+        for line in HERDR_EMPTY_BOX.lines().chain(rest.lines()) {
+            // 명령은 줄의 첫 낱말이거나 백틱 조각의 첫 낱말이 `herdr` 다 — 글 가운데의 "a herdr pane" 은 명령이 아니다.
+            let spans = line.split('`').skip(1).step_by(2);
+            for cmd in std::iter::once(line.trim_start()).chain(spans).filter(|c| c.starts_with("herdr ")) {
+                let words: Vec<&str> = cmd.split_whitespace().skip(1).collect();
+                let sub: Vec<&str> = words.iter().copied().take_while(|w| *w != "|").collect();
+                // 줄머리 `herdr` 로 여는 글의 줄(`herdr answers …`)은 낱말 둘째가 동사가 아니라 거른다 — 하위 명령 낱말이거나
+                // `--` 로 여는 것만 명령이다.
+                let verbs =
+                    ["agent", "pane", "tab", "workspace", "server", "session", "integration", "config", "channel"];
+                let head = sub.first().copied().unwrap_or("");
+                if !(verbs.contains(&head) || head.starts_with("--") || head == "update") {
+                    continue;
+                }
                 calls += 1;
-                let cmd = cmd.split(" | ").next().unwrap();
-                let words: Vec<&str> = cmd.split_whitespace().collect();
-                let list = words[1..].starts_with(&["agent", "list"]) && words.len() == 3;
-                let version = words[1..] == ["--version"];
-                let named = words.iter().any(|w| matches!(*w, "<pane>" | "\"$HERDR_PANE_ID\"" | "--current"));
-                assert!(list || version || named, "칸을 안 겨눈 herdr 줄 — {cmd}");
-                for gone in ["close", "stop", "delete", "focus", "--focus", "move", "swap", "zoom", "resize"] {
-                    assert!(!words.contains(&gone), "herdr 스킬이 {gone} 를 한다 — {cmd}");
-                }
-                for gone in ["integration", "config", "reload-config", "channel", "send-keys", "prompt", "update"] {
-                    assert!(!words.contains(&gone), "herdr 스킬이 사람의 {gone} 을 건드린다 — {cmd}");
-                }
+                assert!(allowed.iter().any(|a| sub.starts_with(a)), "허용 목록에 없는 herdr 줄 — {line}");
+                let list = sub.starts_with(&["agent", "list"]) && sub.len() == 2;
+                let named = line.contains("<pane>") || line.contains("$HERDR_PANE_ID") || line.contains("--current");
+                assert!(list || sub == ["--version"] || named, "칸을 안 겨눈 herdr 줄 — {line}");
             }
         }
         assert!(calls >= 7, "herdr 스킬의 명령을 못 셌다 — {calls}");
-        for gone in ["send-keys", "--focus", "herdr integration", "herdr config", "herdr update"] {
+        for gone in ["send-keys", "send-text", "--focus", "herdr integration", "herdr config", "herdr update"] {
             assert!(!rest.contains(gone), "하지 말라는 절 밖에 {gone} 가 선다");
         }
         for gone in [

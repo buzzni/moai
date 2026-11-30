@@ -69,11 +69,11 @@ person that one line plants it, and carry on as if outside herdr.
 in your shell and Saycode's `whoami` answers ok, the skill `moai-saycode` drives every worker
 Saycode lists at the same five points, through Saycode instead of a pane: it opens new worker
 sessions (2), sends the work as a prompt and is told when the turn ends (3), reads a stalled
-worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux
-or cmux as well; then `moai-tmux` or `moai-cmux` is only for a worker Saycode does not list,
-and for the pane labels (the person's decision). **When several stand, Saycode comes first,
-then tmux, then herdr, then cmux** (tmux in a herdr or cmux pane is tmux, above; herdr in a cmux
-tab is herdr). `moai-saycode`
+worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux, or
+inside herdr or cmux; then `moai-tmux`, `moai-herdr` or `moai-cmux` is only for a worker Saycode
+does not list, and for the pane labels (the person's decision). **When several stand, Saycode comes first,
+then tmux, then herdr, then cmux** (tmux in a herdr or cmux pane is tmux, above; and a shell in a cmux
+tab with `HERDR_ENV` set is herdr). `moai-saycode`
 is optional the same way (`moai skill install --with moai-saycode`); inside Saycode without
 it, tell the person that one line plants it.
 

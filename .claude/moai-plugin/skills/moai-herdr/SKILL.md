@@ -7,7 +7,7 @@ description: Use in Claude Code together with moai-supervise when the supervisor
 
 This is the supervisor's (`moai-supervise`) companion **when it runs inside herdr** —
 `HERDR_ENV` is `1` in its shell and `$TMUX` is not set. Inside a real tmux — one running in a
-herdr pane included — what you type goes to tmux: that is `moai-tmux`, and none of this applies.
+herdr's panes included — what you type goes to tmux: that is `moai-tmux`, and none of this applies.
 Outside both herdr and tmux none of this applies either: the supervisor works through messages
 and the person alone. The herdr here is **the person's own**: every workspace and tab they have
 lives in it, and every pane you read is one they may be looking at.
@@ -76,7 +76,7 @@ herdr answers which agent stands in which pane. One read, no pane to name — it
     herdr agent list
 
 It prints JSON: `result.agents[]`, one per pane herdr watches, in **every** workspace of that
-herdr server. Each has `pane_id`, `agent`, `agent_status`, `agent_session.value` and `cwd`. With
+server. Each has `pane_id`, `agent`, `agent_status`, `agent_session.value` and `cwd`. With
 `jq`, one line each:
 
     herdr agent list | jq -r '.result.agents[] | [.pane_id, .agent, .agent_status, (.agent_session.value // "-"), .cwd] | @tsv'
@@ -123,10 +123,11 @@ reads that session `alive` and still pairs it with that same pane:
 3. `process-info` — the foreground process (`foreground_processes[0].name`, or the first word of
    its `argv`) is `claude`. A shell there means Claude Code ended: the screen above it is its last
    frame, box and all, and keys would run in that shell
-4. `pane read` — Claude Code's input box is the line that starts with `❯`, under the
-   conversation, between two `─` rules. **Empty** is `❯` followed by nothing, or by Claude Code's
-   dim placeholder — the placeholder is drawn dim (SGR `2`, or a grey foreground) where the
-   person's text is not. Anything else — a word, a pasted block, a half-typed command — is the
+4. `pane read` — Claude Code's input box is what stands under the conversation between two `─`
+   rules, and it starts with the `❯` line. **Empty** is `❯` followed by nothing, or by Claude Code's
+   dim placeholder, with every other line between the two rules blank — a draft can begin on the
+   line under `❯`. The placeholder is drawn dim (SGR `2`) where the person's text is not; a
+   grey you cannot tell from dim is not a placeholder. Anything else — a word, a pasted block, a half-typed command — is the
    person's, and if you cannot tell the placeholder from their draft, it is theirs. A pane with no
    `❯` box at all (a shell prompt, a dialog) is not a box either
 
