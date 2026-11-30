@@ -25,8 +25,8 @@ the person can watch.
 - **Only the panes you opened.** Type only into a pane this skill opened, by the `%N` that
   `split-window` printed — every call names it, `-t <pane>`. Inside cmux it is the surface UUID
   `new-split` printed, `--surface <surface>`. Inside herdr it is the pane id `pane split` printed
-  (`.result.pane.pane_id`), named in every call after it; your own pane, `$HERDR_PANE_ID`, is only
-  the one the split is made from
+  (`.result.pane.pane_id`), named in every call after it; your own pane, `$HERDR_PANE_ID`, is named
+  in one place, to read its layout and split it
 - **Never over the person's words.** Paste only into an empty input box ("Is the input box
   empty" below); otherwise tell the person
 - **No polling.** Every look is one look; the next comes after your next step, as its own
@@ -525,15 +525,16 @@ quotes (1) and reaches herdr as `--cwd`, not through a shell, so a `!` in it is 
 Claude Code takes input, after 30 seconds at most: **never lengthen it with `--timeout`**.
 **If herdr refuses** — no room for a split, or `agent start` gives up or prints an error (a
 `--resume` that fails at once, no such conversation, is one) — open no more, and do not try the same
-pane again. Before that session gets the lines of 8, look once at its new pane as its own call:
+pane again. When the split made a new pane, look once at it as its own call before that session is
+handed any line:
 
     herdr agent get <pane>
 
 A slow start or a folder question can still bring Claude Code up there. When `agent` reads `claude` and
 `agent_session.value` is that `sessionId`, the session is open: do not hand out its line, and do not
-start it again. Otherwise it gets the lines of 8, and so do the sessions left, the supervisor among
-them. Tell the person how many opened, what herdr said, and which pane stands without Claude Code in
-it; close nothing — that pane is theirs to close. With the line of 8 for a session whose pane was
+start it again. Otherwise it gets the lines of 8. Either way, the sessions left, the supervisor among
+them, get the lines of 8. Tell the person how many opened, what herdr said, and which pane stands
+without Claude Code in it; close nothing — that pane is theirs to close. With the line of 8 for a session whose pane was
 opened, tell the person to look at that pane before typing the line: if Claude Code came up there
 with that session, it is already open, and the line is not typed.
 

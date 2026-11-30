@@ -4424,7 +4424,7 @@ fn cmux_full() -> String {
     format!(
         r#"---
 name: moai-cmux
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside cmux (CMUX_SURFACE_ID is set and neither $TMUX nor HERDR_ENV=1 is, or $TMUX is the /tmp/cmux- stand-in that cmux claude-teams sets) — to find a worker's surface from its ListAgents name, label its tab, clear a reported worker's window, deliver a message SendMessage could not, read why a worker stalled, and open new worker splits once the person says yes. Triggers on "worker surface", "worker tab", "open a worker", "clear the worker", "일꾼 탭", "일꾼 창 열어", "탭 비워".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside cmux (CMUX_SURFACE_ID is set, HERDR_ENV is not 1, and $TMUX is not set or is the /tmp/cmux- stand-in that cmux claude-teams sets) — to find a worker's surface from its ListAgents name, label its tab, clear a reported worker's window, deliver a message SendMessage could not, read why a worker stalled, and open new worker splits once the person says yes. Triggers on "worker surface", "worker tab", "open a worker", "clear the worker", "일꾼 탭", "일꾼 창 열어", "탭 비워".
 ---
 
 # moai-cmux — the supervisor's hands on the workers' surfaces
@@ -5356,8 +5356,14 @@ paste again.
 /// ([`HERDR_EMPTY_BOX`])는 제 글에 싣는다 — `moai-herdr` 는 고른 사람에게만 심기니 그 스킬의 절을 대면 없는 글을
 /// 가리킨다(cmux 와 같은 까닭, moai-p5sz.kfi). 쪼개는 줄은 `--pane "$HERDR_PANE_ID"`·`--no-focus`·`--cwd "<cwd>"`, 띄우는
 /// 줄은 `--` 뒤에 `--resume <sessionId>` 하나다. `--cwd` 는 셸을 안 지나 `!` 줄이 이 절에 안 선다. herdr 가 거절하거나
-/// `agent start` 가 못 서면(`--resume` 이 곧 실패하는 그런 대화 없음 포함) 더 열지 않고, 그 세션과 남은 세션(감독 포함)은 8 의
-/// 줄을 받는다. 붙이기는 `herdr agent prompt <pane> "$(cat <file>)"` 로 **`--` 없이** 한다 — 0.8.0 이 `--` 를 모르는 깃발로
+/// `agent start` 가 못 서면(`--resume` 이 곧 실패하는 그런 대화 없음 포함) 더 열지 않는다. 남은 세션(감독 포함)은 어느 갈래든
+/// 8 의 줄을 받는다 — 늦게 뜬 Claude 를 본 갈래에서도 "더 열지 않는다" 가 남은 세션을 칸도 줄도 없이 두지 않게 따로 한 문장으로
+/// 이른다(moai-fvy8). 쪼개는 방향은 제 칸의 `rect` 를 `herdr pane layout` 으로 읽어 `width` 가 `height` 의 두 배 이상이면 `right`,
+/// 아니면 `down` 이고(셀은 높이가 너비의 두 배쯤이라서), 못 읽으면 `down` 이다 — `moai-herdr` 의 규칙이고 `resize` 는 금지라 마지막
+/// 칸이 작아지는 것은 그대로 둔다. `agent start` 가 시간이 다해도 Claude 가 뒤늦게 뜰 수 있어, 쪼개기가 칸을 만들었으면 그 세션에
+/// 8 의 줄을 주기 전에 `herdr agent get <pane>` 으로 **한 번** 본다: `agent` 가 `claude` 이고 `agent_session.value` 가 그
+/// `sessionId` 면 열린 것이니 줄도 다시 띄움도 없고, 아니면 8 의 줄이다. 한 번의 look 이라 더 늦게 뜬 Claude 는 놓치니, 줄을 받은
+/// 사람에게 치기 전에 그 칸을 보라고 이른다. 붙이기는 `herdr agent prompt <pane> "$(cat <file>)"` 로 **`--` 없이** 한다 — 0.8.0 이 `--` 를 모르는 깃발로
 /// 읽는다(moai-hjy0.w00 실기, 이슈 본문의 `--` 꼴보다 잰 값이 이긴다). 번호가 하나씩 밀려 글 안의 참조("go to 7"·"the lines of
 /// 7"·"(8)")를 함께 옮겼고, 시험 `the_recover_skill_points_at_the_section_it_means` 가 그 참조를 모아 견준다.
 ///
@@ -5402,8 +5408,8 @@ the person can watch.
 - **Only the panes you opened.** Type only into a pane this skill opened, by the `%N` that
   `split-window` printed — every call names it, `-t <pane>`. Inside cmux it is the surface UUID
   `new-split` printed, `--surface <surface>`. Inside herdr it is the pane id `pane split` printed
-  (`.result.pane.pane_id`), named in every call after it; your own pane, `$HERDR_PANE_ID`, is only
-  the one the split is made from
+  (`.result.pane.pane_id`), named in every call after it; your own pane, `$HERDR_PANE_ID`, is named
+  in one place, to read its layout and split it
 - **Never over the person's words.** Paste only into an empty input box ("Is the input box
   empty" below); otherwise tell the person
 - **No polling.** Every look is one look; the next comes after your next step, as its own
@@ -5684,15 +5690,16 @@ quotes (1) and reaches herdr as `--cwd`, not through a shell, so a `!` in it is 
 Claude Code takes input, after 30 seconds at most: **never lengthen it with `--timeout`**.
 **If herdr refuses** — no room for a split, or `agent start` gives up or prints an error (a
 `--resume` that fails at once, no such conversation, is one) — open no more, and do not try the same
-pane again. Before that session gets the lines of 8, look once at its new pane as its own call:
+pane again. When the split made a new pane, look once at it as its own call before that session is
+handed any line:
 
     herdr agent get <pane>
 
 A slow start or a folder question can still bring Claude Code up there. When `agent` reads `claude` and
 `agent_session.value` is that `sessionId`, the session is open: do not hand out its line, and do not
-start it again. Otherwise it gets the lines of 8, and so do the sessions left, the supervisor among
-them. Tell the person how many opened, what herdr said, and which pane stands without Claude Code in
-it; close nothing — that pane is theirs to close. With the line of 8 for a session whose pane was
+start it again. Otherwise it gets the lines of 8. Either way, the sessions left, the supervisor among
+them, get the lines of 8. Tell the person how many opened, what herdr said, and which pane stands
+without Claude Code in it; close nothing — that pane is theirs to close. With the line of 8 for a session whose pane was
 opened, tell the person to look at that pane before typing the line: if Claude Code came up there
 with that session, it is already open, and the line is not typed.
 
@@ -10553,6 +10560,14 @@ stop sending outside work while a release runs",
         assert!(text.contains("`HERDR_ENV` is `1` in its shell and `$TMUX` is not set"), "표식이 글에 없다");
         assert!(text.contains("that is `moai-tmux`, and none of this applies"), "tmux 가 이긴다는 말이 없다");
         assert!(cmux().contains("`HERDR_ENV` is `1` in its shell"), "moai-cmux 가 herdr 안에서 물러서지 않는다");
+        // 머리의 description 도 몸과 같은 말을 한다 — `cmux claude-teams` 의 가짜 `$TMUX` 라도 `HERDR_ENV` 가 `1` 이면 herdr 의 몫이다.
+        let head = cmux();
+        let description = head.lines().find(|l| l.starts_with("description: ")).expect("moai-cmux 의 description 이 없다");
+        assert!(
+            description.contains("HERDR_ENV is not 1, and $TMUX is not set or is the /tmp/cmux- stand-in"),
+            "moai-cmux 의 description 이 herdr 안의 claude-teams 를 cmux 의 몫으로 읽는다"
+        );
+        assert!(!description.contains("neither $TMUX nor HERDR_ENV=1 is, or"), "옛 description 의 조건이 남았다");
         assert!(
             cmux().contains("that is `moai-herdr`, and none of this applies either"),
             "cmux 스킬이 herdr 를 안 가린다"
@@ -10920,6 +10935,11 @@ stop sending outside work while a release runs",
             "herdr 의 `agent` 값만으로 Codex 칸을 정한다"
         );
         assert!(codex.contains("never trust a tab title or an earlier pid"), "낡은 pid·제목을 믿는다");
+        // 치는 걸음마다 프로세스·cwd·빈 칸을 다시 읽는다 — 찾을 때 읽은 것을 믿고 치지 않는다.
+        assert!(
+            codex.replace('\n', " ").contains("Before each input the step that types reads the pane's process, its cwd and its box again"),
+            "치는 걸음이 칸의 프로세스·cwd·빈 칸을 다시 안 읽는다"
+        );
         assert!(codex.contains("your own pane is never one"), "감독 제 칸이 후보다");
         // 열기 — 묻고, 줄 하나, `--model <codex>` 밖의 깃발이 없다.
         let starts: Vec<&str> = codex.lines().filter(|l| l.contains("herdr agent start")).collect();
@@ -10950,6 +10970,11 @@ stop sending outside work while a release runs",
             "Enter 앞의 검사가 없다"
         );
         assert!(codex.contains("Never guess an Enter count"), "Enter 를 셈한다");
+        // 두 번째 읽기에도 `/clear` 가 안 보이면 더 읽지 않고 멈춘다 — 끝없이 읽지도, Enter 를 누르지도 않는다.
+        assert!(
+            codex.replace('\n', " ").contains("if a second read does not show it either, stop and tell the person"),
+            "`/clear` 가 두 번째 읽기에도 안 보이면 멈추지 않는다"
+        );
         assert!(
             codex.contains("A read right after the typing can still show the screen from before it"),
             "친 직후의 낡은 화면을 `/clear` 가 안 들어간 것으로 읽고 또 친다"
@@ -11676,6 +11701,10 @@ stop sending outside work while a release runs",
             assert!(never.contains(gone), "되살리기의 하지 않는 것에 herdr 의 {gone} 가 없다");
         }
         assert!(never.contains("`.result.pane.pane_id`"), "herdr 에서 친 칸을 split 이 낸 id 로만 댄다고 안 적었다");
+        assert!(
+            never.split_whitespace().collect::<Vec<_>>().join(" ").contains("`$HERDR_PANE_ID`, is named in one place, to read its layout and split it"),
+            "제 칸 $HERDR_PANE_ID 를 레이아웃 읽기와 쪼개기 한 자리에만 댄다고 안 적었다"
+        );
         assert!(!text.contains("`moai-herdr`"), "되살리기가 심기지 않았을 수 있는 moai-herdr 를 댄다");
         let rule = &text[text.find("\n## Is the input box empty\n").expect("빈 입력 칸의 절이 없다")..];
         let rule = &rule[..rule.find("\n## 1. Find the dead").unwrap()];
@@ -11720,11 +11749,28 @@ stop sending outside work while a release runs",
             "쪼개는 방향을 칸의 크기로 안 고른다"
         );
         // 시간이 다한 `agent start` 도 Claude 를 띄웠을 수 있다 — 8 의 줄을 내기 전에 그 칸을 한 번 본다.
+        let flat = herdr.replace('\n', " ");
         assert!(
-            herdr.contains("Before that session gets the lines of 8, look once at its new pane")
-                && herdr.contains("do not hand out its line, and do not\nstart it again"),
+            flat.contains("When the split made a new pane, look once at it as its own call before that session is handed any line"),
             "시간이 다한 시작이 띄운 세션에 8 의 줄을 또 낸다"
         );
+        // 열린 판정(칸이 만들어졌으면 `agent` 가 `claude` 이고 그 `sessionId` 일 때)과 그 look 은 8 의 줄보다 앞선다.
+        let refuses = herdr.find("**If herdr refuses**").expect("거절 갈래가 없다");
+        let get = herdr.find("    herdr agent get <pane>").expect("`agent get` 줄이 없다");
+        let open = flat
+            .find("When `agent` reads `claude` and `agent_session.value` is that `sessionId`, the session is open: do not hand out its line, and do not start it again. Otherwise it gets the lines of 8.")
+            .expect("열린 판정이 `agent` 와 `sessionId` 둘을 대고, 아니면 8 의 줄이라고 안 적었다");
+        assert!(
+            !herdr[refuses..get].contains("lines of 8") && !herdr[refuses..get].contains("line of 8"),
+            "8 의 줄이 열린 판정을 하는 look 보다 앞선다"
+        );
+        let flat_get = flat.find("herdr agent get <pane>").unwrap();
+        assert!(flat_get < open, "열린 판정이 look 보다 앞선다");
+        // 어느 갈래든 남은 세션(감독 포함)은 8 의 줄을 받는다 — 열린 갈래의 "더 열지 않는다" 가 그들을 칸도 줄도 없이 두지 않는다.
+        let either = flat
+            .find("Either way, the sessions left, the supervisor among them, get the lines of 8.")
+            .expect("남은 세션이 어느 갈래든 8 의 줄을 받는다고 따로 안 적었다");
+        assert!(open < either, "남은 세션의 문장이 열린 판정보다 앞선다");
         // 뒤늦게 뜬 Claude 는 한 번의 look 이 놓칠 수 있다 — 줄을 받은 사람이 치기 전에 그 칸을 보게 말한다.
         assert!(
             herdr.replace('\n', " ").contains(
@@ -11742,7 +11788,6 @@ stop sending outside work while a release runs",
             "**If herdr refuses**",
             "open no more",
             "do not try the same\npane again",
-            "so do the sessions left, the supervisor among\nthem",
             "close nothing",
             "a\n`--resume` that fails at once, no such conversation, is one",
         ] {
@@ -11797,17 +11842,18 @@ stop sending outside work while a release runs",
             "## 9. Saycode sessions — say how to reopen them",
         ];
         assert_eq!(headings, titles, "절 번호가 1~9 로 차례대로 안 선다");
-        let after = |prefix: &str| -> Vec<char> {
-            text.split(prefix).skip(1).filter_map(|r| r.chars().next().filter(char::is_ascii_digit)).collect()
-        };
-        for (prefix, allowed) in [("go to ", ['8']), ("the lines of ", ['8']), ("gets the line of ", ['9'])] {
-            let found = after(prefix);
-            assert!(!found.is_empty(), "{prefix:?} 참조를 못 찾았다");
-            // 짝을 가리키는 "the lines of 1" 은 번호가 달라 따로 센다.
-            for n in found.iter().filter(|&&n| n != '1') {
-                assert!(allowed.contains(n), "{prefix:?} 가 {n} 절을 가리킨다 — {allowed:?} 여야 한다");
+        // "go to" 와 "gets the line of" 는 예외 없이 한 절만 가리킨다. "the lines of" 만 짝(1)을 가리키는 "the lines of 1 below" 를 예외로 둔다.
+        for (prefix, allowed) in [("go to ", "8"), ("the lines of ", "8"), ("gets the line of ", "9")] {
+            let rests: Vec<&str> = text.split(prefix).skip(1).filter(|r| r.starts_with(|c: char| c.is_ascii_digit())).collect();
+            assert!(!rests.is_empty(), "{prefix:?} 참조를 못 찾았다");
+            for rest in rests {
+                let ok = rest.starts_with(allowed) || (prefix == "the lines of " && rest.starts_with("1 below"));
+                assert!(ok, "{prefix:?} 가 {:?} 를 가리킨다 — {allowed} 절(짝은 \"1 below\")이어야 한다", &rest[..rest.len().min(10)]);
             }
         }
+        // 8 의 줄을 받는 자리는 셋이다 — cmux 의 거절, herdr 의 거절(그 세션과 남은 세션).
+        assert_eq!(text.matches("the lines of 8").count(), 3, "8 의 줄을 받는 자리가 셋이 아니다");
+        assert_eq!(text.matches("the lines of 1 below").count(), 1, "짝을 가리키는 참조가 하나가 아니다");
         // 괄호 참조: Saycode 절(9) 말고는 짝(1)·상태(2)뿐이다 — `(8)`·`(7)` 이 남으면 옛 번호다.
         let parens: Vec<char> = text
             .match_indices('(')
