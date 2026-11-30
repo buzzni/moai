@@ -3141,8 +3141,8 @@ it into the pane — `moai-tmux`, "Label the pane" and "When a message does not 
 Inside cmux, label the worker's tab as you send, once the person said yes to labels this round,
 and if the message does not arrive, deliver it into the tab —
 `moai-cmux`, "Label the tab" and "When a message does not arrive".
-Inside herdr, label the worker's pane as you send, and if the message does not arrive, deliver it
-there — `moai-herdr`, "Label the pane" and "When a message does not arrive".
+Inside herdr, do the same with the worker's pane, once the person said yes to labels this round —
+`moai-herdr`, "Label the pane" and "When a message does not arrive".
 Inside Saycode, a worker Saycode lists gets the message as a prompt instead of `SendMessage` —
 `moai-saycode`, "Send work".
 Fill in `<id>`, `<title>`, `<steps file>`, `<root branch>`, `<base branch>`, `<milestone>`, `<due>`, `<model>`, `<difficulty>`, `<why>`, `<effort>`, `<worker kind>`, `<subagent ladder>`, `<writing>`, `<other work>`, `<root>`, `<person>` and — only for a subdirectory project — `<subdir>`.
@@ -3343,7 +3343,7 @@ not — a clear does not show from here, so ask the person — or send to anothe
 above is written, only while `ListAgents` and its session record read `idle`, and only when its
 input box is empty (`moai-tmux`, "Clear a worker's window"; `moai-cmux`, "Clear a worker's
 window"; `moai-herdr`, "Clear a worker's window"). If any of these fails, do as the paragraph
-above says. Take off the label you put on it once the report is checked.
+above says. Take off a label once the report is checked (the label section of that skill).
 Inside Saycode, a worker Saycode lists is cleared through it, on the same report check
 (`moai-saycode`, "Clear a worker").
 
@@ -5010,7 +5010,9 @@ set one, and again before you take one off:
 
     herdr pane get <pane> | jq -r '.result.pane.label // empty'
 
-Set it only when that prints nothing — `label` is absent from a pane that has none. Take it off only
+Set it only when `pane get` answered and that prints nothing — `label` is absent from a pane that has
+none — or when it reads `<worker> <id>` of this pane's worker, a label of an earlier send, which you
+replace. Take it off only
 while it still reads a label: `<worker> <id>`, that pane's worker and a backlog or epic id, yours or
 one a supervisor before you left. Any other label is a name someone gave the pane, and `--clear`
 would erase it. A pane that carries a name the person gave gets no label. Rename no tab and no
@@ -5097,8 +5099,10 @@ to ask for. On a yes, for each pane, three steps.
    does not shrink when you split. A cell is about twice as tall as it is wide: the direction is
    `right` when `width` is at least twice `height`, and `down` otherwise. Yours shrinks with every
    split, and a row of unusably narrow columns is what reading it again is for. If it prints
-   nothing — `$HERDR_PANE_ID` is unset, or your pane is not in the layout it lists — use `down` and
-   tell the person that you could not read your pane's size
+   nothing and `$HERDR_PANE_ID` is set, your pane is not in the layout it lists: use `down` and tell
+   the person that you could not read your pane's size. **If `$HERDR_PANE_ID` is unset, open nothing**
+   — a split with no pane to name lands on the pane the person has in front of them — and tell the
+   person this shell does not stand in a pane of herdr's
 2. Split it. The pane named here is **yours** — without `--pane` the split lands on whatever pane
    the person has in front of them — and the new pane does not take the focus:
 
@@ -10307,8 +10311,13 @@ stop sending outside work while a release runs",
         assert!(!open.contains("jq '.result.layout.area"), "방향을 탭 전체의 area 로 고른다");
         // 줄이 아무것도 안 찍으면 짐작하지 않고 `down` 으로 가며 사람에게 말한다.
         assert!(
-            open.contains("If it prints\n   nothing") && open.contains("use `down`") && open.contains("tell the person that you could not read"),
+            open.contains("If it prints\n   nothing") && open.contains("use `down`") && open.contains("that you could not read your pane's size"),
             "방향 줄이 빈손일 때의 길이 없다"
+        );
+        // `$HERDR_PANE_ID` 가 비면 칸을 안 댄 쪼갬이 사람 앞의 칸에 가니, 아무것도 안 열고 사람에게 말한다(리뷰 moai-hjy0.hyp.gkv).
+        assert!(
+            open.contains("**If `$HERDR_PANE_ID` is unset, open nothing**") && open.contains("lands on the pane the person has in front"),
+            "`$HERDR_PANE_ID` 가 비었을 때 칸을 안 열고 말하는 길이 없다"
         );
         assert!(open.contains("`rect` is your pane's size") && open.contains("not `result.layout.area`"), "탭 전체의 area 로 고른다");
         assert!(open.contains("`right` when `width` is at least twice `height`"), "방향의 잣대가 없다");
@@ -10360,26 +10369,34 @@ stop sending outside work while a release runs",
             "감독 글이 herdr 밖에서도 세션을 연다는 말이다"
         );
         // 감독 글에는 herdr 명령이 한 줄도 없다 — 낱말 `herdr` 뒤에 하위 명령이나 깃발이 오면 붉다(줄바꿈은 한 칸으로 읽는다).
-        // 감독 글이 `herdr pane rename` 같은 줄을 들면 herdr 없는 감독도 그 줄을 친다.
-        let flat = supervise.replace('\n', " ");
+        // 감독 글이 `herdr pane rename` 같은 줄을 들면 herdr 없는 감독도 그 줄을 친다. SKILL.md 와 세션 곁 파일(herdr 문단이 선
+        // 곳)을 다 훑는다 — `supervise_full()` 이 둘을 같이 든다. 경로(`/usr/bin/herdr`)는 뗀다.
+        herdr_text_holds_no_command(&supervise_full());
+    }
+
+    /// 감독 글처럼 herdr 명령이 없어야 하는 글을 훑는다 — 낱말 `herdr` 뒤에 `herdr` 의 하위 명령이 오면 붉다. `pane`·`agent`·`tab`·
+    /// `workspace` 는 글에서도 낱말이라("herdr pane from its session") 그 다음에 칸 id·깃발·하위 명령 낱말이 와야 명령이고, 나머지
+    /// 하위 명령(`server`·`session`·`integration`·`config`·`channel`·`update`…)은 낱말 하나로 명령이다.
+    fn herdr_text_holds_no_command(text: &str) {
+        let flat = text.replace('\n', " ");
         let words: Vec<&str> = flat.split_whitespace().collect();
+        let strip = |w: &str| w.trim_matches(|c: char| "`\"'(*{.,;:)".contains(c)).to_string();
+        let subs = [
+            "rename", "get", "read", "split", "layout", "process-info", "current", "list", "start", "prompt", "close", "send-keys",
+            "send-text", "run", "focus", "stop", "delete", "create", "move", "swap", "zoom", "resize",
+        ];
         for (at, word) in words.iter().enumerate() {
-            if word.trim_matches(|c| "\"'(*{`".contains(c)) != "herdr" {
+            let w = strip(word);
+            if w.rsplit(['/', '\\']).next() != Some("herdr") {
                 continue;
             }
-            let next = words.get(at + 1).map_or("", |w| w.trim_matches(|c| "`\"'".contains(c)));
-            let after = words.get(at + 2).map_or("", |w| w.trim_matches(|c| "`\"'.,;:)".contains(c)));
-            // 글 속의 "herdr pane from its session" 은 명령이 아니다 — 하위 명령 다음에 또 하위 명령 낱말이나 칸 id 가 와야 명령이다.
+            let next = words.get(at + 1).map_or(String::new(), |w| strip(w));
+            let after = words.get(at + 2).map_or(String::new(), |w| strip(w));
+            let wordy = ["pane", "agent", "tab", "workspace"].contains(&next.as_str());
             let command = next.starts_with("--")
-                || (HERDR_VERBS.contains(&next)
-                    && (after.starts_with('<')
-                        || after.starts_with("--")
-                        || [
-                            "rename", "get", "read", "split", "layout", "process-info", "current", "list", "start", "prompt",
-                            "close", "send-keys", "send-text", "run", "focus",
-                        ]
-                        .contains(&after)));
-            assert!(!command, "감독 글이 herdr 명령을 든다 — herdr {next} {after}");
+                || (HERDR_VERBS.contains(&next.as_str())
+                    && (!wordy || after.starts_with('<') || after.starts_with("--") || subs.contains(&after.as_str())));
+            assert!(!command, "글이 herdr 명령을 든다 — herdr {next} {after}");
         }
     }
 
@@ -10401,7 +10418,11 @@ stop sending outside work while a release runs",
             label.contains("    herdr pane get <pane> | jq -r '.result.pane.label // empty'"),
             "달기·걷기 전에 `label` 을 안 읽는다"
         );
-        assert!(label.contains("Set it only when that prints nothing"), "이름이 선 칸에 단다");
+        assert!(
+            label.contains("Set it only when `pane get` answered and that prints nothing"),
+            "이름이 선 칸에 달거나 `pane get` 이 실패한 것을 빈 칸으로 읽는다"
+        );
+        assert!(label.contains("a label of an earlier send, which you\nreplace"), "앞 일의 낡은 이름표가 새 이름표를 막는다");
         assert!(label.contains("Take it off only\nwhile it still reads a label"), "이름표 꼴이 아닌 `label` 도 걷는다");
         assert!(label.contains("`--clear`\nwould erase it"), "걷기가 지울 사람의 이름을 안 알린다");
         assert!(!text.contains("herdr tab rename") && !text.contains("herdr workspace rename") && !text.contains("herdr agent rename"));
@@ -10470,8 +10491,8 @@ stop sending outside work while a release runs",
         );
         let supervise = supervise();
         for line in [
-            "Inside herdr, label the worker's pane as you send, and if the message does not arrive, deliver it",
-            "Take off the label you put on it once the report is checked",
+            "Inside herdr, do the same with the worker's pane, once the person said yes to labels this round —",
+            "Take off a label once the report is checked",
             "`moai-herdr`, \"Clear a worker's window\")",
             "`moai-tmux`, `moai-herdr` or `moai-cmux` for the pane labels",
         ] {

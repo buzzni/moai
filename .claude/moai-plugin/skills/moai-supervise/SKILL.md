@@ -396,8 +396,8 @@ it into the pane — `moai-tmux`, "Label the pane" and "When a message does not 
 Inside cmux, label the worker's tab as you send, once the person said yes to labels this round,
 and if the message does not arrive, deliver it into the tab —
 `moai-cmux`, "Label the tab" and "When a message does not arrive".
-Inside herdr, label the worker's pane as you send, and if the message does not arrive, deliver it
-there — `moai-herdr`, "Label the pane" and "When a message does not arrive".
+Inside herdr, do the same with the worker's pane, once the person said yes to labels this round —
+`moai-herdr`, "Label the pane" and "When a message does not arrive".
 Inside Saycode, a worker Saycode lists gets the message as a prompt instead of `SendMessage` —
 `moai-saycode`, "Send work".
 Fill every message slot: `<id>`, `<title>`, `<steps file>`, `<root branch>`, `<base branch>`, `<milestone>`, `<due>`, `<model>`, `<difficulty>`, `<why>`, `<effort>`, `<worker kind>`, `<subagent ladder>`, `<writing>`, `<other work>`, `<root>`, `<person>`, and `<subdir>` only for a subdirectory project — with no `subdir` line in 2, leave the `Subdir:` line out. Use the root dir from 2, the branches decided before the round, and this round's `moai writing --json` detail.
@@ -552,7 +552,7 @@ not — a clear does not show from here, so ask the person — or send to anothe
 above is written, only while `ListAgents` and its session record read `idle`, and only when its
 input box is empty (`moai-tmux`, "Clear a worker's window"; `moai-cmux`, "Clear a worker's
 window"; `moai-herdr`, "Clear a worker's window"). If any of these fails, do as the paragraph
-above says. Take off the label you put on it once the report is checked.
+above says. Take off a label once the report is checked (the label section of that skill).
 Inside Saycode, a worker Saycode lists is cleared through it, on the same report check
 (`moai-saycode`, "Clear a worker").
 

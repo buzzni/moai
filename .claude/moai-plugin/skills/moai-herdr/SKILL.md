@@ -164,7 +164,9 @@ set one, and again before you take one off:
 
     herdr pane get <pane> | jq -r '.result.pane.label // empty'
 
-Set it only when that prints nothing — `label` is absent from a pane that has none. Take it off only
+Set it only when `pane get` answered and that prints nothing — `label` is absent from a pane that has
+none — or when it reads `<worker> <id>` of this pane's worker, a label of an earlier send, which you
+replace. Take it off only
 while it still reads a label: `<worker> <id>`, that pane's worker and a backlog or epic id, yours or
 one a supervisor before you left. Any other label is a name someone gave the pane, and `--clear`
 would erase it. A pane that carries a name the person gave gets no label. Rename no tab and no
@@ -251,8 +253,10 @@ to ask for. On a yes, for each pane, three steps.
    does not shrink when you split. A cell is about twice as tall as it is wide: the direction is
    `right` when `width` is at least twice `height`, and `down` otherwise. Yours shrinks with every
    split, and a row of unusably narrow columns is what reading it again is for. If it prints
-   nothing — `$HERDR_PANE_ID` is unset, or your pane is not in the layout it lists — use `down` and
-   tell the person that you could not read your pane's size
+   nothing and `$HERDR_PANE_ID` is set, your pane is not in the layout it lists: use `down` and tell
+   the person that you could not read your pane's size. **If `$HERDR_PANE_ID` is unset, open nothing**
+   — a split with no pane to name lands on the pane the person has in front of them — and tell the
+   person this shell does not stand in a pane of herdr's
 2. Split it. The pane named here is **yours** — without `--pane` the split lands on whatever pane
    the person has in front of them — and the new pane does not take the focus:
 
