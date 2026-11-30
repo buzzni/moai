@@ -5292,7 +5292,8 @@ in that pane. Type the command text, and do not assume a newline is Enter:
 Each is its own call. A read right after the typing can still show the screen from before it —
 0.8.0 live: the first read had no `/clear` in it, the next one did. If the first read does not show
 `/clear`, read once more as its own call, and do not type again; press no Enter until a read shows
-`/clear` in the composer. Before the Enter, the composer holds `/clear` and nothing else — if it
+`/clear` in the composer — if a second read does not show it either, stop and tell the person.
+Before the Enter, the composer holds `/clear` and nothing else — if it
 does not, stop and tell the person. Never guess an Enter count: this one is the only key this skill
 presses. Require a fresh screen in the same cwd and an empty composer before assigning work. An
 unexpected menu, question or permission prompt belongs to the person: tell them which pane shows it,
@@ -5659,13 +5660,18 @@ If the version is older than 0.8.0, tell the person that this way needs herdr 0.
 When either line prints an error instead — a socket it cannot reach, a sandbox — tell them what it
 said and go to 8: an error says nothing about the version. `$HERDR_PANE_ID` unset means this shell
 does not stand in a pane of herdr's, so there is no pane of yours to split: say so, and go to 8.
-For each session that is not a Saycode session (9), in that order, split your own pane, then start
-Claude Code in the new one:
+For each session that is not a Saycode session (9), in that order, read your own pane's size, split
+that pane, then start Claude Code in the new one. Every split narrows your own pane, so choose the
+direction each time:
 
-    herdr pane split --pane "$HERDR_PANE_ID" --direction right --cwd "<cwd>" --no-focus
+    herdr pane layout --pane "$HERDR_PANE_ID" | jq '.result.layout.panes[] | select(.pane_id == env.HERDR_PANE_ID) | .rect'
+    herdr pane split --pane "$HERDR_PANE_ID" --direction <direction> --cwd "<cwd>" --no-focus
     herdr agent start <name> --kind claude --pane <new-pane> -- --resume <sessionId>
 
-The split prints JSON; the new pane's id, `<new-pane>`, is `.result.pane.pane_id`. It does not take
+`rect` is your pane's size in cells. A cell is about twice as tall as it is wide: the direction is
+`right` when `width` is at least twice `height`, and `down` otherwise. If the read prints nothing,
+use `down` and tell the person that you could not read your pane's size. The split prints JSON; the
+new pane's id, `<new-pane>`, is `.result.pane.pane_id`. It does not take
 the focus, and the person's screen stays as it is. `--pane "$HERDR_PANE_ID"` is not optional: a
 split that names no pane lands on the pane the person has in front of them. `<cwd>` stands in double
 quotes (1) and reaches herdr as `--cwd`, not through a shell, so a `!` in it is no trouble.
@@ -5678,9 +5684,15 @@ quotes (1) and reaches herdr as `--cwd`, not through a shell, so a `!` in it is 
 Claude Code takes input, after 30 seconds at most: **never lengthen it with `--timeout`**.
 **If herdr refuses** — no room for a split, or `agent start` gives up or prints an error (a
 `--resume` that fails at once, no such conversation, is one) — open no more, and do not try the same
-pane again. The session whose start failed and the sessions left, the supervisor among them, get the
-lines of 8. Tell the person how many opened, what herdr said, and which pane stands without Claude
-Code in it; close nothing — that pane is theirs to close.
+pane again. Before that session gets the lines of 8, look once at its new pane as its own call:
+
+    herdr agent get <pane>
+
+A slow start or a folder question can still bring Claude Code up there. When `agent` reads `claude` and
+`agent_session.value` is that `sessionId`, the session is open: do not hand out its line, and do not
+start it again. Otherwise it gets the lines of 8, and so do the sessions left, the supervisor among
+them. Tell the person how many opened, what herdr said, and which pane stands without Claude Code in
+it; close nothing — that pane is theirs to close.
 
 Then, as a separate call per pane, look once: when its box is empty ("Is the input box empty"
 above — the session map reads the resumed session `alive`, and `agent get` gives the same
@@ -11689,14 +11701,28 @@ stop sending outside work while a release runs",
             [
                 "    herdr --version",
                 "    herdr pane current --current",
-                "    herdr pane split --pane \"$HERDR_PANE_ID\" --direction right --cwd \"<cwd>\" --no-focus",
+                "    herdr pane layout --pane \"$HERDR_PANE_ID\" | jq '.result.layout.panes[] | select(.pane_id == env.HERDR_PANE_ID) | .rect'",
+                "    herdr pane split --pane \"$HERDR_PANE_ID\" --direction <direction> --cwd \"<cwd>\" --no-focus",
                 "    herdr agent start <name> --kind claude --pane <new-pane> -- --resume <sessionId>",
                 "    herdr agent list | jq -r '.result.agents[].name // empty'",
+                "    herdr agent get <pane>",
                 "    herdr agent prompt <pane> \"$(cat <file>)\"",
             ],
-            "herdr 절의 줄이 정한 여섯이 아니다"
+            "herdr 절의 줄이 정한 여덟이 아니다"
         );
-        assert!(herdr.contains("**Nothing after `--` but `--resume <sessionId>`**"), "`--` 뒤에 다른 깃발을 허락한다");
+        assert!(herdr.contains("**Nothing after `--` but `--resume <sessionId>`**, as in 5 and 6."), "`--` 뒤에 다른 깃발을 허락한다");
+        // 쪼갤 때마다 제 칸이 좁아진다 — 방향은 칸의 크기로 고르고, 못 읽으면 `down` 이다(`moai-herdr` 와 같은 규칙).
+        assert!(
+            herdr.contains("`right` when `width` is at least twice `height`, and `down` otherwise")
+                && herdr.contains("use `down` and tell the person"),
+            "쪼개는 방향을 칸의 크기로 안 고른다"
+        );
+        // 시간이 다한 `agent start` 도 Claude 를 띄웠을 수 있다 — 8 의 줄을 내기 전에 그 칸을 한 번 본다.
+        assert!(
+            herdr.contains("Before that session gets the lines of 8, look once at its new pane")
+                && herdr.contains("do not hand out its line, and do not\nstart it again"),
+            "시간이 다한 시작이 띄운 세션에 8 의 줄을 또 낸다"
+        );
         assert_eq!(herdr.matches("--timeout").count(), 1, "시간 한도를 건드린다");
         assert!(herdr.contains("**never lengthen it with `--timeout`**"));
         assert!(herdr.contains("`--pane \"$HERDR_PANE_ID\"` is not optional"), "칸을 안 댄 쪼개기를 막지 않는다");
@@ -11707,7 +11733,7 @@ stop sending outside work while a release runs",
             "**If herdr refuses**",
             "open no more",
             "do not try the same\npane again",
-            "the supervisor among them, get the\nlines of 8",
+            "so do the sessions left, the supervisor among\nthem",
             "close nothing",
             "a\n`--resume` that fails at once, no such conversation, is one",
         ] {
@@ -11785,6 +11811,8 @@ stop sending outside work while a release runs",
         assert_eq!(parens.iter().filter(|&&n| n == '9').count(), 6, "Saycode 절(9)을 가리키는 참조가 여섯(1 둘·4·5·6·7)이 아니다 — {parens:?}");
         assert!(parens.iter().all(|n| ['1', '2', '9'].contains(n)), "옛 번호의 괄호 참조가 남았다 — {parens:?}");
         assert!(!text.contains("in 7 or 8"), "cwd 가 안 드는 Saycode 의 줄까지 거둔다");
+        // 밖 절(8)로 가는 길은 다섯이다 — cmux 의 옛 판·오류, herdr 의 옛 판·오류·칸 없는 셸. 하나가 빠지면 사람이 갈 곳이 없다.
+        assert_eq!(text.matches("go to 8").count(), 5, "밖 절로 가는 길이 다섯이 아니다");
         // 못 싸는 경로의 줄에서 걷는 것은 밖 절의 줄이고, 번호를 옮긴 뒤에도 그 절을 가리킨다.
         assert!(text.contains("no pane or tab, no line of 8"), "못 싸는 경로가 옛 밖 절을 가리킨다");
     }

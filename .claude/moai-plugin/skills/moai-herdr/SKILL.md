@@ -453,7 +453,8 @@ in that pane. Type the command text, and do not assume a newline is Enter:
 Each is its own call. A read right after the typing can still show the screen from before it —
 0.8.0 live: the first read had no `/clear` in it, the next one did. If the first read does not show
 `/clear`, read once more as its own call, and do not type again; press no Enter until a read shows
-`/clear` in the composer. Before the Enter, the composer holds `/clear` and nothing else — if it
+`/clear` in the composer — if a second read does not show it either, stop and tell the person.
+Before the Enter, the composer holds `/clear` and nothing else — if it
 does not, stop and tell the person. Never guess an Enter count: this one is the only key this skill
 presses. Require a fresh screen in the same cwd and an empty composer before assigning work. An
 unexpected menu, question or permission prompt belongs to the person: tell them which pane shows it,

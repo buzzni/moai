@@ -501,13 +501,18 @@ If the version is older than 0.8.0, tell the person that this way needs herdr 0.
 When either line prints an error instead — a socket it cannot reach, a sandbox — tell them what it
 said and go to 8: an error says nothing about the version. `$HERDR_PANE_ID` unset means this shell
 does not stand in a pane of herdr's, so there is no pane of yours to split: say so, and go to 8.
-For each session that is not a Saycode session (9), in that order, split your own pane, then start
-Claude Code in the new one:
+For each session that is not a Saycode session (9), in that order, read your own pane's size, split
+that pane, then start Claude Code in the new one. Every split narrows your own pane, so choose the
+direction each time:
 
-    herdr pane split --pane "$HERDR_PANE_ID" --direction right --cwd "<cwd>" --no-focus
+    herdr pane layout --pane "$HERDR_PANE_ID" | jq '.result.layout.panes[] | select(.pane_id == env.HERDR_PANE_ID) | .rect'
+    herdr pane split --pane "$HERDR_PANE_ID" --direction <direction> --cwd "<cwd>" --no-focus
     herdr agent start <name> --kind claude --pane <new-pane> -- --resume <sessionId>
 
-The split prints JSON; the new pane's id, `<new-pane>`, is `.result.pane.pane_id`. It does not take
+`rect` is your pane's size in cells. A cell is about twice as tall as it is wide: the direction is
+`right` when `width` is at least twice `height`, and `down` otherwise. If the read prints nothing,
+use `down` and tell the person that you could not read your pane's size. The split prints JSON; the
+new pane's id, `<new-pane>`, is `.result.pane.pane_id`. It does not take
 the focus, and the person's screen stays as it is. `--pane "$HERDR_PANE_ID"` is not optional: a
 split that names no pane lands on the pane the person has in front of them. `<cwd>` stands in double
 quotes (1) and reaches herdr as `--cwd`, not through a shell, so a `!` in it is no trouble.
@@ -520,9 +525,15 @@ quotes (1) and reaches herdr as `--cwd`, not through a shell, so a `!` in it is 
 Claude Code takes input, after 30 seconds at most: **never lengthen it with `--timeout`**.
 **If herdr refuses** — no room for a split, or `agent start` gives up or prints an error (a
 `--resume` that fails at once, no such conversation, is one) — open no more, and do not try the same
-pane again. The session whose start failed and the sessions left, the supervisor among them, get the
-lines of 8. Tell the person how many opened, what herdr said, and which pane stands without Claude
-Code in it; close nothing — that pane is theirs to close.
+pane again. Before that session gets the lines of 8, look once at its new pane as its own call:
+
+    herdr agent get <pane>
+
+A slow start or a folder question can still bring Claude Code up there. When `agent` reads `claude` and
+`agent_session.value` is that `sessionId`, the session is open: do not hand out its line, and do not
+start it again. Otherwise it gets the lines of 8, and so do the sessions left, the supervisor among
+them. Tell the person how many opened, what herdr said, and which pane stands without Claude Code in
+it; close nothing — that pane is theirs to close.
 
 Then, as a separate call per pane, look once: when its box is empty ("Is the input box empty"
 above — the session map reads the resumed session `alive`, and `agent get` gives the same
