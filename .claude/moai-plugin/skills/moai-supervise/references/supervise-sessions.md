@@ -60,7 +60,7 @@ line plants it, and carry on as if outside cmux.
 **Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set,
 `moai-herdr` gives you the same hands on the workers' herdr panes, at some of the same points: it finds a
 worker's pane from its session, opens new worker panes (2) once the person says yes, labels a pane as
-you send and delivers a message `SendMessage` could not (3), and clears a reported window (5). It needs herdr 0.8.0 or later and says so itself. Inside herdr in a cmux tab you are in herdr,
+you send and delivers a message `SendMessage` could not (3), notices a worker that waits on the person (4), and clears a reported window (5). It needs herdr 0.8.0 or later and says so itself. Inside herdr in a cmux tab you are in herdr,
 not cmux. `moai-herdr` is optional the same way (`moai skill install --with moai-herdr`); without it,
 tell the person that one line plants it, and carry on as if outside herdr.
 
@@ -126,7 +126,10 @@ it waits on its person's answer, say — and one that asked its person something
 until it is answered. **Do not poll `ListAgents`** — the report comes to you. Inside tmux, an
 idle notice with no report is the moment to read that worker's pane once (`moai-tmux`, "When a
 worker stalls") and tell the person what it shows — inside cmux, its tab (`moai-cmux`, "When a
-worker stalls"). Inside Saycode, that moment is the wait ending with no report —
+worker stalls"), inside herdr, its pane (`moai-herdr`, "When a worker stalls"). Inside herdr that
+moment also comes without any idle notice: a worker at a permission prompt or a question has not
+ended its turn, so the background wait that skill starts after each send wakes you when the pane
+reads `blocked`. Inside Saycode, that moment is the wait ending with no report —
 `moai-saycode`, "Take the report" and "When a worker stalls".
 
 

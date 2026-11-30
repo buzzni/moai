@@ -2752,7 +2752,7 @@ line plants it, and carry on as if outside cmux.
 **Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set,
 `moai-herdr` gives you the same hands on the workers' herdr panes, at some of the same points: it finds a
 worker's pane from its session, opens new worker panes (2) once the person says yes, labels a pane as
-you send and delivers a message `SendMessage` could not (3), and clears a reported window (5). It needs herdr 0.8.0 or later and says so itself. Inside herdr in a cmux tab you are in herdr,
+you send and delivers a message `SendMessage` could not (3), notices a worker that waits on the person (4), and clears a reported window (5). It needs herdr 0.8.0 or later and says so itself. Inside herdr in a cmux tab you are in herdr,
 not cmux. `moai-herdr` is optional the same way (`moai skill install --with moai-herdr`); without it,
 tell the person that one line plants it, and carry on as if outside herdr.
 
@@ -3229,7 +3229,10 @@ it waits on its person's answer, say — and one that asked its person something
 until it is answered. **Do not poll `ListAgents`** — the report comes to you. Inside tmux, an
 idle notice with no report is the moment to read that worker's pane once (`moai-tmux`, "When a
 worker stalls") and tell the person what it shows — inside cmux, its tab (`moai-cmux`, "When a
-worker stalls"). Inside Saycode, that moment is the wait ending with no report —
+worker stalls"), inside herdr, its pane (`moai-herdr`, "When a worker stalls"). Inside herdr that
+moment also comes without any idle notice: a worker at a permission prompt or a question has not
+ended its turn, so the background wait that skill starts after each send wakes you when the pane
+reads `blocked`. Inside Saycode, that moment is the wait ending with no report —
 `moai-saycode`, "Take the report" and "When a worker stalls".
 
 **A report reaches only the name it was sent to.** A supervisor that started again —
@@ -4833,8 +4836,8 @@ not type: tell the person which pane holds what.";
 
 /// 선택 스킬 `moai-herdr` 의 SKILL.md — herdr 안에서 도는 감독의 손이다(2026-12-01 사용자 결정, moai-hjy0). `moai-cmux`
 /// ([`cmux`])의 herdr 짝이고 같은 자름으로 첫 판을 낸다 — 판 확인, 하지 않는 것, 칸 찾기, 빈 입력 칸 넷에 새 일꾼 칸 열기
-/// (moai-hjy0.f4t)와 일꾼 칸의 이름표·비우기·못 간 메시지(moai-hjy0.hyp)가 얹혔다. 사람을 기다리는 일꾼·Codex 칸·되살리기는 이어지는
-/// 멤버가 얹는다. 고른
+/// (moai-hjy0.f4t)와 일꾼 칸의 이름표·비우기·못 간 메시지(moai-hjy0.hyp), 사람을 기다리는 일꾼 알아채기(moai-hjy0.iv2)가 얹혔다.
+/// Codex 칸·되살리기는 이어지는 멤버가 얹는다. 고른
 /// 사람에게만 심는다(`skill::OPTIONAL`, 표식 `HERDR_ENV`).
 ///
 /// **일꾼 칸에 치는 길은 `herdr agent prompt <pane> <글>` 하나다**(0.8.0 실기, moai-hjy0.hyp). 글과 Enter 를 한 번에, 칸의
@@ -4842,8 +4845,8 @@ not type: tell the person which pane holds what.";
 /// `/clear` 도 같은 길로 들어가 명령으로 돈다 — 화면이 비고 `~/.claude/sessions/<pid>.json` 의 `sessionId` 와 `herdr agent get`
 /// 의 `agent_session.value` 가 같은 새 값이 된다(`send-text`+`send-keys enter` 로 바꿀 까닭이 없었다). **`--` 를 글 앞에 두면
 /// `unknown option` 이다** — herdr 의 파서가 `--` 를 모르는 깃발로 읽는다. 대신 `-`·`--wait` 로 여는 글도 둘째 인자 자리에서는
-/// 글자다(`-x …`·`--wait reply GAMMA` 가 글로 들어갔다). `--wait` 는 안 쓴다: 상태가 안 바뀌면 `agent_prompt_stalled`(5초)이고
-/// `--timeout` 이 없으면 끝없이 기다린다. 일하는 칸에 또 치면 글이 앞 글 뒤에 이어 붙는다(큐) — 그래서 빈 입력 칸이 먼저다.
+/// 글자다(`-x …`·`--wait reply GAMMA` 가 글로 들어갔다). `--wait` 는 안 쓴다: 도움말대로 칸이 `idle`·`done`·`blocked` 가 될 때까지, 곧 일꾼의 한 차례가 끝날
+/// 때까지 감독의 호출을 붙든다(리뷰 moai-hjy0.hyp.g5h 7). 일하는 칸에 또 치면 글이 앞 글 뒤에 이어 붙는다(큐) — 그래서 빈 입력 칸이 먼저다.
 /// **`label` 은 없으면 키째 없다**(`--clear` 뒤에도 `null` 이 아니라 키가 없다) — `jq -r '.result.pane.label // empty'` 로 읽는다. 라벨은 Claude 가
 /// 쓰는 `terminal_title` 과 따로 서서 한 차례 돈 뒤에도 남는다.
 ///
@@ -4867,12 +4870,19 @@ not type: tell the person which pane holds what.";
 /// 간다 — `the_herdr_skill_touches_only_named_panes` 가 글의 줄을 하나하나 잰다. 닫기·멈추기·포커스 옮기기·`send-keys`·
 /// 통합·설정은 하지 말라는 절에만 선다. 감독 글에는 `herdr` 명령이 한 줄도 없다.
 ///
+/// **허락 창 앞에 선 일꾼은 `blocked` 로 알아챈다**(moai-hjy0.iv2). 그 일꾼은 차례가 안 끝나 `notify_when_idle` 의 `idle` 알림이
+/// 안 오고 감독은 오지 않을 보고를 기다린다. herdr 의 `blocked` 는 herdr 가 허락·질문 UI 를 알아본 것이라 그 빈자리를 채운다.
+/// 알림이 보고 없이 오거나 사람이 물으면 한 번 읽고(`agent get`·`pane read`) 사람에게 어느 칸이 무엇에 섰는지 말한다 — 키를 안
+/// 누르고 다시 안 본다. 일을 보낸 뒤 `working` 일 때만 배경 기다림 하나(`agent wait <pane> --until blocked --timeout 3600000`,
+/// Bash `run_in_background`·`timeout` 3660000 — Bash 는 이르지 않으면 30분에 배경 명령을 끊는다)를 건다. `--timeout` 없는
+/// 기다림은 끝이 없고, `idle`·`done` 은 이미 `notify_when_idle` 의 몫이라 `--until blocked` 만 건다. 감독의 4 가 이 절을 댄다.
+///
 /// Claude Code 에만 심는다([`crate::skill::Skill::claude_only`]) — 감독 스킬과 같은 까닭이다.
 fn herdr_full() -> String {
     format!(
         r#"---
 name: moai-herdr
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, to label a worker's pane, to clear its window and to put a message into it that SendMessage could not deliver, and to open new worker panes once the person says yes. Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "label the pane", "clear the worker", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside herdr (HERDR_ENV is 1 and $TMUX is not set) — to find the pane in herdr that a worker stands in from its ListAgents session, to tell whether that pane's input box is one the person left empty, to label a worker's pane, to clear its window and to put a message into it that SendMessage could not deliver, to notice a worker that waits on the person (a permission prompt, a question) and say which pane waits on what, and to open new worker panes once the person says yes. Triggers on "herdr", "worker pane", "worker's pane", "open a worker", "label the pane", "clear the worker", "worker stalls", "일꾼 칸", "일꾼 창", "일꾼 칸 열어".
 ---
 
 # moai-herdr — the supervisor's eyes on the workers' herdr panes
@@ -4891,8 +4901,9 @@ pane acts on the pane the person has in front of them — so every command here 
 **This skill types into a worker's pane in two places only** — "Clear a worker's window" and "When a
 message does not arrive" — and writes onto a pane's label in one ("Label the pane"). It finds each
 worker's pane, says whether its input box is one that could be typed into, and opens new worker panes
-once the person says yes ("No idle worker left"). Everywhere else, and for any pane that fails the
-empty-box check, tell the person what you found.
+once the person says yes ("No idle worker left"). A worker that stalls is read, never typed to ("When a
+worker stalls"). Everywhere else, and for any pane that fails the empty-box check, tell the person what
+you found.
 
 ## First, the version
 
@@ -4928,7 +4939,8 @@ person what it said, and go on as if this skill were not here.
 - **Never in their place.** A permission prompt or a question in a worker's pane is the person's to
   answer — you read it and tell them; you press no key, `send-keys` included
 - **No polling of screens or sessions.** Every look below is one look. A second one comes after
-  your next step, as its own call — never a loop, never a `sleep`
+  your next step, as its own call — never a loop, never a `sleep`. The one background wait of "When a
+  worker stalls" is a single call that herdr itself holds open, not a poll
 - **Only a worker's pane.** Never your own pane (`$HERDR_PANE_ID`), and never a pane of another
   repository. Your own pane is named in one place, to read its layout and split it in "No idle
   worker left"
@@ -5003,7 +5015,7 @@ should carry labels: a label is what they read on the pane where they look. On a
 not the title Claude Code keeps writing (`terminal_title`) — it stays through the worker's turns
 until it is taken off. Take it off when that work's report is checked (the supervisor's 5) —
 before you clear its window, since a pane that lost its pair can no longer be read — or at once
-when the send failed and nothing was delivered:
+when the send failed and nothing was delivered, or the worker refused the work:
 
     herdr pane rename <pane> --clear
 
@@ -5023,19 +5035,21 @@ workspace: the names in their sidebar are theirs.
 
 ## Clear a worker's window
 
-Before you send a worker its next work, you may clear its window (`/clear`) yourself — all of
-these first:
+Before you send a worker its next work, you may clear its window (`/clear`) yourself. If you
+labelled that pane ("Label the pane"), **take the label off first**: a pane that loses its pair
+after the clear can no longer be reached, and the label would stay on its border. Then all of these:
 
 1. **Its report is checked** — the supervisor's 5 held all three checks and the
    `Report-checked:` note is written
 2. **It reads `idle`** — in `ListAgents` and in its row of the session map
-3. **Its input box is empty** (above), read just before
+3. **Its input box is empty** (above), read just before the next line, after the label is off
 
 Then, once, to that pane:
 
     herdr agent prompt <pane> /clear
 
-That types `/clear` and presses Enter in one call. Do not add `--wait`. Then, as a separate call,
+That types `/clear` and presses Enter in one call. Do not add `--wait`: it holds your call open for
+the worker's whole turn. Then, as a separate call,
 look once: the session map, run again, reads `idle` for that process and `alive` under a **new**
 `sessionId`, and the screen is cleared — the conversation gone, an empty box:
 
@@ -5044,13 +5058,14 @@ look once: the session map, run again, reads `idle` for that process and `alive`
 
 `agent get` must show that same new value in `agent_session.value` — that is how the pane is found
 again. Then send with `SendMessage` as the supervisor's 3 says. **If any condition fails, herdr
-refuses, or the look does not show it cleared, do not type again** — do what the supervisor's 5
-says without herdr: ask the person, or send to another idle worker. When it was the look that
+refuses, or the screen does not show it cleared, do not type again** — do what the supervisor's 5
+says without herdr: ask the person, or send to another idle worker. When it was the screen that
 failed, tell the person that `/clear` may stand typed in that pane's box: pressed later, it would
-erase the next message sent there. When only the id did not follow — `agent get` shows the old one,
-or none — look once more after your next step, as its own call; if it still does not, the clear
-worked but herdr's Claude integration did not tell herdr: that worker's pane is lost to this skill
-from here on. Say so, and reach that worker with `SendMessage` alone.
+erase the next message sent there. When the screen is cleared and the map shows the new `sessionId`
+but `agent get` still shows the old one, or none, the clear worked and only herdr has not caught up:
+look once more after your next step, as its own call, and send once `agent get` shows the new value.
+If it still does not, herdr's Claude integration did not tell herdr: that worker's pane is
+lost to this skill from here on. Say so, and reach that worker with `SendMessage` alone.
 
 ## When a message does not arrive
 
@@ -5065,31 +5080,78 @@ and hands the worker the same work twice. Tell the person it waits for them inst
    the message's own, which names the work and the step to start from. The `from:` line is the
    **last** line, because the worker reads the sender from its last line:
    `from: <your ListAgents name>`
-2. Submit it:
+2. Read the box once more (above) — the file took a call, and the person may have started typing in
+   it since — and only if it is still empty, submit it:
 
        herdr agent prompt <pane> "$(cat <file>)"
 
    The whole text is one argument, and herdr pastes it into the box as one message and presses
    Enter once, so the lines of a multi-line message do not each submit. **Put no `--` before it**
    (0.8.0 reads `--` as an unknown option) — a text that begins with `-` goes in as it is — and
-   **do not add `--wait`**: it ends only when the worker's state settles, and without `--timeout`
-   that is never. The text is an argument, at most 128 KiB on Linux; a message of the supervisor's
+   **do not add `--wait`**: it holds your call open until the pane reads idle, done or blocked — the
+   worker's whole turn. The text is an argument, at most 128 KiB on Linux; a message of the supervisor's
    is a few KB. If herdr refuses or errors, do not try again — tell the person what herdr said, and
    still look once (3): the text may stand in the box
 3. As a separate call, look once: `herdr agent get <pane>` reads `working` — the worker took it.
    `blocked` is a worker that took it and waits on the person (a permission prompt, say): it went
-   in, so do not send it again. A turn short enough to be over already reads `done` or `idle`; then
+   in, so do not send it again. A turn short enough to be over already reads `done` or `idle` — or
+   that is the state from before herdr noticed the work, so look once more after your next step; then
    the message stands in the conversation and not in the box:
 
-       herdr pane read <pane> --source visible --lines 30
+       herdr pane read <pane> --source visible --format ansi --lines 30
 
-   If neither shows, that is not proof the message did not go in, and not a reason to send again:
+   Read it as the empty-box check does: Claude Code's dim placeholder after `❯` is not text left
+   unsent. If neither shows, that is not proof the message did not go in, and not a reason to send again:
    tell the person that the message may stand in that pane's box unsent
 4. **Tell the person** you did, and into which pane
 
 The worker still answers with `SendMessage`, to the last `from:` line. A worker that answered your
 message by refusing the work is not a delivery that failed — it comes out of the candidates (the
 supervisor's 2).
+
+## When a worker stalls
+
+`notify_when_idle` tells you a turn ended. A worker that waits at a permission prompt or a question
+has not ended its turn, so no notice comes and you would wait for a report that cannot arrive. herdr
+sees that state: `agent_status` reads `blocked` when herdr recognised a permission or question UI.
+
+**Look once** when a `notify_when_idle` notice comes with no report, when the background wait below
+ends, or when the person asks about a worker that has read `working` far longer than its work should
+take:
+
+    herdr agent get <pane>
+    herdr pane read <pane> --source visible --lines 40
+
+`agent get` gives `agent_status` and `agent_session`; `unknown` is not proof the worker ended. The
+screen says why it stopped — a permission prompt, a question (`AskUserQuestion`), an API or
+rate-limit error, or a process that ended (a shell prompt where the box was, or under its last box). **Tell the person**
+which pane it is (its id and the worker's name) and what it waits on — "pane `wQ:p3`, worker-1 waits
+for a Bash permission". Do not answer the prompt, do not press a key, and do not look again in a
+loop. A process that ended is a dead session: bringing it back is `moai-recover`, once the person
+asks for it.
+
+**One wait in the background per worker you sent work to.** Once the work is sent — by `SendMessage`
+or by "When a message does not arrive" — look once as its own call with `herdr agent get <pane>`.
+A look right after the send can still read the state from before herdr noticed the work (`idle` or
+`done`): look once more after your next step, as its own call. If it reads `blocked`, the worker
+already waits on the person: look once as above and tell the person; start no wait, and once they say
+they answered, look once and start it only if it then reads `working`. Only when it reads `working`, start this with the Bash tool's `run_in_background` and a Bash `timeout`
+of 3660000 (Bash ends a background command after 30 minutes unless told otherwise):
+
+    herdr agent wait <pane> --until blocked --timeout 3600000
+
+`--timeout` is always there: without it the wait never ends. It returns when the pane reads
+`blocked`, then look once, as above. When it ends because the hour ran out, look once, and start it
+again only if that worker still reads `working`. If it errors — the pane is gone — look once and tell
+the person.
+
+- **Only `--until blocked`.** A turn that ended (`idle`, `done`) is already `notify_when_idle`'s
+- **Never on a pane that reads `idle` or `done`** — that is why you look first. On one that already
+  reads `blocked` the wait returns at once, and that is the notice
+- **One wait per worker.** Before you start another for it, see that the earlier one ended. When
+  that worker's report is checked (the supervisor's 5), stop any wait still running for it with
+  `TaskStop`
+- It only reads: it types nothing into the pane and is never a loop or a `sleep`
 
 ## No idle worker left
 
@@ -5106,8 +5168,8 @@ to ask for. On a yes, for each pane, three steps.
    does not shrink when you split. A cell is about twice as tall as it is wide: the direction is
    `right` when `width` is at least twice `height`, and `down` otherwise. Yours shrinks with every
    split, and a row of unusably narrow columns is what reading it again is for. If it prints
-   nothing and `$HERDR_PANE_ID` is set, your pane is not in the layout it lists: use `down` and tell
-   the person that you could not read your pane's size. **If `$HERDR_PANE_ID` is unset, open nothing**
+   nothing and `$HERDR_PANE_ID` is set, herdr failed or your pane is not in the layout it lists:
+   use `down` and tell the person that you could not read your pane's size, with what herdr said. **If `$HERDR_PANE_ID` is unset, open nothing**
    — there is no pane of yours to split — and tell the person this shell does not stand in a pane of
    herdr's
 2. Split it. The pane named here is **yours** — without `--pane` the split lands on whatever pane
@@ -10149,7 +10211,7 @@ stop sending outside work while a release runs",
         // `--current` 를 든다. 열기(`split`·`agent start`)는 멤버 2(moai-hjy0.f4t)가 넓혔고, 그 줄의 깃발은 아래 "새 칸" 단락이
         // 따로 잰다. 이름표(`pane rename`)와 치기(`agent prompt`)는 멤버 3(moai-hjy0.hyp)이 넓혔고 그 줄은 "일꾼 칸에 치는 절" 단락이
         // 잰다. `send-text`·`send-keys`·`run` 은 여전히 안 선다.
-        let allowed: [&[&str]; 12] = [
+        let allowed: [&[&str]; 13] = [
             &["--version"],
             &["pane", "layout"],
             &["pane", "split"],
@@ -10162,6 +10224,7 @@ stop sending outside work while a release runs",
             &["pane", "current"],
             &["pane", "rename"],
             &["agent", "prompt"],
+            &["agent", "wait"],
         ];
         let mut calls = 0;
         let verbs = HERDR_VERBS;
@@ -10190,9 +10253,11 @@ stop sending outside work while a release runs",
                 let list = sub == ["agent", "list"];
                 let named = sub.iter().any(|w| matches!(*w, "<pane>" | "<new-pane>" | "\"$HERDR_PANE_ID\"" | "--current"));
                 assert!(list || sub == ["--version"] || named, "칸을 안 겨눈 herdr 줄 — {line}");
-                // 이름표·치기는 일꾼 칸(`<pane>`)에만 간다 — 감독 칸(`"$HERDR_PANE_ID"`)은 읽고 쪼개는 데만 쓴다.
+                // 이름표·치기는 일꾼 칸(`<pane>`)에만 간다 — 감독 칸(`"$HERDR_PANE_ID"`)은 읽고 쪼개는 데만 쓴다. `--current` 는
+                // 사람 앞의 칸이라 여기서는 칸을 댄 것으로 안 센다(리뷰 moai-hjy0.hyp.g5h).
                 if sub.starts_with(&["pane", "rename"]) || sub.starts_with(&["agent", "prompt"]) {
                     assert!(!sub.contains(&"\"$HERDR_PANE_ID\""), "감독 제 칸에 이름표를 달거나 친다 — {line}");
+                    assert!(sub.contains(&"<pane>"), "일꾼 칸(`<pane>`)을 안 대고 이름표를 달거나 친다 — {line}");
                 }
             }
         }
@@ -10370,8 +10435,8 @@ stop sending outside work while a release runs",
                 rest = tail.strip_prefix(" and ").unwrap_or("");
             }
         }
-        // 감독의 2·3(둘)·5 가 이 스킬의 절을 댄다.
-        assert!(named >= 4, "감독 글이 herdr 스킬의 절을 다 안 댄다 — {named}");
+        // 감독의 2·3(둘)·4·5 가 이 스킬의 절을 댄다 — 다섯 자리다(tmux·cmux 와 같은 수).
+        assert!(named >= 5, "감독 글이 herdr 스킬의 절을 다 안 댄다 — {named}");
         assert!(
             supervise.contains("inside herdr, whether to open new worker panes\n  (`moai-herdr`, \"No idle worker left\")"),
             "감독 글의 2 에 herdr 갈래가 없다"
@@ -10384,6 +10449,10 @@ stop sending outside work while a release runs",
         // 감독 글이 `herdr pane rename` 같은 줄을 들면 herdr 없는 감독도 그 줄을 친다. SKILL.md 와 세션 곁 파일(herdr 문단이 선
         // 곳)을 다 훑는다 — `supervise_full()` 이 둘을 같이 든다. 경로(`/usr/bin/herdr`)는 뗀다.
         herdr_text_holds_no_command(&supervise_full());
+        // 일꾼 회차가 실제로 읽는 줄여 쓴 감독 글과 Codex 곁 파일도 같다(리뷰 moai-hjy0.hyp.g5h 9).
+        herdr_text_holds_no_command(&super::supervise());
+        herdr_text_holds_no_command(&super::codex_worker_reference());
+        herdr_text_holds_no_command(&super::worker());
         // 일꾼 글·`moai` 참고 글(CHEATSHEET 포함)도 같다 — 이 글들은 herdr 가 없는 에이전트(Codex·Antigravity)에도 심긴다.
         herdr_text_holds_no_command(&worker());
         herdr_text_holds_no_command(&reference());
@@ -10483,6 +10552,22 @@ stop sending outside work while a release runs",
         assert!(paste.contains("`blocked` is a worker that took it"), "붙인 뒤 허락을 기다리는 칸을 안 간다");
         assert!(paste.contains("tell the person what herdr said"), "거절·오류를 사람에게 안 말한다");
         assert!(label.contains("before you clear its window"), "이름표를 비우기 앞에서 안 걷는다");
+        assert!(label.contains("or the worker refused the work"), "일이 거절되어도 이름표가 남는다");
+        assert!(clear.contains("**take the label off first**"), "비우기가 이름표를 먼저 걷으라 안 한다");
+        // 이름표 걷기는 입력 칸을 읽기 앞에 서야 한다 — 둘 사이에 herdr 호출이 끼면 읽은 뒤에 사람이 칠 틈이 생긴다(리뷰 moai-hjy0.iv2.w6s 4).
+        assert!(
+            clear.find("**take the label off first**").unwrap() < clear.find("1. **Its report is checked**").unwrap(),
+            "이름표를 입력 칸 읽기 뒤에 걷는다"
+        );
+        assert!(
+            paste.contains("Read the box once more (above)") && paste.contains("only if it is still empty, submit it"),
+            "치기 바로 앞에서 입력 칸을 다시 안 본다"
+        );
+        assert!(
+            paste.contains("herdr pane read <pane> --source visible --format ansi --lines 30"),
+            "붙인 뒤의 화면을 자리글을 가르는 꼴로 안 읽는다"
+        );
+        assert!(paste.contains("holds your call open until the pane reads idle, done or blocked"), "--wait 를 안 쓰는 까닭이 틀렸다");
         assert!(clear.contains("--format ansi"), "비운 뒤 화면을 자리글을 가르는 꼴로 안 읽는다");
         assert!(clear.contains("look once more after your next step"), "늦게 오는 새 세션 id 를 안 기다린다");
         assert!(paste.contains("**Put no `--` before it**"), "`--` 를 글 앞에 둔다(0.8.0 은 그것을 깃발로 읽는다)");
@@ -10509,7 +10594,8 @@ stop sending outside work while a release runs",
             at("## Is the input box empty") < at("## Label the pane")
                 && at("## Label the pane") < at("## Clear a worker's window")
                 && at("## Clear a worker's window") < at("## When a message does not arrive")
-                && at("## When a message does not arrive") < at("## No idle worker left"),
+                && at("## When a message does not arrive") < at("## When a worker stalls")
+                && at("## When a worker stalls") < at("## No idle worker left"),
             "절의 차례가 어긋났다 — 빈 칸 잣대가 치는 절보다 먼저 서야 한다"
         );
         // 다른 표면이 이 스킬을 안다 — 일꾼 글은 herdr 로 붙은 메시지에 `from` 이 없다는 것을, 참고 글은 herdr 의 손을, 감독 글은 이름표 걷기를.
@@ -10529,6 +10615,46 @@ stop sending outside work while a release runs",
             "`moai-tmux`, `moai-herdr` or `moai-cmux` for the pane labels",
         ] {
             assert!(supervise.contains(line), "감독 글이 herdr 를 안 댄다 — {line}");
+        }
+    }
+
+    /// **멈춘 herdr 일꾼은 한 번 읽고 사람에게 말하고, 대신 답하지 않는다. 기다림은 배경에서 하나**(2026-12-01 사용자 결정,
+    /// moai-hjy0). 허락 창 앞에 선 일꾼은 차례가 안 끝나 `notify_when_idle` 이 안 오니, herdr 의 `blocked` 가 그 빈자리를 채운다.
+    /// 기다림은 `working` 을 본 뒤에만, `--until blocked` 만, `--timeout` 과 함께, 배경으로 건다 — 루프도 `sleep` 도 아니다.
+    #[test]
+    fn the_herdr_skill_reads_a_stalled_worker_and_waits_in_the_background() {
+        let text = herdr();
+        let stall = section(&text, "## When a worker stalls");
+        let flat = stall.replace('\n', " ");
+        // 한 번 보기 — 칸의 상태와 화면, 그리고 사람에게 어느 칸이 무엇에 섰는지.
+        assert!(stall.contains("    herdr agent get <pane>\n    herdr pane read <pane> --source visible --lines 40\n"), "멈춘 칸을 안 읽는다");
+        assert!(flat.contains("**Tell the person**") && flat.contains("which pane it is"), "멈춘 칸을 사람에게 안 말한다");
+        assert!(flat.contains("Do not answer the prompt, do not press a key"), "멈춘 칸에 대신 답한다");
+        assert!(flat.contains("do not look again in a loop"), "멈춘 칸을 되풀이해 본다");
+        assert!(stall.contains("`moai-recover`"), "죽은 세션을 되살리기로 안 보낸다");
+        // 기다림 — 줄 하나, 시간 한도, 배경, `working` 을 먼저 본다.
+        let waits: Vec<&str> = text.lines().filter(|l| l.contains("herdr agent wait")).collect();
+        assert_eq!(waits, ["    herdr agent wait <pane> --until blocked --timeout 3600000"], "기다리는 줄이 하나가 아니다");
+        assert!(flat.contains("`run_in_background`") && flat.contains("`timeout` of 3660000"), "기다림이 배경이 아니거나 Bash 시간 한도가 없다");
+        assert!(flat.contains("Only when it reads `working`"), "`working` 을 안 보고 기다림을 건다");
+        // 보낸 직후의 첫 `agent get` 은 일이 들기 전의 상태(`idle`·`done`)를 읽을 수 있다 — 0.8.0 실기(haiku): 첫 줄 `idle`, 다음 줄 `working`.
+        assert!(
+            flat.contains("If it reads `blocked`, the worker already waits on the person") && flat.contains("start no wait"),
+            "보낸 뒤의 look 이 `blocked` 일 때 갈 길이 없다 — 보고도 idle 알림도 안 온다"
+        );
+        assert!(flat.contains("or under its last box"), "죽은 프로세스가 마지막 입력 칸 밑에 남은 꼴을 못 읽는다");
+        assert!(
+            flat.contains("can still read the state from before herdr noticed the work"),
+            "보낸 직후의 낡은 상태를 `working` 으로 착각하거나 기다림을 못 걸고 지나친다"
+        );
+        assert!(flat.contains("`--timeout` is always there"), "시간 한도 없는 기다림이 설 수 있다");
+        assert!(flat.contains("Only `--until blocked`"), "차례가 끝난 것까지 기다린다");
+        assert!(flat.contains("Never on a pane that reads `idle` or `done`"), "이미 끝난 칸에 기다림을 건다");
+        assert!(flat.contains("One wait per worker") && flat.contains("`TaskStop`"), "기다림이 쌓이거나 보고 뒤에도 돈다");
+        assert!(flat.contains("never a loop or a `sleep`"), "기다림이 루프나 sleep 이다");
+        // 이 절은 칸에 아무것도 안 친다.
+        for gone in ["herdr agent prompt", "send-keys", "send-text"] {
+            assert!(!stall.contains(gone), "멈춘 일꾼 절이 {gone} 를 든다");
         }
     }
 
