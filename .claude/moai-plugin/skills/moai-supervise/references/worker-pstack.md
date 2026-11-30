@@ -30,8 +30,9 @@ review` and go on from step 6.
 
        git -C "<root>" worktree add -b worktree-<unit> "<root>/.worktrees/<unit>" <branch>
 
-   `<branch>` is the base branch, or `worktree-<parent>` when stacked. If the parent's
-   branch is not there yet, report `waiting: <parent>` and stop.
+   `<branch>` is the base branch, or `worktree-<parent>` when stacked. Stack only on a
+   built parent: if the branch is not there yet, or `moai -C "<root>" show <parent>`
+   has no `Verified:` note, report `waiting: <parent>` and stop.
 3. Build the one change in small commits that each pass the repository's tests, with
    `<unit>` in every subject. Deliver in the order that proves it — the failing test
    first, then the fix.
