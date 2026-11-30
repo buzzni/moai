@@ -50,8 +50,12 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
+/// `include_bytes!` 가 읽을 절대 경로. **`canonicalize` 를 안 쓴다** — 윈도에서는 `\\?\C:\…` 꼴을 내는데, 그것을
+/// `/` 로 바꾸면 verbatim 접두가 풀려 `//?/C:/…` 가 윈도에서 다른 뜻이 된다. 매니페스트 디렉터리(`C:\…`)에 상대 경로를
+/// 이으면 `/` 로 바꾼 뒤에도 윈도가 그대로 읽는다.
 fn abs(p: &Path) -> String {
-    p.canonicalize().unwrap_or_else(|e| stop(format!("{}: {e}", p.display()))).display().to_string()
+    let root = env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| stop("CARGO_MANIFEST_DIR is not set".into()));
+    Path::new(&root).join(p).display().to_string()
 }
 
 /// `vendor/cursor-plugins/MANIFEST.tsv` 의 embed 줄과 `src/pstack/overlay/**` 로 `include_bytes!` 표를 짓는다.

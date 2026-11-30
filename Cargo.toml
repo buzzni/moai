@@ -25,6 +25,12 @@ doctest = false
 [lints]
 workspace = true
 
+# `vendor/cursor-plugins/` 의 embed 사본(144개, 622,598 B)을 `build.rs` 가 바이너리에 품는다(moai-usre.2tn).
+# 2026-12-01 Linux release, 같은 기계·같은 LTO: 들이기 전 25,417,712 B, 들인 뒤 26,022,352 B(+604,640 B,
+# 품은 원문 622,598 B 보다 18 KB 작게 늘었다 — 까닭은 안 쟀다). 압축은 증가분이 1 MiB 를 넘을
+# 때만 건다 — 그때 `flate2` 로 바꾼다. 든 값이지 지금 크기가 아니다. Windows 는 넣은 데이터가 같은 바이트라
+# 증가분이 같다고 보되 이 기계에는 Windows 빌드가 없어 잰 값이 아니다(unproven on Windows).
+
 [dependencies]
 # Syntax parsing only: pure-Rust regex, no onig, themes, HTML, plist or YAML loader.
 # moai-vyu7.s4m, 2026-11-17: clean release before 21,132,056 B / 347.45 s;
