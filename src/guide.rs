@@ -754,7 +754,9 @@ stands — reclaim, pick, raise, send, check — with these changes.
   the head that landed, and either the merge on the base branch or an open pull request
   with the unit in `review`. A `waiting: <parent>` report means the parent had not
   raised its branch, or had not landed, yet; send the unit again after the parent's
-  worker reports.
+  worker reports. A `waiting: review` report is a review-gated unit ready to land: show
+  the person `git diff <base branch>...worktree-<id>` and ask. On a yes, send it again
+  with `Reviewed by: <who said yes>` right after `Stacked on:`.
 - **Land bottom-up.** A child never lands before its parent. When a parent lands, tell
   the worker holding its child to restack onto the base branch, or send the child again
   if that worker has finished.
@@ -843,6 +845,10 @@ parent's branch, `worktree-<parent>`, and land after the parent.
      `moai -C "<root>" show <parent> --json` says `done`. Until then its branch carries
      the parent's commits, and merging it would land them unverified — move the unit
      to `review`, note `Next: land after <parent>`, report `waiting: <parent>` and stop.
+     A review-gated unit lands only after the person reviewed it, and the message says
+     so with a `Reviewed by:` line. Without it, move the unit to `review`, note
+     `Next: land after the person reviews worktree-<unit>`, report `waiting: review`
+     and stop.
 8. Close only what landed on the base branch — `moai -C "<root>" mv <unit> done` — never
    a unit whose pull request is still open. Then write the model line (9-1) and `Next:`
    (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull
@@ -7639,9 +7645,14 @@ stop sending outside work while a release runs",
             assert!(text.contains("moai split --json") && text.contains("`references/supervise-pstack.md`"));
         }
         let round = supervise_pstack();
-        for must in
-            ["references/worker-pstack.md", "references/split-pstack.md", "Stacked on:", "stackable", "Land bottom-up"]
-        {
+        for must in [
+            "references/worker-pstack.md",
+            "references/split-pstack.md",
+            "Stacked on:",
+            "stackable",
+            "Land bottom-up",
+            "Reviewed by:",
+        ] {
             assert!(round.contains(must), "바퀴 글에 {must} 가 없다");
         }
         let steps = worker_pstack();
@@ -7655,6 +7666,8 @@ stop sending outside work while a release runs",
             "never a draft",
             // 병합으로 들이는 저장소에서 쌓은 줄이 부모보다 먼저 들면 부모의 검증 안 된 커밋을 싣는다(리뷰).
             "report `waiting: <parent>` and stop",
+            // 병합 갈래에서 사람의 리뷰를 기다릴 줄이 리뷰 없이 들던 자리(연습에서 드러났다).
+            "report `waiting: review`",
         ] {
             assert!(steps.contains(must), "일꾼 걸음에 {must} 가 없다");
         }

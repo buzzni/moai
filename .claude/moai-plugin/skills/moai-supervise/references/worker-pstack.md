@@ -78,6 +78,10 @@ parent's branch, `worktree-<parent>`, and land after the parent.
      `moai -C "<root>" show <parent> --json` says `done`. Until then its branch carries
      the parent's commits, and merging it would land them unverified — move the unit
      to `review`, note `Next: land after <parent>`, report `waiting: <parent>` and stop.
+     A review-gated unit lands only after the person reviewed it, and the message says
+     so with a `Reviewed by:` line. Without it, move the unit to `review`, note
+     `Next: land after the person reviews worktree-<unit>`, report `waiting: review`
+     and stop.
 8. Close only what landed on the base branch — `moai -C "<root>" mv <unit> done` — never
    a unit whose pull request is still open. Then write the model line (9-1) and `Next:`
    (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull

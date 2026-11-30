@@ -30,7 +30,9 @@ stands — reclaim, pick, raise, send, check — with these changes.
   the head that landed, and either the merge on the base branch or an open pull request
   with the unit in `review`. A `waiting: <parent>` report means the parent had not
   raised its branch, or had not landed, yet; send the unit again after the parent's
-  worker reports.
+  worker reports. A `waiting: review` report is a review-gated unit ready to land: show
+  the person `git diff <base branch>...worktree-<id>` and ask. On a yes, send it again
+  with `Reviewed by: <who said yes>` right after `Stacked on:`.
 - **Land bottom-up.** A child never lands before its parent. When a parent lands, tell
   the worker holding its child to restack onto the base branch, or send the child again
   if that worker has finished.
