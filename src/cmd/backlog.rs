@@ -289,7 +289,7 @@ pub fn promote(ctx: &Ctx, args: PromoteArgs) -> R<Vec<String>> {
         let mut out = vec![paint(style::HEAD, crate::i18n::say(ctx.lang(), "backlog.will_unfold"))];
         out.extend(drafts.iter().map(|d| {
             let (start, due) = rooted.dates_for(d, into);
-            crate::cmd::add::line_of(d, None, start, due)
+            crate::cmd::add::line_of(d, None, start, due, &crate::cmd::add::after_as_written(&drafts, d))
         }));
         out.push(String::new());
         out.push(crate::cmd::add::tally(&drafts, ctx.lang()));
@@ -407,7 +407,7 @@ pub fn promote(ctx: &Ctx, args: PromoteArgs) -> R<Vec<String>> {
             };
 
             let (mut entries, made) =
-                crate::cmd::add::create_drafts(issues, cfg, reserved, &drafts, into, rooted, &heir, &by, &at)?;
+                crate::cmd::add::create_drafts(issues, cfg, reserved, &drafts, into, rooted, &heir, &by, &at, lang)?;
 
             // **어느 쪽에서 봐도 이어진다.** 펼친 계획에서 "어디서 나왔나" 를
             // 물을 수도, 담아 둔 생각에서 "무엇이 됐나" 를 물을 수도 있다.
@@ -505,7 +505,9 @@ pub fn promote(ctx: &Ctx, args: PromoteArgs) -> R<Vec<String>> {
         drafts
             .iter()
             .zip(&made)
-            .map(|(d, i)| crate::cmd::add::line_of(d, Some(&i.id), i.starts_on.as_deref(), i.due_on.as_deref())),
+            .map(|(d, i)| {
+                crate::cmd::add::line_of(d, Some(&i.id), i.starts_on.as_deref(), i.due_on.as_deref(), &i.blocked_by)
+            }),
     );
     out.push(String::new());
     out.push(crate::cmd::add::tally(&drafts, ctx.lang()));

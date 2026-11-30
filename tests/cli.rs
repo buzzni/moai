@@ -35370,6 +35370,88 @@ fn writing_reads_precedence_and_warns_without_writing() {
     ok(s.path(), &["status"]);
 }
 
+/// **계획의 `after:` 줄이 `blocked_by` 가 된다**(moai-bpz4.87g) — 형제는 방금 지은 id 로, 이미 선 줄은 그 id 로.
+/// 연습은 같은 그래프를 그리고 JSON 은 `epic` 과 같은 어휘(첨자)로 낸다. 없는 줄이나 담아 둔 생각을 가리키면 쓰기 전에
+/// 거절하고, 되뽑기가 같은 꼴로 내 도로 넣을 수 있다.
+#[test]
+fn plan_after_lines_become_blocked_by() {
+    let s = init("plan-after");
+    let base = field(&ok(s.path(), &["add", "이미 선 바탕", "--json"]), "id");
+    let plan = format!("# 쌓기\n- 바탕\n- 위층\n  after: 1, {base}\n- 꼭대기\n  after: 2\n");
+
+    let dry = from_stdin(s.path(), &["add", "--from", "-", "--dry-run"], &plan);
+    assert!(dry.status.success(), "{}", String::from_utf8_lossy(&dry.stderr));
+    let human = String::from_utf8_lossy(&dry.stdout).to_string();
+    assert!(human.contains(&format!("after: 1, {base}")), "{human}");
+    assert!(human.contains("after: 2"), "{human}");
+    let dry_json = from_stdin(s.path(), &["add", "--from", "-", "--dry-run", "--json"], &plan);
+    let got: serde_json::Value = serde_json::from_slice(&dry_json.stdout).unwrap();
+    assert_eq!(got["drafts"][2]["after"], serde_json::json!([1, base]));
+    assert_eq!(got["drafts"][3]["after"], serde_json::json!([2]));
+    assert!(got["drafts"][1].get("after").is_none(), "막음이 없는 줄에 키가 섰다");
+
+    let made = from_stdin(s.path(), &["add", "--from", "-", "--json"], &plan);
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&made.stdout).unwrap();
+    let id = |n: usize| rows[n]["id"].as_str().unwrap().to_string();
+    let blocked = |n: usize| {
+        let row: serde_json::Value = serde_json::from_str(&ok(s.path(), &["show", &id(n), "--json"])).unwrap();
+        row["blocked_by"].clone()
+    };
+    // 쓰기의 정규화가 `blocked_by` 를 줄 세우므로 차례가 아니라 무엇이 섰는가를 본다.
+    let mut want = vec![id(1), base.clone()];
+    want.sort();
+    assert_eq!(blocked(2), serde_json::json!(want));
+    assert_eq!(blocked(3), serde_json::json!([id(2)]));
+    // `ready` 는 막음이 없는 바탕만 낸다 — 막음은 `blocked_by` 의 뜻 그대로다.
+    let ready = ok(s.path(), &["ready", "--json"]);
+    assert!(ready.contains(&id(1)) && !ready.contains(&id(2)) && !ready.contains(&id(3)), "{ready}");
+
+    // 되뽑으면 `after:` 가 서고, 도로 넣으면 같은 그래프가 선다 — 번호는 되뽑은 차례의 것이라 제목으로 견준다.
+    let again: serde_json::Value =
+        serde_json::from_str(&ok(s.path(), &["show", &id(0), "--as-plan", "--json"])).unwrap();
+    let md = again["plan"].as_str().unwrap();
+    assert!(md.contains("  after: "), "{md}");
+    assert_eq!(again["lossy"], serde_json::json!([]));
+    let back = from_stdin(s.path(), &["add", "--from", "-", "--dry-run", "--json"], md);
+    let back: serde_json::Value = serde_json::from_slice(&back.stdout).unwrap();
+    let drafts = back["drafts"].as_array().unwrap();
+    let graph: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = drafts
+        .iter()
+        .filter_map(|d| {
+            let after = d.get("after")?.as_array()?;
+            let names = after
+                .iter()
+                .map(|a| match a.as_u64() {
+                    Some(k) => drafts[k as usize]["title"].as_str().unwrap().to_string(),
+                    None => a.as_str().unwrap().to_string(),
+                })
+                .collect();
+            Some((d["title"].as_str().unwrap().to_string(), names))
+        })
+        .collect();
+    let want: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = [
+        ("위층".to_string(), ["바탕".to_string(), base.clone()].into_iter().collect()),
+        ("꼭대기".to_string(), ["위층".to_string()].into_iter().collect()),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(graph, want, "{md}");
+
+    // 없는 줄과 담아 둔 생각은 쓰기 전에 거절한다 — 연습도 같다. 스냅샷은 그대로다.
+    let thought = ok(s.path(), &["backlog", "add", "나중 생각", "-q"]).trim().to_string();
+    let before = issues(s.path());
+    for blocker in ["argos-zzzz", thought.as_str()] {
+        let bad = format!("# 묶음\n- 하나\n  after: {blocker}\n");
+        for args in [vec!["add", "--from", "-", "--dry-run"], vec!["add", "--from", "-"]] {
+            let out = from_stdin(s.path(), &args, &bad);
+            assert!(!out.status.success(), "{args:?} {blocker} 를 받았다");
+            assert!(String::from_utf8_lossy(&out.stderr).contains(blocker), "{args:?}");
+        }
+        assert_eq!(issues(s.path()), before, "거절한 쓰기가 스냅샷을 바꿨다");
+    }
+}
+
 /// `moai split` 은 `moai writing` 과 같은 자로 읽는다 — 없으면 `default`, 틀린 값은 한 줄로 알리고 종료 0, 파일은
 /// 안 건드린다, 저장소가 권하고 사람이 이긴다(moai-bpz4.8av).
 #[test]

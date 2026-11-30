@@ -965,6 +965,7 @@ moai add --from - <<'PLAN'
 # Storage layer @2026-10-25~2026-10-31
 - [p1] write atomically #bug @2026-10-26~2026-10-28
 - recover a truncated line @2026-10-29
+  after: 1
 - \[WIP] issue \#12
 PLAN
 
@@ -973,6 +974,9 @@ PLAN
   @YYYY-MM-DD~YYYY-MM-DD a start to a deadline, @YYYY-MM-DD~ a start only.
   --due and --start go on each epic the plan creates that carries no
   @date of its own.
+  An `after:` line right under an issue says what blocks it: the number of
+  an issue in the same epic (1 is the first) or an existing id, separated by
+  commas. It becomes blocked_by; `show <epic> --as-plan` writes it back.
   Put \ in front of a leading [, a trailing #word or @digit in a title.
   --dry-run keeps a heredoc typo from creating six wrong issues.
 
