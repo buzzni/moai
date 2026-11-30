@@ -585,10 +585,10 @@ fn resolve_numbers(out: &mut [Draft], numbered: &[Numbered], errors: &mut Vec<St
             After::Draft(t) if !done[*t] => Some(*t),
             _ => None,
         }) {
-            if step[t] == 1 {
-                if let Some(line) = lines.get(&(u, t)) {
-                    errors.push(say_fill(say(lang, "draft.after_cycle"), &[("line", &line.to_string())]));
-                }
+            if step[t] == 1
+                && let Some(line) = lines.get(&(u, t))
+            {
+                errors.push(say_fill(say(lang, "draft.after_cycle"), &[("line", &line.to_string())]));
             }
             if step[t] != 0 {
                 break;
