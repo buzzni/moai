@@ -62,6 +62,21 @@ pub const MODELS_DEFAULT: &[(&str, &str)] = &[
     ("effort_complex", "high"),
     ("effort_plan", "xhigh"),
 ];
+/// **분할 규칙이 `pstack` 이면 사람이 안 적은 키의 바탕은 upstream pstack 의 기본값이다**(2026-12-02 사용자 결정,
+/// `moai-8s7d`). `poteto-mode/SKILL.md` 의 "Defaults for every `Task` call" 이 코드·글·판단을 opus xhigh 로, 검증을
+/// opus high 로 둔다 — 판단은 한 칸 내리니 `review_grade` 가 `high` 다. `plan` 이 opus 인 것은 Fable 을 사람이 이름 댈
+/// 때만 쓰는 예외 때문이다. 이 표에 없는 키(`docs`·`bulk`·`codex`·`review_raise`)는 [`MODELS_DEFAULT`] 그대로다 —
+/// `docs`·`bulk` 는 사람이 moai 기본을 골랐다. 저장소의 표와 사람의 설정은 이 위에 선다([`Models::under_pstack`]).
+pub const MODELS_PSTACK: &[(&str, &str)] = &[
+    ("plan", "opus"),
+    ("develop", "opus"),
+    ("complex", "opus"),
+    ("review", "opus"),
+    ("review_grade", "high"),
+    ("effort", "xhigh"),
+    ("effort_complex", "xhigh"),
+    ("effort_plan", "xhigh"),
+];
 pub const MODELS: &str = "models";
 pub const MODEL_LEVELS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 /// `review_raise` 의 낱말 — 에픽 끝 리뷰를 한 칸 올릴지(moai-p9dh.lyc). 기본은 첫째다.
@@ -75,6 +90,10 @@ pub struct Models {
     pub written: Vec<String>,
     /// 값이 **저장소의 표**에서 온 키 — 사용자 설정이 덮은 키는 안 든다(moai-w25x.jud). 늘 싣는다.
     pub repo: Vec<String>,
+    /// 값이 [`MODELS_PSTACK`] 에서 온 키 — 분할 규칙이 `pstack` 일 때만 찬다(`moai-8s7d`). **비면 `--json` 에 안
+    /// 선다** — pstack 이 아닌 사람의 출력이 바이트째 그대로여야 한다.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pstack: Vec<String>,
 }
 
 impl Default for Models {
@@ -83,11 +102,25 @@ impl Default for Models {
             values: MODELS_DEFAULT.iter().map(|&(key, value)| (key, value.to_string())).collect(),
             written: Vec::new(),
             repo: Vec::new(),
+            pstack: Vec::new(),
         }
     }
 }
 
 impl Models {
+    /// 분할 규칙이 `pstack` 일 때의 표 — 사람도 저장소도 안 댄 키를 [`MODELS_PSTACK`] 으로 바꾼다(`moai-8s7d`). 차례는
+    /// moai 기본 < pstack 기본 < 저장소의 표 < 사람의 설정이다. 틀린 값은 `written`·`repo` 에 안 드니 pstack 기본에 선다.
+    pub fn under_pstack(mut self) -> Self {
+        for &(key, value) in MODELS_PSTACK {
+            if self.written.iter().any(|k| k == key) || self.repo.iter().any(|k| k == key) {
+                continue;
+            }
+            self.values.insert(key, value.to_string());
+            self.pstack.push(key.to_string());
+        }
+        self
+    }
+
     /// 키 하나를 얹는다 — **사용자 설정과 저장소의 표가 같은 자로 잰다.** 등급·effort 는 닫힌 낱말이고 모델 이름은
     /// moai 가 모른다. `word` 는 글로 읽힌 값(아니면 `None`), `shown` 은 탈을 댈 때 쓸 적힌 그대로다. 받으면 그 키를 낸다.
     pub fn put(

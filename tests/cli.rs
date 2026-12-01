@@ -33847,6 +33847,76 @@ fn a_repository_models_table_sits_under_the_person() {
     assert_eq!((&got["bulk"], &got["docs"]), (&serde_json::json!("haiku"), &serde_json::json!("sonnet")), "{got}");
 }
 
+/// **pstack 이면 안 적은 키의 바탕이 upstream pstack 의 기본값이다**(2026-12-02 사용자 결정, `moai-8s7d`). 차례는
+/// moai 기본 < pstack 기본 < 저장소의 표 < 사람의 설정이다. 규칙이 `pstack` 이 아니면 출력이 바이트째 그대로다(1원칙) —
+/// `--json` 에 `pstack` 키도 안 선다.
+#[test]
+fn under_pstack_the_unwritten_model_keys_take_pstack_defaults() {
+    let s = Scratch::new("models-pstack");
+    let cfg = s.path().join("config.toml");
+    let json = |cfg: &std::path::Path| -> serde_json::Value {
+        serde_json::from_str(&ok_with(s.path(), cfg, &["models", "--json"])).unwrap()
+    };
+    let none = s.path().join("none.toml");
+    let (plain_json, plain_human) = (json(&none), ok_with(s.path(), &none, &["models"]));
+    std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
+    let mut default_rule = json(&cfg);
+    assert!(default_rule.get("pstack").is_none(), "기본 규칙의 JSON 에 pstack 키가 섰다\n{default_rule}");
+    default_rule["path"] = plain_json["path"].clone();
+    assert_eq!(default_rule, plain_json, "기본 규칙에서 표가 달라졌다");
+    assert_eq!(
+        ok_with(s.path(), &cfg, &["models"]).replace(cfg.to_str().unwrap(), none.to_str().unwrap()),
+        plain_human,
+        "기본 규칙에서 화면이 달라졌다"
+    );
+
+    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n").unwrap();
+    assert_eq!(
+        json(&cfg),
+        serde_json::json!({
+            "plan": "opus", "develop": "opus", "complex": "opus", "review": "opus",
+            "docs": "sonnet", "bulk": "haiku", "codex": "gpt-6.1-sol",
+            "review_grade": "high", "review_raise": "never", "effort": "xhigh", "effort_complex": "xhigh", "effort_plan": "xhigh",
+            "written": [], "repo": [],
+            "pstack": ["plan", "develop", "complex", "review", "review_grade", "effort", "effort_complex", "effort_plan"],
+            "path": cfg, "repo_path": null,
+        })
+    );
+    let human = ok_with(s.path(), &cfg, &["models"]);
+    let line = |out: &str, key: &str| out.lines().find(|l| l.starts_with(&format!("{key} "))).unwrap().to_string();
+    assert!(line(&human, "plan").contains("  opus  pstack") && !line(&human, "plan").contains("default"), "{human}");
+    assert!(line(&human, "docs").contains("sonnet") && line(&human, "docs").contains("default"), "{human}");
+
+    // 사람이 적은 값이 이기고, 틀린 값은 moai 기본이 아니라 pstack 기본에 선다.
+    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n[models]\nreview_grade = \"medium\"\neffort_plan = \"ultra\"\n")
+        .unwrap();
+    let got = json(&cfg);
+    assert_eq!(
+        (&got["review_grade"], &got["effort_plan"]),
+        (&serde_json::json!("medium"), &serde_json::json!("xhigh"))
+    );
+    assert_eq!(got["written"], serde_json::json!(["review_grade"]));
+    let marked = got["pstack"].as_array().unwrap();
+    assert!(!marked.contains(&serde_json::json!("review_grade")) && marked.contains(&serde_json::json!("effort_plan")));
+
+    // 저장소의 표는 pstack 기본을 덮고, 저장소가 권한 규칙도 pstack 을 켠다.
+    git(s.path(), &["init", "-q"]);
+    ok(s.path(), &["init", "argos"]);
+    let repo_cfg = s.path().join(".moai/config.toml");
+    let mut src = std::fs::read_to_string(&repo_cfg).unwrap();
+    src.push_str("\n[split]\nrule = \"pstack\"\n\n[models]\ndevelop = \"sonnet\"\n");
+    std::fs::write(&repo_cfg, &src).unwrap();
+    let got = json(&none);
+    assert_eq!(got["develop"], "sonnet", "저장소의 값이 pstack 기본에 졌다\n{got}");
+    assert_eq!(got["repo"], serde_json::json!(["develop"]));
+    assert_eq!(got["complex"], "opus");
+    assert!(!got["pstack"].as_array().unwrap().contains(&serde_json::json!("develop")), "{got}");
+    // 사람이 규칙을 `default` 로 적으면 저장소의 권함을 이긴다.
+    std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
+    let got = json(&cfg);
+    assert!(got.get("pstack").is_none() && got["plan"] == "fable", "{got}");
+}
+
 #[test]
 fn models_json_has_null_path_when_no_config_place_is_known() {
     let s = Scratch::new("models-no-place");

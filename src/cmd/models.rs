@@ -12,6 +12,13 @@ pub fn run(ctx: &Ctx) -> R<Vec<String>> {
         Some(r) => reg.models.with_repo(&r.config.models),
         None => (reg.models.clone(), Vec::new()),
     };
+    // **pstack 이면 안 적은 키의 바탕이 upstream pstack 의 기본값이다**(`moai-8s7d`). 규칙도 저장소가 권하고 사람이
+    // 이긴다 — `cmd::split::rule` 과 같은 자다. 규칙이 다르면 표는 그대로라 출력이 바이트째 같다.
+    let rule = match &repo {
+        Some(r) => reg.split.with_repo(&r.config.split).0.rule(),
+        None => reg.split.rule(),
+    };
+    let models = if rule == crate::user_config::SplitRule::Pstack { models.under_pstack() } else { models };
     // **조각마다 잇는다**(moai-lag7.951) — `.moai/config.toml` 을 통째로 이으면 Windows 에서 가름선이 섞인 철자가 선다.
     let repo_file = repo.as_ref().map(|r| r.dir().join("config.toml"));
     let repo_path = repo_file.as_deref().filter(|_| !models.repo.is_empty());
