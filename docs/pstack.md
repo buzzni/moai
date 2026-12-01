@@ -92,27 +92,32 @@ pstack was written for Cursor. moai adds one file, the adapter, that says what e
 
 ## Models under pstack
 
-Under the `pstack` rule, a `[models]` key that neither you nor the repository set takes pstack's own default, not moai's. `moai models` marks such a line `pstack`.
+Under the `pstack` rule, agents pick models by pstack's own roles, not by moai's `[models]` keys. Set them in a `[pstack.models]` table in your user config. Only pstack reads it, so repositories on the default rule do not change.
 
-| Key | moai default | pstack default |
-|---|---|---|
-| `plan` | `fable` | `opus` |
-| `develop` | `sonnet` | `opus` |
-| `complex` | `opus` | `opus` |
-| `review` | `opus` | `opus` |
-| `docs` | `sonnet` | `opus` |
-| `bulk` | `haiku` | `opus` |
-| `effort` | `medium` | `xhigh` |
-| `effort_complex` | `high` | `xhigh` |
-| `effort_plan` | `xhigh` | `xhigh` |
-| `review_grade` | `xhigh` | `high` |
+```toml
+[pstack.models]
+feature-refactoring = "sonnet | medium"
+bug-fix             = "sonnet | medium"
+judgment-prose      = "opus | high"
+```
 
-- `codex` and `review_raise` keep moai's defaults.
-- `bulk` shares `effort` with `develop` and `docs`; agents run it one step lower, at upstream's `high`.
-- `review_grade` is `high` because upstream lowers judgment one step and runs its verifier on `opus` at `high`.
-- `plan` is `opus` because upstream runs Fable only when you name it. Write `plan = "fable"` to name it.
-- A key you write wins, then the repository's table, then pstack's default. To spend less, write the keys you want lower, for example `develop = "sonnet"` and `effort = "medium"`.
-- Your user config is read by every repository. A key you write there for pstack also changes repositories on the default rule.
+| Role | Used for | Default model | Default level |
+|---|---|---|---|
+| `feature-refactoring` | a feature or a refactor | `opus` | `xhigh` |
+| `bug-fix` | a bug | `opus` | `xhigh` |
+| `perf-issue` | a performance problem | `opus` | `xhigh` |
+| `hillclimb` | climbing a metric | `opus` | `xhigh` |
+| `judgment-prose` | reviews, rulings, design calls, docs, commit messages, planning | `opus` | `xhigh` |
+| `swarm-workers` | mechanical edits and the verifier | `opus` | `high` |
+
+- A line is `"<model>"` or `"<model> | <level>"`. A model alone keeps the role's default level. Levels are `low`, `medium`, `high`, `xhigh` and `max`.
+- A role you leave out runs on upstream pstack's default. `moai models` marks it `pstack`.
+- A line moai cannot read prints one warning, and that role keeps its default.
+- A repository may recommend lines in its own `.moai/config.toml` under `[pstack.models]`. Your table wins.
+- `[models]` is not read under pstack, except `codex`.
+- Agents still raise or lower the level for the job, as pstack does: one step up for the hardest work, one step down for judgment, two or more down for routine work.
+- The group steps (`arena`, `interrogate`) keep pstack's default models.
+- `/moai-plan` uses `judgment-prose` under pstack, and does not ask for Fable or Opus at `xhigh`.
 
 ## Landing work
 
