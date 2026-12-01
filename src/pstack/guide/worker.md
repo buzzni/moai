@@ -115,8 +115,20 @@ leave the unit and name it in the report.
 
        git -C "<root>/.worktrees/<unit>" rebase --onto worktree-<parent> <old parent head>
 
-   Take the patch id again. The same id keeps the verdict; a different id needs one new
-   verifier (5) before the unit lands.
+   Then carry the verdict as below.
+
+   **Carrying a verdict** — Shipping step 3 and Autopilot-full step 4. A verdict covers a
+   patch, not a commit. Each time the head moves after a `Verified:` note — a fix, a
+   restack, the base merged in — take the patch id again and hold it against the note's:
+   - The same id keeps the verdict. Write nothing.
+   - A different id whose change since the verified head is wording only — comments, docs,
+     message text — keeps the verdict without a verifier. Write it again for the new head
+     and name the files, so a reader can check the call:
+
+         moai -C "<root>" note <unit> 'Verified: <verdict> <new head sha> patch-id <new patch id> carried from <verified head sha> — wording only: <files>'
+
+   - Anything else — code or tests changed, a conflict resolved, a minor fix — needs one
+     new verifier at the new head (5) before the unit lands.
 7. Land bottom-up — Shipping steps 2–4. A stacked unit lands only after its parent has
    landed on the base branch; then restack it onto the base branch (6, with the base
    branch in place of the parent) and land it. The forge decides how:
@@ -151,8 +163,8 @@ leave the unit and name it in the report.
      one note, `PR: type(scope): subject` and under it the `##` headings of Opening a PR,
      40 lines at most. Merge the base branch into the unit's worktree
      (`git -C "<root>/.worktrees/<unit>" merge <base branch>`), resolve a conflict there,
-     run the repository's own test command there, and take the patch id again: the same id
-     keeps the verdict, a different one (a conflict resolution) needs one new verifier (5).
+     run the repository's own test command there, and carry the verdict (6): a clean merge
+     keeps the id, and a conflict resolution needs one new verifier (5).
      A stacked unit whose parent landed is restacked by 6 instead, and the merge is then a
      no-op. Last, merge it from the root into the base branch with `--no-ff`, as
      `references/worker.md` step 8 does, with the subject `type(scope): subject (<unit>)`

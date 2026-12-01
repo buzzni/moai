@@ -7475,6 +7475,8 @@ stop sending outside work while a release runs",
             "**Send a stalled unit; do not work it.**",
             "describes. A unit you hold",
             "blocks replanning across",
+            // 판정 재사용은 upstream 대로 — 글만 바뀐 head 로 이어 온 판정도 받되, 그 파일이 글뿐인지 본다(moai-tr3o.v5o).
+            "`carried from <head> — wording only: <files>`",
         ] {
             assert!(round.contains(must), "바퀴 글에 {must} 가 없다");
         }
@@ -7515,6 +7517,11 @@ stop sending outside work while a release runs",
             "**`local`**",
             "gh pr view <pr> --json state,mergedAt,baseRefName",
             "`Refs: <id>` trailer",
+            // 판정은 patch 를 덮는다 — 글만 바뀌면 검증자 없이 잇고, 그 밖은 새 head 에 검증자 하나(Shipping 3·Autopilot-full 4,
+            // moai-tr3o.v5o). argus3 에서 주석 한 줄 고침에 셋째 검증자가 들어, 일꾼이 틀린 주석을 알고도 남겼다.
+            "**Carrying a verdict**",
+            "carried from <verified head sha> — wording only: <files>",
+            "new verifier at the new head (5) before the unit lands",
         ] {
             assert!(steps.contains(must), "일꾼 걸음에 {must} 가 없다");
         }

@@ -47,8 +47,9 @@ stands — reclaim, pick, raise, send, check — with these changes.
   this rule (an unfolding subagent, a reclaim check) opens with the same first line.
 - **Check the report** (5) against the unit — Shipping step 1: a verdict counts only
   from an agent that did not write the code, and green CI is not one. The report must
-  carry a `Verified:` note whose patch id matches the head that landed (Shipping step 3),
-  and either the merge on the base branch or an open pull request with the unit in
+  carry a `Verified:` note whose patch id matches the head that landed (Shipping step 3)
+  — or one carried to it, `carried from <head> — wording only: <files>`, whose files
+  `git diff <that head> <landed head>` shows changed in wording alone — and either the merge on the base branch or an open pull request with the unit in
   `review`. A `waiting: <parent>` report means the parent was not verified, or had not
   landed, yet; send the unit again after the parent's worker reports. A `waiting: review`
   report is a review-gated unit ready to land: show the person
@@ -65,7 +66,7 @@ stands — reclaim, pick, raise, send, check — with these changes.
 - **Babysit runs under forge `github` only.** The worker babysits its own PR — conflicts,
   then threads, then CI, and it never rebases to resolve (`moai pstack show babysit`).
   Under `local` there is no PR, so Babysit is skipped: the worker merges the base into its
-  worktree, resolves a conflict there and is verified again if the patch id changed.
+  worktree, resolves a conflict there and carries the verdict as its step 6 says.
 - **Send a stalled unit; do not work it.** When you take over a unit whose session died,
   or the person says "carry on", do not hold it and work it yourself. Send it to a worker
   with the message above, not step 0's stalled-work lines; the worker resumes it as
