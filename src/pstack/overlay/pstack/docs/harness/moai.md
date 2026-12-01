@@ -131,7 +131,7 @@ Stop only for what cannot be undone: deleting data, rewriting history someone el
 
 These come from the repository's `AGENTS.md` block, which moai writes. Where this repository's own `CLAUDE.md` says more, it wins too.
 
-- The issue id goes in every commit subject. A commit that holds only a pickup or a close starts `chore(tracker):`.
+- The issue id goes in every commit subject, or in a `Refs: <id>` trailer where the repository states its own subject form. A commit that holds only a pickup or a close starts `chore(tracker):`.
 - A review or a verification is an issue first (hook rule 3). Before you spawn a verifier, an `interrogate` reviewer, or any agent that reviews a change, run `moai add 'review — <what>' -t review --parent <id> -b '<angle>'` and pick it up. Record the reviewer's words apart from your decision. Close it with `-m '<decision>'`.
 - A row that is someone else's or nobody's is asked about before you take it (hook rule 5). On yes, `moai mv <id> in_progress --from todo --take -m '<who said yes>'`. With `Person: away`, take one only on a yes the message carries.
 - New issues stay inside what you picked up (hook rule 1): the same epic, or under the issue. Later work goes to `moai backlog add`. A fix a playbook calls out of band, such as in Autonomous run, is a new member of the same epic.

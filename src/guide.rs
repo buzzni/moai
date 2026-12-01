@@ -7477,6 +7477,12 @@ stop sending outside work while a release runs",
             "blocks replanning across",
             // 판정 재사용은 upstream 대로 — 글만 바뀐 head 로 이어 온 판정도 받되, 그 파일이 글뿐인지 본다(moai-tr3o.v5o).
             "`carried from <head> — wording only: <files>`",
+            "once the parent has a `Verified:` note with `PASS` or `PASS+NOTES`",
+            // 이어 온 판정은 두 head 가 아니라 두 patch 로 본다 — base 병합·restack 이 사이에 남의 일을 들이고, 들인 뒤의
+            // `<base>...<head>` 는 비어 버린다(리뷰 moai-tr3o.jz7). 노트의 patch id 는 이미 맞으니 "또는" 이 아니라 "더" 본다.
+            "check the carry too: hold the patch at `<head>` against the one that landed, not the two",
+            "`git diff <landing merge>^1 <landing merge>`",
+            "carry a `Verified:` note of its own that was not carried — the head a verifier ran",
         ] {
             assert!(round.contains(must), "바퀴 글에 {must} 가 없다");
         }
@@ -7522,11 +7528,26 @@ stop sending outside work while a release runs",
             "**Carrying a verdict**",
             "carried from <verified head sha> — wording only: <files>",
             "new verifier at the new head (5) before the unit lands",
+            // 판정을 잇는 쪽도 두 patch 를 견주고, 고리를 이을 때는 검증자가 돈 head 를 댄다. FAIL 은 잇지 않는다(리뷰 moai-tr3o.jz7).
+            "Hold the two patches, not the two",
+            "head a verifier ran, never one a verdict was carried to",
+            "Only `PASS` and `PASS+NOTES` carry; a `FAIL` gets a new verifier for its fix (5).",
+            // 검증자의 부모 쪽은 `<branch>` 끝이 아니라 head 의 patch 가 선 merge-base 다 — 그새 base 가 움직였으면 남의 일이 섞인다.
+            "merge-base <branch> HEAD` — not the tip of `<branch>`",
+            // 검증자도 어댑터를 읽는다 — control 스킬의 자리·tmux 규칙·`Skipped in moai:` 가 거기 있다.
+            "Read <pstack>/docs/harness/moai.md.",
+            // upstream Autopilot-full 4 는 PR 이 틀리게 만든 문서 한 줄도 막는다 — 4 에서 찾게 하고 막지 못하게 두던 판(리뷰).
+            "a bug a user would hit, or a doc line it made wrong. A problem the parent",
+            "'model: anthropic/<model it ran> (<grade> — pstack verifier)'",
             // 검증자는 upstream Shipping 1 의 것 — head 에서 사용자처럼 돌리고 코드를 안 쓴다(moai-tr3o.kz5). 기본 흐름의
             // 리뷰 브리프(`/code-review --fix`)를 빌려 쓰던 판은 검증자가 고침을 남기고 live 를 안 돌렸다.
             "You did not write it: change no file, commit nothing",
             "through the live scenario and its pass predicate",
             "the verifier writes no code",
+            // 리뷰(moai-tr3o.jz7) 뒤 결정: 찍는 글은 동작이다, 부모 쪽 worktree 는 /tmp 밖, 판정은 PASS·PASS+NOTES 만 선다.
+            "text the program prints is behavior, not wording",
+            "\"<root>/.worktrees/<unit>-parent\" <parent sha>",
+            "has no `Verified:` note with `PASS` or `PASS+NOTES`",
             // 제목의 id 는 moai 가 더한 것이라 저장소의 꼴에 진다 — 그때는 `Refs:` 줄이 잇는다. worktree 에 base 를 받는
             // 병합도 제목을 준다: git 의 기본 제목이 가지 이름째 id 를 싣는다(argus3, moai-tr3o.mtx).
             "own subject form, and then a `Refs: <unit>` trailer carries it",
@@ -7542,6 +7563,8 @@ stop sending outside work while a release runs",
             ("4-3", "\n4-3. "),
             ("step 8", "\n8. "),
             ("step 9", "\n9. "),
+            // 검증자의 글을 리뷰 이슈에 남기는 꼴(파일에서 `-b -`, 64KB 넘으면 줄임)은 기본 일꾼의 10 을 댄다.
+            ("step 10", "\n10. "),
             ("9-1", "\n9-1. "),
             ("(11)", "\n11. "),
             ("(12)", "\n12. "),

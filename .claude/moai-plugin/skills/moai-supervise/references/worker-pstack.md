@@ -10,7 +10,7 @@ message is the whole bar, never call a tool that shows a person a question (choo
 you can undo and leave a `Decided alone:` note, whatever the `Person:` line says), and
 stop only for what cannot be undone. Where this file and upstream differ, upstream wins,
 except where the adapter's Divergences name moai's own rule: the landing flow in step 7 and
-the verifier rules in steps 5–6. Then read
+the verifier's model and review issue in step 5. Then read
 `references/worker.md` beside this file: its rules hold unless a step below
 replaces them — "Stay in the root", the tracker you edit is the root's (4-1), tmux tests
 (4-2), files the work beside you holds (4-3), the model line (9-1), `Next:` (11) and
@@ -55,7 +55,7 @@ leave the unit and name it in the report.
 
    `<branch>` is the base branch, or `worktree-<parent>` when stacked. Stack only on a
    built parent: if the branch is not there yet, or `moai -C "<root>" show <parent>`
-   has no `Verified:` note, report `waiting: <parent>` and stop.
+   has no `Verified:` note with `PASS` or `PASS+NOTES`, report `waiting: <parent>` and stop.
 3. Route and build. Read the adapters, `<pstack>/docs/harness/claude-code.md` and then
    `moai.md`, and the router, `<pstack>/skills/poteto-mode/SKILL.md`. In the router's
    Playbooks list pick the one playbook that fits this unit — Bug fix, Feature,
@@ -98,22 +98,32 @@ leave the unit and name it in the report.
    Raise a fresh subagent on the `review` model at `review_grade` from `moai models --json`
    with this kickoff, every slot filled. It is Shipping step 1's verifier: it runs the
    change the way a user would and writes no code — not a code review that fixes what it
-   finds.
+   finds. `<parent sha>` is the commit the head's patch sits on,
+   `git -C "<root>/.worktrees/<unit>" merge-base <branch> HEAD` — not the tip of `<branch>`,
+   which may have moved on since you branched.
 
        Read <pstack>/skills/poteto-mode/worker.md before anything else.
        You verify <unit> — <title> — under the pstack rule. You did not write it: change no file, commit nothing, and leave the worktree and its branch as you found them.
-       Worktree: <root>/.worktrees/<unit>, head <head sha>, parent <branch>
+       Read <pstack>/docs/harness/moai.md.
+       Worktree: <root>/.worktrees/<unit>, head <head sha>, parent <branch> at <parent sha>
        Bar: the Verification section of moai -C "<root>" show <unit>
        Review issue: <review id>, picked up already
        1. Run the repository's own tests at the head.
-       2. Run the change the way a user would, at the head, through the live scenario and its pass predicate. Where the predicate is a change from before, show the parent's side too, from a detached worktree of your own (git -C "<root>" worktree add --detach <scratchpad>/<unit>-parent <branch>), and remove it after.
-       3. Take the perf box's metric at the head against the parent's value, or check its n/a.
+       2. Run the change the way a user would, at the head, through the live scenario and its pass predicate. Where the predicate is a change from before, show the parent's side too, from a detached worktree of your own (git -C "<root>" worktree add --detach "<root>/.worktrees/<unit>-parent" <parent sha>), and remove it after.
+       3. Take the perf box's metric at the head against its value at <parent sha>, or check its n/a.
        4. Read the diff (git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD) for a bug a user would hit or a doc line it made wrong.
-       Hold only for a failing run at this head or a bug a user would hit. A problem the parent already has is one line, not a hold.
+       Hold only for a failing run at this head, a bug a user would hit, or a doc line it made wrong. A problem the parent already has is one line, not a hold.
+       Stop anything you started, such as a server or a tmux server of your own, before you answer.
        Answer with the first line Model ran: anthropic/<your real model name>, then what 1-4 showed, and last one verdict: PASS, PASS+NOTES or FAIL.
 
-   Leave its answer on the review issue as its own words. Record the verdict on the unit
-   with the head it covers and that head's patch id:
+   Leave its answer on the review issue as its own words — from a file with
+   `moai -C "<root>" note <review id> -b -`, summarized past 64KB as `references/worker.md`
+   step 10 says — and one line naming the model it ran on, `<model it ran>` being the name
+   after `anthropic/` on its first line:
+
+       moai -C "<root>" note <review id> 'model: anthropic/<model it ran> (<grade> — pstack verifier)'
+
+   Record the verdict on the unit with the head it covers and that head's patch id:
 
        git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD | git patch-id --verbatim
        moai -C "<root>" note <unit> 'Verified: <verdict> <head sha> patch-id <patch id>'
@@ -133,11 +143,16 @@ leave the unit and name it in the report.
 
    **Carrying a verdict** — Shipping step 3 and Autopilot-full step 4. A verdict covers a
    patch, not a commit. Each time the head moves after a `Verified:` note — a fix, a
-   restack, the base merged in — take the patch id again and hold it against the note's:
+   restack, the base merged in — take the patch id again and hold it against the note's.
+   Only `PASS` and `PASS+NOTES` carry; a `FAIL` gets a new verifier for its fix (5).
    - The same id keeps the verdict. Write nothing.
-   - A different id whose change since the verified head is wording only — comments, docs,
-     message text — keeps the verdict without a verifier. Write it again for the new head
-     and name the files, so a reader can check the call:
+   - A different id whose patch differs from the verified one in wording only — comments and docs;
+     text the program prints is behavior, not wording — keeps the verdict without a verifier. Hold the two patches, not the two
+     heads, since a restack or a base merge brings other work in between:
+     `git -C "<root>/.worktrees/<unit>" diff <branch>...<verified head sha>` against
+     `git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD`. `<verified head sha>` is the
+     head a verifier ran, never one a verdict was carried to. Write it again for the new head
+     and name every file whose hunks differ, so a reader can check the call:
 
          moai -C "<root>" note <unit> 'Verified: <verdict> <new head sha> patch-id <new patch id> carried from <verified head sha> — wording only: <files>'
 
@@ -178,7 +193,8 @@ leave the unit and name it in the report.
      40 lines at most. Merge the base branch into the unit's worktree
      (`git -C "<root>/.worktrees/<unit>" merge <base branch> -m "<subject>"`), resolve a conflict there,
      run the repository's own test command there, and carry the verdict (6): a clean merge
-     keeps the id, and a conflict resolution needs one new verifier (5).
+     often keeps the id, though not when the base changed the lines beside yours, and a
+     conflict resolution needs one new verifier (5).
      A stacked unit whose parent landed is restacked by 6 instead, and the merge is then a
      no-op. Last, merge it from the root into the base branch with `--no-ff`, as
      `references/worker.md` step 8 does, with the subject `type(scope): subject (<unit>)`
