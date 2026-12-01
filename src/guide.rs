@@ -7527,6 +7527,11 @@ stop sending outside work while a release runs",
             "You did not write it: change no file, commit nothing",
             "through the live scenario and its pass predicate",
             "the verifier writes no code",
+            // 제목의 id 는 moai 가 더한 것이라 저장소의 꼴에 진다 — 그때는 `Refs:` 줄이 잇는다. worktree 에 base 를 받는
+            // 병합도 제목을 준다: git 의 기본 제목이 가지 이름째 id 를 싣는다(argus3, moai-tr3o.mtx).
+            "own subject form, and then a `Refs: <unit>` trailer carries it",
+            "merge <base branch> -m \"<subject>\"",
+            "`merge: take in <base branch> (<unit>)`",
         ] {
             assert!(steps.contains(must), "일꾼 걸음에 {must} 가 없다");
         }

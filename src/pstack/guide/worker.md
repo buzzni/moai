@@ -72,7 +72,8 @@ leave the unit and name it in the report.
        - [ ] <step>'
 
    Never `TodoWrite`. Build by those steps in small commits that each pass the
-   repository's tests, with `<unit>` in every subject. Deliver in the order that proves
+   repository's tests, with `<unit>` in every subject — unless the repository states its
+   own subject form, and then a `Refs: <unit>` trailer carries it. Deliver in the order that proves
    it — the failing test first, then the fix; for a bug that is Bug fix 5, the failing
    repro commit before the fix commit. A playbook step that starts a subagent takes its
    role from the adapter's Models table and the message's `Subagents:` line, and that
@@ -175,14 +176,16 @@ leave the unit and name it in the report.
      report `waiting: review` and stop. Then, once it may land: write the title and body once as
      one note, `PR: type(scope): subject` and under it the `##` headings of Opening a PR,
      40 lines at most. Merge the base branch into the unit's worktree
-     (`git -C "<root>/.worktrees/<unit>" merge <base branch>`), resolve a conflict there,
+     (`git -C "<root>/.worktrees/<unit>" merge <base branch> -m "<subject>"`), resolve a conflict there,
      run the repository's own test command there, and carry the verdict (6): a clean merge
      keeps the id, and a conflict resolution needs one new verifier (5).
      A stacked unit whose parent landed is restacked by 6 instead, and the merge is then a
      no-op. Last, merge it from the root into the base branch with `--no-ff`, as
      `references/worker.md` step 8 does, with the subject `type(scope): subject (<unit>)`
      unless the repository states its own, then remove the worktree and branch as its
-     step 9 does.
+     step 9 does. Both merges take a subject you give: git's own names the branch, and
+     with it `<unit>`. The base merge's is the repository's form, else
+     `merge: take in <base branch> (<unit>)`.
 8. Close only what landed on the base branch — `moai -C "<root>" mv <unit> done` — never
    a unit whose pull request is still open. Then write the model line (9-1 — a subagent
    worker skips it and names its model in the report) and `Next:` (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull
