@@ -53,6 +53,8 @@ In Claude Code, type the entry skill and say what you want:
 
 It stands where `/poteto-mode` stands upstream. It reads the adapter, then the router, and the router picks one playbook for the request: bug fix, feature, refactoring, perf issue, prototype, investigation and the rest. State lives in the tracker: a playbook's steps are a `Playbook:` note on the issue, evidence is notes, a plan is an epic with `after:` lines.
 
+When you move an issue into a start column under this rule, `moai mv` prints one line on stderr that asks for that note: `pstack: pick a playbook and note it — moai note <id> 'Playbook: <title>'`. It does not check whether the note is already there. Epics, rows already in that column and `--json` get no line, and the default rule prints nothing new.
+
 Planning with `/moai-plan`, the supervisor and its workers follow the same playbooks when the rule is `pstack`: one issue is one pull request, planned in landing order, verified by an agent that did not write it, and landed bottom-up.
 
 The skill is for Claude Code only. Codex and Antigravity get no `moai-pstack`; asking for it with `--agent codex --with moai-pstack` prints a line saying so. They can still read any file with `moai pstack show`.
