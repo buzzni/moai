@@ -110,6 +110,11 @@ pstack was written for Cursor. moai adds one file, the adapter, that says what e
 - A worker that gets a unit again first records its own pick with `moai mv <unit> <its column> --from <its column>` on a line of its own. The pick may still be recorded for the supervisor's or an ended session's id; this line records it for the worker's session and moves nothing. If the row is someone else's or nobody's, it adds `--take -m '<who said yes>'` (hook rule 5), and with no yes in the message it leaves the unit and reports it.
 - A unit from a session that died may have stopped at any step. The worker reads its notes and its worktree and goes on from the first step they do not show done.
 
+### Files git ignores
+
+- While subagent workers hold units, the hook reads their picks as the supervisor's and sends its root writes to their worktrees (hook rule 2). Under this rule a file git ignores in the root checkout (a `.gitignore`d `CLAUDE.md`, a local notes folder) is let through: no worktree carries it and no merge brings it back.
+- A tracked file still goes through a unit, and a session holding nothing is still refused. Under the default rule nothing changes.
+
 ## Cache and offline
 
 `moai pstack path` unpacks every embed and overlay file into `<cache>/moai/pstack/<pin>-<digest>/` and prints the folder named `pstack/` there. `<cache>` is `$XDG_CACHE_HOME` when that is an absolute path, otherwise `~/.cache`. Upstream's text points at its own tree (`../<name>/SKILL.md`, a skill's `scripts/`); this is that tree.
