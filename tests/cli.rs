@@ -33847,92 +33847,110 @@ fn a_repository_models_table_sits_under_the_person() {
     assert_eq!((&got["bulk"], &got["docs"]), (&serde_json::json!("haiku"), &serde_json::json!("sonnet")), "{got}");
 }
 
-/// **pstack 이면 안 적은 키의 바탕이 upstream pstack 의 기본값이다**(2026-12-02 사용자 결정, `moai-8s7d`). 차례는
-/// moai 기본 < pstack 기본 < 저장소의 표 < 사람의 설정이다. 규칙이 `pstack` 이 아니면 출력이 바이트째 그대로다(1원칙) —
-/// `--json` 에 `pstack` 키도 안 선다.
+/// **pstack 전용 모델 표 `[pstack.models]`**(2026-12-02 사용자 결정, `moai-x3nq`). 분할 규칙이 `pstack` 이면 `moai models`
+/// 가 upstream pstack 의 역할마다 모델과 effort 를 낸다. 안 적은 역할은 upstream 기본이고, 차례는 pstack 기본 < 저장소의
+/// 표 < 사람의 표다. `[models]` 는 `codex` 말고 안 읽힌다. 규칙이 `pstack` 이 아니면 출력이 바이트째 그대로다(1원칙) —
+/// 깨진 `[pstack.models]` 가 있어도 아무 명령도 말이 없다.
 #[test]
-fn under_pstack_the_unwritten_model_keys_take_pstack_defaults() {
+fn under_pstack_models_reads_the_pstack_roles() {
     let s = Scratch::new("models-pstack");
     let cfg = s.path().join("config.toml");
+    let none = s.path().join("none.toml");
     let json = |cfg: &std::path::Path| -> serde_json::Value {
         serde_json::from_str(&ok_with(s.path(), cfg, &["models", "--json"])).unwrap()
     };
-    let none = s.path().join("none.toml");
-    let (plain_json, plain_human) = (json(&none), ok_with(s.path(), &none, &["models"]));
-    std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
-    let mut default_rule = json(&cfg);
-    assert!(default_rule.get("pstack").is_none(), "기본 규칙의 JSON 에 pstack 키가 섰다\n{default_rule}");
-    default_rule["path"] = plain_json["path"].clone();
-    assert_eq!(default_rule, plain_json, "기본 규칙에서 표가 달라졌다");
-    assert_eq!(
-        ok_with(s.path(), &cfg, &["models"]).replace(cfg.to_str().unwrap(), none.to_str().unwrap()),
-        plain_human,
-        "기본 규칙에서 화면이 달라졌다"
-    );
+    let role = |model: &str, effort: &str| serde_json::json!({ "model": model, "effort": effort });
 
-    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n").unwrap();
+    // 기본 규칙: 깨진 pstack 표가 있어도 출력(글·JSON·stderr)이 표 없는 때와 같다.
+    let plain = moai_with(s.path(), &none, &["models", "--json"]);
+    let plain_human = ok_with(s.path(), &none, &["models"]);
+    std::fs::write(&cfg, "[split]\nrule = \"default\"\n[pstack.models]\nbug-fix = \"sonnet | ultra\"\nfuture = 3\n")
+        .unwrap();
+    let out = moai_with(s.path(), &cfg, &["models", "--json"]);
+    assert!(out.stderr.is_empty(), "기본 규칙에서 pstack 표의 탈을 냈다\n{}", String::from_utf8_lossy(&out.stderr));
+    let mut got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let want: serde_json::Value = serde_json::from_slice(&plain.stdout).unwrap();
+    got["path"] = want["path"].clone();
+    assert_eq!(got, want, "기본 규칙에서 표가 달라졌다");
+    let swap = |text: String| text.replace(cfg.to_str().unwrap(), none.to_str().unwrap());
+    assert_eq!(swap(ok_with(s.path(), &cfg, &["models"])), plain_human, "기본 규칙에서 화면이 달라졌다");
+    let status = moai_with(s.path(), &cfg, &["status"]);
+    assert!(!String::from_utf8_lossy(&status.stderr).contains("pstack"), "다른 명령이 pstack 표의 탈을 냈다");
+
+    // pstack, 아무것도 안 적음: upstream 의 기본. `[models]` 는 codex 말고 안 읽힌다.
+    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n[models]\ndevelop = \"sonnet\"\nreview_grade = \"low\"\n")
+        .unwrap();
+    let opus = role("opus", "xhigh");
     assert_eq!(
         json(&cfg),
         serde_json::json!({
-            "plan": "opus", "develop": "opus", "complex": "opus", "review": "opus",
-            "docs": "opus", "bulk": "opus", "codex": "gpt-6.1-sol",
-            "review_grade": "high", "review_raise": "never", "effort": "xhigh", "effort_complex": "xhigh", "effort_plan": "xhigh",
-            "written": [], "repo": [],
-            "pstack": ["plan", "develop", "complex", "review", "docs", "bulk", "review_grade", "effort", "effort_complex", "effort_plan"],
-            "path": cfg, "repo_path": null,
+            "feature-refactoring": opus, "bug-fix": opus, "perf-issue": opus, "hillclimb": opus,
+            "judgment-prose": opus, "swarm-workers": role("opus", "high"), "codex": "gpt-6.1-sol",
+            "written": [], "repo": [], "path": cfg, "repo_path": null,
         })
     );
     let human = ok_with(s.path(), &cfg, &["models"]);
     let line = |out: &str, key: &str| out.lines().find(|l| l.starts_with(&format!("{key} "))).unwrap().to_string();
-    assert!(line(&human, "plan").contains("  opus  pstack") && !line(&human, "plan").contains("default"), "{human}");
+    assert_eq!(human.lines().count(), 8, "{human}");
+    assert!(line(&human, "bug-fix").contains("  opus | xhigh  pstack") && !human.contains("develop"), "{human}");
     assert!(line(&human, "codex").contains("gpt-6.1-sol") && line(&human, "codex").contains("default"), "{human}");
 
-    // 사람이 적은 값이 이기고, 틀린 값은 moai 기본이 아니라 pstack 기본에 선다.
-    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n[models]\nreview_grade = \"medium\"\neffort_plan = \"ultra\"\n")
-        .unwrap();
-    let got = json(&cfg);
-    assert_eq!(
-        (&got["review_grade"], &got["effort_plan"]),
-        (&serde_json::json!("medium"), &serde_json::json!("xhigh"))
-    );
-    assert_eq!(got["written"], serde_json::json!(["review_grade"]));
-    let marked = got["pstack"].as_array().unwrap();
-    assert!(!marked.contains(&serde_json::json!("review_grade")) && marked.contains(&serde_json::json!("effort_plan")));
+    // 값의 꼴: 모델만(effort 는 그 역할의 기본), 모델|effort, 빈칸. 틀린 값은 경고 하나에 그 역할 전체가 기본에 선다.
+    std::fs::write(
+        &cfg,
+        "[split]\nrule = \"pstack\"\n[models]\ncodex = \"gpt-7\"\n[pstack.models]\n\
+         bug-fix = \"sonnet | medium\"\nswarm-workers = \"sonnet\"\nhillclimb = \"  fable|high  \"\n\
+         perf-issue = \"sonnet | med\"\nfeature-refactoring = \" | high\"\njudgment-prose = \"opus | high | x\"\n\
+         arena-runners = \"fable\"\n",
+    )
+    .unwrap();
+    let out = moai_with(s.path(), &cfg, &["models", "--json"]);
+    let got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(got["bug-fix"], role("sonnet", "medium"));
+    assert_eq!(got["swarm-workers"], role("sonnet", "high"));
+    assert_eq!(got["hillclimb"], role("fable", "high"));
+    assert_eq!(got["perf-issue"], opus, "줄임말 effort 를 받았다");
+    assert_eq!(got["feature-refactoring"], opus, "빈 모델을 받았다");
+    assert_eq!(got["judgment-prose"], opus, "`|` 둘을 받았다");
+    assert_eq!(got["codex"], "gpt-7");
+    assert_eq!(got["written"], serde_json::json!(["bug-fix", "swarm-workers", "hillclimb", "codex"]));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(err.lines().count(), 4, "{err}");
+    for key in ["perf-issue", "feature-refactoring", "judgment-prose", "arena-runners"] {
+        assert!(err.contains(&format!("pstack.models.{key}")), "{key}\n{err}");
+    }
     let human = ok_with(s.path(), &cfg, &["models"]);
-    assert!(!line(&human, "review_grade").contains("pstack") && !line(&human, "review_grade").contains("default"));
-    // 열 키를 다 적으면 pstack 이 댈 것이 없다 — 규칙이 pstack 이어도 키가 안 선다.
-    let all = "plan = \"a\"\ndevelop = \"a\"\ncomplex = \"a\"\nreview = \"a\"\ndocs = \"a\"\nbulk = \"a\"\n\
-               review_grade = \"low\"\neffort = \"low\"\neffort_complex = \"low\"\neffort_plan = \"low\"\n";
-    std::fs::write(&cfg, format!("[split]\nrule = \"pstack\"\n[models]\n{all}")).unwrap();
-    assert!(json(&cfg).get("pstack").is_none());
+    assert!(line(&human, "bug-fix").ends_with("sonnet | medium"), "사람이 적은 줄에 표가 붙었다\n{human}");
 
-    // 저장소의 표는 pstack 기본을 덮고, 저장소가 권한 규칙도 pstack 을 켠다.
+    // 저장소의 표는 pstack 기본을 덮고 사람의 표에 진다. 저장소가 권한 규칙도 pstack 을 켠다.
     git(s.path(), &["init", "-q"]);
     ok(s.path(), &["init", "argos"]);
     let repo_cfg = s.path().join(".moai/config.toml");
-    let mut src = std::fs::read_to_string(&repo_cfg).unwrap();
-    src.push_str("\n[split]\nrule = \"pstack\"\n\n[models]\ndevelop = \"sonnet\"\n");
+    let src = std::fs::read_to_string(&repo_cfg).unwrap()
+        + "\n[split]\nrule = \"pstack\"\n\n[pstack.models]\nbug-fix = \"haiku | low\"\nhillclimb = \"sonnet | low\"\n";
     std::fs::write(&repo_cfg, &src).unwrap();
     let got = json(&none);
-    assert_eq!(got["develop"], "sonnet", "저장소의 값이 pstack 기본에 졌다\n{got}");
-    assert_eq!(got["repo"], serde_json::json!(["develop"]));
-    assert_eq!(got["complex"], "opus");
-    assert!(!got["pstack"].as_array().unwrap().contains(&serde_json::json!("develop")), "{got}");
-    // 저장소의 틀린 값은 pstack 기본에 선다.
-    std::fs::write(&repo_cfg, format!("{src}effort = \"bogus\"\n")).unwrap();
+    assert_eq!((&got["bug-fix"], &got["hillclimb"]), (&role("haiku", "low"), &role("sonnet", "low")), "{got}");
+    assert_eq!(got["repo"], serde_json::json!(["bug-fix", "hillclimb"]));
+    assert!(got["repo_path"].is_string());
+    let got = json(&cfg);
+    assert_eq!(got["bug-fix"], role("sonnet", "medium"), "사람의 값이 저장소에 졌다\n{got}");
+    assert_eq!(got["repo"], serde_json::json!([]), "사람이 덮은 역할을 저장소의 것으로 댄다\n{got}");
+    // 저장소의 틀린 값과 따옴표 없는 값은 그 파일을 대며 알리고 기본에 선다.
+    std::fs::write(&repo_cfg, format!("{src}perf-issue = \"sonnet | bogus\"\nswarm-workers = sonnet\n")).unwrap();
     let out = moai_with(s.path(), &none, &["models", "--json"]);
     let got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(got["effort"], "xhigh", "{got}");
-    assert!(String::from_utf8_lossy(&out.stderr).contains("models.effort"));
-    // 사람이 규칙을 `pstack` 으로 적으면 저장소가 권한 `default` 를 이긴다.
+    assert_eq!((&got["perf-issue"], &got["swarm-workers"]), (&opus, &role("opus", "high")), "{got}");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("pstack.models.perf-issue") && err.contains("pstack.models.swarm-workers"), "{err}");
+    std::fs::write(&repo_cfg, &src).unwrap();
+    // 사람의 규칙이 저장소의 권함을 이긴다 — 양쪽 모두.
+    std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
+    assert_eq!(json(&cfg)["plan"], "fable");
     std::fs::write(&repo_cfg, src.replace("rule = \"pstack\"", "rule = \"default\"")).unwrap();
     std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n").unwrap();
-    assert_eq!(json(&cfg)["plan"], "opus");
-    std::fs::write(&repo_cfg, &src).unwrap();
-    // 사람이 규칙을 `default` 로 적으면 저장소의 권함을 이긴다.
-    std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
     let got = json(&cfg);
-    assert!(got.get("pstack").is_none() && got["plan"] == "fable", "{got}");
+    assert_eq!((&got["bug-fix"], &got["feature-refactoring"]), (&role("haiku", "low"), &opus), "{got}");
 }
 
 #[test]

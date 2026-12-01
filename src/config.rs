@@ -522,6 +522,9 @@ pub struct Config {
     /// `moai split` 이 [`crate::user_config::Split::with_repo`] 로 잰다 — 여기서 거절하지 않는다. 이 표를 모르는 옛
     /// 바이너리는 모르는 표를 건너뛰므로 그대로 읽는다.
     pub split: Vec<ModelEntry>,
+    /// `[pstack.models]` 표 — **이 저장소가 권하는** pstack 역할의 모델과 effort(`moai-x3nq`). 분할 규칙이 `pstack` 일 때
+    /// `moai models` 만 읽는다.
+    pub pstack_models: Vec<ModelEntry>,
     /// Repository-only supervisor assignment settings, validated by the message command. The `extra_lines`
     /// entry's `raw` is the TOML value as written — comments and line breaks kept — for [`toml_value`].
     pub supervise: Vec<ModelEntry>,
@@ -714,6 +717,12 @@ impl Config {
             .filter(|e| e.table == Some(crate::user_config::SPLIT))
             .map(|e| ModelEntry { key: e.key.to_string(), raw: e.value.to_string(), line: e.line })
             .collect();
+
+        let pstack_models = es
+            .iter()
+            .filter(|e| e.table == Some(crate::user_config::PSTACK_MODELS))
+            .map(|e| ModelEntry { key: e.key.to_string(), raw: e.value.to_string(), line: e.line })
+            .collect();
         Ok(Config {
             prefix,
             statuses,
@@ -733,6 +742,7 @@ impl Config {
             models,
             writing,
             split,
+            pstack_models,
             supervise: es
                 .iter()
                 .filter(|e| e.table == Some("supervise"))

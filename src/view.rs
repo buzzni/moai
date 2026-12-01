@@ -3840,8 +3840,7 @@ pub fn keys(
 /// **줄마다 그 줄의 값 하나만 표한다**(moai-w25x.yrm, 리뷰 moai-9tqo.jdi 14번). 역할 줄 꼬리에 effort 값을 싣던 판은
 /// `default` 를 그 역할의 모델 키 하나로 달아, effort 만 적은 사람이 `develop  sonnet  (high)  default` 를 보고 줄 전체를
 /// 기본값으로 읽었다. 이제 짝은 등급 줄이 거꾸로 댄다(`effort  medium  default  develop · docs · bulk`) — 값과 표가
-/// 한 키의 것이다. 값이 온 자리는 넷이다: 사람(표 없음), 저장소(`repo`, moai-w25x.jud), pstack 의 기본값(`pstack`, 흐리게,
-/// `moai-8s7d`), 기본값(`default`, 흐리게).
+/// 한 키의 것이다. 값이 온 자리는 셋이다: 사람(표 없음), 저장소(`repo`, moai-w25x.jud), 기본값(`default`, 흐리게).
 pub fn models(
     models: &crate::user_config::Models,
     path: Option<&std::path::Path>,
@@ -3871,8 +3870,6 @@ pub fn models(
             line("")
         } else if models.repo.iter().any(|k| k == key) {
             line(say(lang, "models.repo"))
-        } else if models.pstack.iter().any(|k| k == key) {
-            crate::style::paint(crate::style::DIM, &line(say(lang, "models.pstack")))
         } else {
             crate::style::paint(crate::style::DIM, &line(say(lang, "models.default")))
         });
@@ -3885,6 +3882,78 @@ pub fn models(
         out.push(fill(say(lang, "models.repo_path"), &[("path", &crate::text::one_line(&repo.display().to_string()))]));
     }
     out
+}
+
+/// 분할 규칙이 `pstack` 일 때의 `moai models` 화면(`moai-x3nq`) — 역할마다 `[pstack.models]` 에 적는 꼴(`opus | xhigh`)
+/// 그대로 한 줄, 끝에 `codex`. 표는 [`models`] 와 같다: 사람(표 없음), 저장소(`repo`), pstack 의 기본값(`pstack`,
+/// 흐리게), `codex` 의 기본값(`default`, 흐리게).
+pub fn pstack_models(
+    table: &crate::user_config::PstackModels,
+    codex: &str,
+    written: &[String],
+    repo: &[String],
+    path: Option<&std::path::Path>,
+    repo_path: Option<&std::path::Path>,
+    lang: Lang,
+) -> Vec<String> {
+    let width = crate::user_config::PSTACK_ROLES.iter().map(|(key, _, _)| key.len()).max().unwrap_or(0);
+    let row = |key: &str, value: String, fallback: &str| {
+        let value = crate::text::one_line(&value);
+        let line = |mark: &str| {
+            let mark = if mark.is_empty() { String::new() } else { format!("  {mark}") };
+            format!("{key:width$}  {value}{mark}")
+        };
+        if written.iter().any(|k| k == key) {
+            line("")
+        } else if repo.iter().any(|k| k == key) {
+            line(say(lang, "models.repo"))
+        } else {
+            crate::style::paint(crate::style::DIM, &line(fallback))
+        }
+    };
+    let mut out: Vec<String> = crate::user_config::PSTACK_ROLES
+        .iter()
+        .map(|&(key, _, _)| {
+            let role = &table.roles[key];
+            row(key, format!("{} | {}", role.model, role.effort), say(lang, "models.pstack"))
+        })
+        .collect();
+    out.push(row("codex", codex.to_string(), say(lang, "models.default")));
+    let path = path
+        .map(|p| crate::text::one_line(&p.display().to_string()))
+        .unwrap_or_else(|| say(lang, "models.no_path").to_string());
+    out.push(fill(say(lang, "models.path"), &[("path", &path)]));
+    if let Some(repo) = repo_path {
+        out.push(fill(say(lang, "models.repo_path"), &[("path", &crate::text::one_line(&repo.display().to_string()))]));
+    }
+    out
+}
+
+/// `[pstack.models]` 의 탈 한 줄 — [`models_trouble`] 과 같은 말을 `pstack.models.<역할>` 로 댄다.
+pub fn pstack_trouble(lang: Lang, why: &crate::user_config::PstackTrouble) -> String {
+    use crate::user_config::{MODEL_LEVELS, PSTACK_MODELS, PstackTrouble};
+    let key_of = |key: &str| crate::text::one_line(&format!("{PSTACK_MODELS}.{key}"));
+    let want = |key: &str, wanted: &str, found: &str| {
+        fill(say(lang, "look.want"), &[("key", &key_of(key)), ("want", wanted), ("found", found)])
+    };
+    match why {
+        PstackTrouble::NotATable { found } => {
+            fill(say(lang, "look.not_a_table"), &[("key", PSTACK_MODELS), ("found", found)])
+        }
+        PstackTrouble::NotAWord { key, found } => want(key, say(lang, "look.want_word"), &crate::text::one_line(found)),
+        PstackTrouble::NotARole { key, raw } => {
+            want(key, say(lang, "models.want_role"), &crate::text::one_line(&format!("{raw:?}")))
+        }
+        PstackTrouble::NotAnEffort { key, raw } => {
+            let levels = fill(say(lang, "models.want_level"), &[("known", &MODEL_LEVELS.join("|"))]);
+            want(key, &levels, &crate::text::one_line(&format!("{raw:?}")))
+        }
+        PstackTrouble::UnknownKey { key } => fill(say(lang, "models.unknown_key"), &[("key", &key_of(key))]),
+        PstackTrouble::NotQuoted { key, raw, line } => fill(
+            say(lang, "config.not_quoted"),
+            &[("line", &line.to_string()), ("key", &key_of(key)), ("raw", &crate::text::one_line(&format!("{raw:?}")))],
+        ),
+    }
 }
 
 /// `moai update` 가 못 올리는 까닭 한 줄([`crate::update::Refusal`], moai-zsfr.2p9). **고칠 길을 함께 댄다** —

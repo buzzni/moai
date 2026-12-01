@@ -1267,10 +1267,13 @@ Examples:
   nothing set it. A broken .moai/config.toml leaves the table as your user
   config gives it.
 
-  Under the pstack split rule (moai split), a key that neither your config nor
-  the repository set takes pstack's own default instead, and its line says
-  pstack; --json then lists those keys in pstack. Invalid values fall back to
-  that default.
+  Under the pstack split rule (moai split), it shows pstack's roles instead:
+  feature-refactoring, bug-fix, perf-issue, hillclimb, judgment-prose and
+  swarm-workers, each a model and an effort, and codex. They come from
+  [pstack.models], a table only pstack reads, one quoted line per role as
+  <model> or <model> | <level>, the repository's table under yours. A role
+  nobody wrote says pstack and has pstack's default: opus at xhigh,
+  swarm-workers opus at high. [models] is not read then, except codex.
 
   Model names are strings. review_grade, effort, effort_complex and
   effort_plan accept low, medium, high, xhigh or max. review_raise accepts
