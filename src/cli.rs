@@ -3262,7 +3262,7 @@ pub enum SkillCmd {
   When the repository's split rule is pstack (see `moai split`), an install
   also plants moai-pstack, the entry (/moai-pstack) to pstack's playbook
   router, for Claude Code only. Once planted it stays like an optional skill,
-  and --without moai-pstack removes it.
+  and --without moai-pstack removes it until the next install under that rule.
 
   The hooks are each agent's own: --agent codex plants `.codex/hooks.json`,
   --agent antigravity plants `.agents/hooks.json` - commit them too. Codex

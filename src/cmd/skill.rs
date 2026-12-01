@@ -82,6 +82,17 @@ impl Pick {
 
     /// 고른 이름이 서는가 — **무엇을 읽거나 쓰기 전에** 잰다. 늘 심는 이름·모르는 이름·`--with` 와 `--without` 에 함께
     /// 든 이름은 거절하고, 거절문이 고를 수 있는 이름을 댄다.
+    /// `init --with` 의 이름은 [`Pick::check`] 와 같되, 규칙이 심는 진입 스킬([`skill::ENTRY`])은 거절한다 — init 은 `--with` 를
+    /// [`skill::OPTIONAL`] 의 칸에만 건네 그 이름이 말없이 버려진다(리뷰 moai-usre.svc.bvp). 심는 길은 `[split] rule` 과
+    /// `skill install --with` 다.
+    pub(crate) fn check_boxes(&self, lang: crate::i18n::Lang) -> R<()> {
+        self.check(lang)?;
+        let Some(name) = self.with.iter().find(|w| w.as_str() == skill::ENTRY) else { return Ok(()) };
+        let names = skill::OPTIONAL.iter().map(|o| o.name).collect::<Vec<_>>().join(", ");
+        let said = fill(say(lang, "skill.pick_unknown"), &[("name", &crate::text::one_line(name)), ("names", &names)]);
+        Err(Fail::coded(said, crate::fail::code::BAD_INPUT))
+    }
+
     pub(crate) fn check(&self, lang: crate::i18n::Lang) -> R<()> {
         let (with, without) = self.names();
         let Some(why) = skill::misnamed(&with, &without) else { return Ok(()) };

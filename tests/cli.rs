@@ -37031,4 +37031,7 @@ fn the_entry_skill_is_planted_by_the_pstack_rule_and_stays_until_it_is_taken_awa
     // 이름은 고를 수 있는 이름이다 — 모르는 이름의 거절문이 이것도 댄다.
     let out = c.command(Path::new(BIN), s.path(), &["skill", "install", "--with", "nope"], true).output().unwrap();
     assert!(!out.status.success() && text(&out).contains("moai-pstack"), "{}", text(&out));
+    // `init --with` hands names to the boxes only, so it refuses the entry rather than dropping it without a word.
+    let out = c.command(Path::new(BIN), s.path(), &["init", "--with", "moai-pstack"], true).output().unwrap();
+    assert!(!out.status.success() && !text(&out).contains("moai-pstack,"), "{}", text(&out));
 }
