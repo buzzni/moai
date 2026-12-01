@@ -55,7 +55,7 @@ It stands where `/poteto-mode` stands upstream. It reads the adapter, then the r
 
 When you pick up an issue under this rule, moving it from the first column (or back from `done`) into a start column, `moai mv` prints one line on stderr that asks for that note: `pstack: pick a playbook and note it — moai note <id> 'Playbook: <title>'`. Called with `-C` or `--user`, the suggested command carries them too. It does not check whether the note is already there. A move between start columns (`in_progress` to `review` and back), review issues, epics, rows already in that column and `--json` get no line, and the default rule prints nothing new.
 
-Planning with `/moai-plan`, the supervisor and its workers follow the same playbooks when the rule is `pstack`: one issue is one pull request, planned in landing order, verified by an agent that did not write it, and landed bottom-up.
+Planning with `/moai-plan`, the supervisor and its workers follow the same playbooks when the rule is `pstack`: one issue is one pull request, planned in landing order, verified by an agent that did not write it and runs it at its head as a user would, and landed bottom-up. A verdict covers the patch: it carries over a later change in wording only, and anything else gets one new verifier.
 
 The skill is for Claude Code only. Codex and Antigravity get no `moai-pstack`; asking for it with `--agent codex --with moai-pstack` prints a line saying so. They can still read any file with `moai pstack show`.
 

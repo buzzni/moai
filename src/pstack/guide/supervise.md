@@ -9,7 +9,7 @@ stands — reclaim, pick, raise, send, check — with these changes.
   path would not resolve there. Upstream is the procedure — `moai pstack show <name>`
   prints a playbook (`autopilot-stack`, `shipping`, `babysit`, `opening-a-pr`), and
   `moai pstack show docs/harness/moai.md` is the adapter that maps its words to moai.
-  Where this file and upstream differ, upstream wins, except where the adapter's Divergences name moai's own rule: the landing flow and the verifier rules below.
+  Where this file and upstream differ, upstream wins, except where the adapter's Divergences name moai's own rule: the landing flow and the verifier's model and review issue below.
 - **Read the forge.** `moai split --json` says `forge`: `local` or `github`. A missing
   value means `local`. It is the repository's choice, so never guess it from `gh`.
 - **The unit is a member issue, not an epic** — Autopilot-stack's PR, one per owner (Autopilot-full step 2). You
@@ -24,7 +24,7 @@ stands — reclaim, pick, raise, send, check — with these changes.
 - **Pick from `moai ready --json`.** A `ready` row is an independent unit: send it with
   `Base branch:` the base branch you chose for the round and `Stacked on: none`. A
   `stackable` row waits on one picked-up parent: send it with the same `Base branch:`
-  and `Stacked on: <on>` once the parent has a `Verified:` note — before that its
+  and `Stacked on: <on>` once the parent has a `Verified:` note with `PASS` or `PASS+NOTES` — before that its
   branch holds nothing to build on. The child is then built while the parent waits to
   land. A row that is in neither list is not sent. This is Autopilot-stack step 2: stack
   a PR only when it builds on another PR — and, as moai's own rule, on exactly one parent. Any other unit runs off
@@ -47,9 +47,16 @@ stands — reclaim, pick, raise, send, check — with these changes.
   this rule (an unfolding subagent, a reclaim check) opens with the same first line.
 - **Check the report** (5) against the unit — Shipping step 1: a verdict counts only
   from an agent that did not write the code, and green CI is not one. The report must
-  carry a `Verified:` note whose patch id matches the head that landed (Shipping step 3),
+  carry a `Verified:` note with `PASS` or `PASS+NOTES` whose patch id matches the head that landed (Shipping step 3),
   and either the merge on the base branch or an open pull request with the unit in
-  `review`. A `waiting: <parent>` report means the parent was not verified, or had not
+  `review`. When that note was carried, `carried from <head> — wording only: <files>`,
+  check the carry too: hold the patch at `<head>` against the one that landed, not the two
+  heads, since a base merge or a restack between them brings in other work. Take each from
+  where it left its parent — after a local landing, `git diff <landing merge>^1...<head>`
+  against `git diff <landing merge>^1 <landing merge>`; for an open pull request,
+  `git diff <its base>...<head>` against `git diff <its base>...<its head>`. Every file
+  whose hunks differ must be in `<files>` and changed in wording alone, and `<head>` must
+  carry a `Verified:` note of its own that was not carried — the head a verifier ran. A `waiting: <parent>` report means the parent was not verified, or had not
   landed, yet; send the unit again after the parent's worker reports. A `waiting: review`
   report is a review-gated unit ready to land: show the person
   `git diff <base branch>...worktree-<id>` and ask. On a yes, send it again with
@@ -65,7 +72,7 @@ stands — reclaim, pick, raise, send, check — with these changes.
 - **Babysit runs under forge `github` only.** The worker babysits its own PR — conflicts,
   then threads, then CI, and it never rebases to resolve (`moai pstack show babysit`).
   Under `local` there is no PR, so Babysit is skipped: the worker merges the base into its
-  worktree, resolves a conflict there and is verified again if the patch id changed.
+  worktree, resolves a conflict there and carries the verdict as its step 6 says.
 - **Send a stalled unit; do not work it.** When you take over a unit whose session died,
   or the person says "carry on", do not hold it and work it yourself. Send it to a worker
   with the message above, not step 0's stalled-work lines; the worker resumes it as
