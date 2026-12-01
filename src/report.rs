@@ -973,6 +973,17 @@ pub fn picks_up(i: &Issue, cfg: &Config, me: &crate::query::Me) -> bool {
     is_work(i) && cfg.is_started(i.status.as_str()) && owner(me, i).is_none()
 }
 
+/// 방금 `was` 칸을 떠난 줄이 **unit 을 처음 집은 것인가** — `pstack` 의 `Playbook:` 안내(moai-vmbd)가 묻는 자다.
+/// 시작 칸 밖(첫 칸, 되여는 `done`)에서 시작 칸으로 든 일 줄만이다. **시작 칸 사이의 이동은 집기가 아니다** —
+/// `in_progress → review` 는 일꾼이 착지 앞에 넘기는 걸음이고, 그때 플레이북을 고르라고 하면 끝난 일에 새 단계를
+/// 세우게 한다. **리뷰 이슈도 아니다** — 플레이북은 unit 의 것이고, 리뷰 이슈는 `review` 태그를 단 일 줄이다.
+pub fn starts_unit(i: &Issue, was: &str, cfg: &Config) -> bool {
+    is_work(i)
+        && !i.tags.iter().any(|t| t == crate::guide::REVIEW_TAG)
+        && cfg.is_started(i.status.as_str())
+        && !cfg.is_started(was)
+}
+
 /// 지금 집고 있는 것. **첫 칸도 아니고 끝나지도 않은 일**이다.
 ///
 /// 칸 이름을 박아 두지 않는다 — 칸은 config 가 정하므로 `in_progress` 를

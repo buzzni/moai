@@ -4359,6 +4359,87 @@ fn mv_moves_and_journals() {
     );
 }
 
+/// **pstack 규칙에서 unit 을 집으면 `Playbook:` 노트를 남기라고 stderr 에 한 줄을 알린다**(moai-vmbd). 이 쓰기가 시작
+/// 칸으로 옮긴 이슈 줄에만 선다 — 이미 그 칸이던 줄·묶음·`--json` 에는 없다. 노트가 있는지는 안 본다(저널을 읽지
+/// 않는다). **1원칙: 기본 규칙의 `mv` 는 stdout·stderr·`--json` 이 바이트째 그대로다** — pstack 이어도 stdout 과
+/// `--json` 은 그대로고 stderr 에 그 한 줄만 는다.
+#[test]
+fn mv_under_pstack_asks_for_a_playbook_note_and_nowhere_else() {
+    // 한 저장소를 지어 `mv` 한 번의 (stdout, stderr) 를 id 를 가린 채 돌려준다.
+    let run = |name: &str, user: Option<&str>, kind: &str, args: &[&str]| -> (String, String, String) {
+        let s = init(name);
+        let cfg = s.path().join("user.toml");
+        std::fs::write(&cfg, user.unwrap_or("")).unwrap();
+        let id = match kind {
+            "epic" => field(&ok_with(s.path(), &cfg, &["epic", "add", "에픽", "--json"]), "id"),
+            _ => add(s.path(), &["일"]),
+        };
+        if args.contains(&"already") {
+            ok_with(s.path(), &cfg, &["mv", &id, "in_progress"]);
+        }
+        let mut v = vec!["mv", id.as_str(), "in_progress"];
+        v.extend(args.iter().filter(|a| **a != "already"));
+        let out = moai_with(s.path(), &cfg, &v);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let norm = |b: Vec<u8>| String::from_utf8(b).unwrap().replace(&id, "<id>");
+        (norm(out.stdout), norm(out.stderr), id)
+    };
+    let pstack = Some("[split]\nrule = \"pstack\"\n");
+    let line = |id: &str| format!("pstack: 플레이북을 골라 노트로 남긴다 — `moai note {id} 'Playbook: <title>'`");
+
+    // 기본 규칙 — 설정이 없는 것과 `default` 가 같고, 줄이 없다.
+    let (plain_out, plain_err, _) = run("vmbd-none", None, "issue", &[]);
+    let (def_out, def_err, _) = run("vmbd-def", Some("[split]\nrule = \"default\"\n"), "issue", &[]);
+    assert_eq!((&plain_out, &plain_err), (&def_out, &def_err));
+    assert!(!plain_err.contains("Playbook") && !plain_out.contains("Playbook"), "{plain_err}{plain_out}");
+    let (_, json_err, _) = run("vmbd-def-json", None, "issue", &["--json"]);
+    assert!(!json_err.contains("Playbook"), "{json_err}");
+
+    // pstack — 시작 칸으로 옮긴 이슈에는 stderr 에 한 줄이 더 서고, stdout 은 기본과 같다.
+    let (out, err, id) = run("vmbd-pstack", pstack, "issue", &[]);
+    assert_eq!(out, plain_out, "pstack 이 stdout 을 바꿨다");
+    assert_eq!(err, format!("{plain_err}{}\n", line("<id>")), "{err} (id {id})");
+
+    // 이미 그 칸이던 줄·묶음·`--json` 에는 없다.
+    let (_, err, _) = run("vmbd-already", pstack, "issue", &["already"]);
+    assert!(!err.contains("Playbook"), "이미 그 칸인 줄에 섰다: {err}");
+    let (_, err, _) = run("vmbd-epic", pstack, "epic", &[]);
+    assert!(!err.contains("Playbook"), "에픽에 섰다: {err}");
+    let (_, err, _) = run("vmbd-json", pstack, "issue", &["--json"]);
+    assert!(!err.contains("Playbook"), "--json 에 사람의 줄이 섰다: {err}");
+
+    // **처음 집을 때만이다**(에픽 끝 리뷰) — 시작 칸 사이의 이동은 집기가 아니다. pstack 일꾼은 착지 앞에
+    // `mv <unit> review --from in_progress` 를, 다시 받으면 `mv <unit> in_progress --from review` 를 친다. 리뷰 이슈도
+    // unit 이 아니다 — 일꾼 5단계가 `mv <review id> in_progress --from todo` 로 집는다.
+    let s = init("vmbd-between");
+    let cfg = s.path().join("user.toml");
+    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n").unwrap();
+    let unit = add(s.path(), &["일"]);
+    ok_with(s.path(), &cfg, &["mv", &unit, "in_progress"]);
+    let review = add(s.path(), &["리뷰", "-t", "review", "--parent", &unit]);
+    for (id, to, from) in
+        [(&unit, "review", "in_progress"), (&unit, "in_progress", "review"), (&review, "in_progress", "todo")]
+    {
+        let out = moai_with(s.path(), &cfg, &["mv", id, to, "--from", from]);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!err.contains("Playbook"), "{id} 를 {from} → {to} 로 옮기는 데 섰다: {err}");
+    }
+
+    // **내미는 줄은 그대로 쳐서 돌아야 한다** — `-C` 와 `--user` 로 집었으면 그 둘을 단다(`mv` 가 남의 줄에 내미는
+    // 넘겨받는 줄과 같은 `head`). pstack 일꾼은 늘 `moai -C "<root>" mv …` 로 집는다.
+    let next = add(s.path(), &["둘째"]);
+    let root = s.path().to_str().unwrap();
+    let out = moai_with(s.path(), &cfg, &["-C", root, "--user", ACTOR, "mv", &next, "in_progress"]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let err = String::from_utf8_lossy(&out.stderr);
+    let said = err.lines().find(|l| l.contains("Playbook")).unwrap_or_else(|| panic!("줄이 없다: {err}"));
+    assert!(
+        said.contains("moai -C ") && said.contains(" --user ") && said.contains(&format!(" note {next} ")),
+        "{said}"
+    );
+}
+
 /// **되감기를 막지 않는다.** 막으면 그게 게이트고, 이전 시도가 그것으로 죽었다.
 #[test]
 fn mv_backwards_is_allowed() {
