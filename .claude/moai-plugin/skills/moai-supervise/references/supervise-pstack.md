@@ -68,7 +68,8 @@ stands — reclaim, pick, raise, send, check — with these changes.
   worktree, resolves a conflict there and is verified again if the patch id changed.
 - **Send a stalled unit; do not work it.** When you take over a unit whose session died,
   or the person says "carry on", do not hold it and work it yourself. Send it to a worker
-  the way **Sent again.** in `references/worker-pstack.md` describes. A unit you hold
+  with the message above, not step 0's stalled-work lines; the worker resumes it as
+  **Sent again.** in `references/worker-pstack.md` describes. A unit you hold
   confines your new rows to its epic (hook rule 1), and that blocks replanning across
   epics.
 - **No epic-end review.** Each unit was verified by an agent that did not write it.

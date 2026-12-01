@@ -53,7 +53,7 @@ In Claude Code, type the entry skill and say what you want:
 
 It stands where `/poteto-mode` stands upstream. It reads the adapter, then the router, and the router picks one playbook for the request: bug fix, feature, refactoring, perf issue, prototype, investigation and the rest. State lives in the tracker: a playbook's steps are a `Playbook:` note on the issue, evidence is notes, a plan is an epic with `after:` lines.
 
-When you move an issue into a start column under this rule, `moai mv` prints one line on stderr that asks for that note: `pstack: pick a playbook and note it — moai note <id> 'Playbook: <title>'`. It does not check whether the note is already there. Epics, rows already in that column and `--json` get no line, and the default rule prints nothing new.
+When you pick up an issue under this rule, moving it from the first column (or back from `done`) into a start column, `moai mv` prints one line on stderr that asks for that note: `pstack: pick a playbook and note it — moai note <id> 'Playbook: <title>'`. Called with `-C` or `--user`, the suggested command carries them too. It does not check whether the note is already there. A move between start columns (`in_progress` to `review` and back), review issues, epics, rows already in that column and `--json` get no line, and the default rule prints nothing new.
 
 Planning with `/moai-plan`, the supervisor and its workers follow the same playbooks when the rule is `pstack`: one issue is one pull request, planned in landing order, verified by an agent that did not write it, and landed bottom-up.
 
@@ -107,7 +107,8 @@ pstack was written for Cursor. moai adds one file, the adapter, that says what e
 ### Taking over a stalled unit
 
 - When a session dies, or you say "carry on", the supervisor does not hold the unit and work it itself. A held unit confines the supervisor's new rows to its epic (hook rule 1), which blocks replanning across epics. It sends the unit to a worker again.
-- A worker that gets a unit again first records its own pick with `moai mv <unit> <its column> --from <its column>` on a line of its own. The pick may still be recorded for the supervisor's or an ended session's id; this line records it for the worker's session and moves nothing. If the row is someone else's or nobody's, it adds `--take -m '<who said yes>'` (hook rule 5).
+- A worker that gets a unit again first records its own pick with `moai mv <unit> <its column> --from <its column>` on a line of its own. The pick may still be recorded for the supervisor's or an ended session's id; this line records it for the worker's session and moves nothing. If the row is someone else's or nobody's, it adds `--take -m '<who said yes>'` (hook rule 5), and with no yes in the message it leaves the unit and reports it.
+- A unit from a session that died may have stopped at any step. The worker reads its notes and its worktree and goes on from the first step they do not show done.
 
 ## Cache and offline
 
