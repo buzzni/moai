@@ -28,6 +28,10 @@ does not commit and it does not tag — see `CONTRIBUTING.md`.
 - Under the `pstack` rule, the supervisor text tells the supervisor to send a unit it takes over from a stalled session to a worker the way it sends a unit again, instead of holding it and working it itself; a held unit confines its new rows to that unit's epic. The worker text has a worker that gets a unit again record its own pick first, on a line of its own, and resume a unit from a session that died at the first step its notes and worktree do not show done. The default rule's text is unchanged. (moai-2x7i)
 - Under the `pstack` rule, the worker text follows upstream pstack on verification. The verifier runs the change at its head the way a user would (tests, the live scenario, the perf metric, a read of the diff) and writes no code; it no longer borrows the default epic-end `/code-review --fix` brief. A verdict covers the patch: a later change in wording only carries it with a `Verified: … carried from <head> — wording only: <files>` note, and anything else gets one new verifier. Commit subjects carry the unit's id unless the repository states its own subject form, and then a `Refs:` trailer carries it; merging the base into a unit's worktree takes a subject instead of git's default, which named the branch and its id. The default rule's text is unchanged. (moai-tr3o)
 
+### Fixed
+
+- Under the `pstack` rule, hook rule 2 no longer sends a write to a file git ignores in the root checkout (a `.gitignore`d `CLAUDE.md`, say) to the held unit's worktree: that file has no copy there and no merge brings one back, so a supervisor whose subagent workers held units could not change it at all. Tracked files are sent to the worktree as before, a session holding nothing is still refused, and under the default rule nothing changes. (moai-lw7f.exl)
+
 ## [1.5.0] - 2026-11-18
 
 ### Added

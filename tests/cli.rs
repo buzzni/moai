@@ -19685,6 +19685,60 @@ fn a_root_session_holding_worktree_work_is_sent_to_the_worktree() {
     assert!(refusal(&at("c", "Edit", edit(&main.join("src/x.rs")))).contains("holding nothing"));
 }
 
+/// **pstack 에서는 git 이 무시하는 루트 파일을 루트에서 고친다**(moai-lw7f.exl, 2026-12-01 사용자 결정 "pstack 에서만").
+/// 무시되는 파일은 워크트리에 없고 병합으로도 안 오니, 규칙 2 가 워크트리로 돌리면 고칠 길이 없었다 — argus3 의 감독이
+/// 서브에이전트 일꾼이 unit 을 쥔 내내 `.gitignore` 된 `CLAUDE.md` 를 못 고쳤다. default 규칙은 바이트째 그대로 막는다.
+#[test]
+fn under_pstack_an_ignored_root_file_is_written_in_the_root() {
+    let s = Scratch::new("hookignored");
+    let main = s.path().join("main");
+    std::fs::create_dir_all(main.join("src")).unwrap();
+    git(&main, &["init", "-q"]);
+    ok(&main, &["init", "argos"]);
+    let epic = field(&ok(&main, &["epic", "add", "에픽", "--json"]), "id");
+    let mine = field(&ok(&main, &["add", "내가 할 멤버", "-e", &epic, "--json"]), "id");
+    std::fs::write(main.join("src/x.rs"), "").unwrap();
+    std::fs::write(main.join("a.txt"), "").unwrap();
+    std::fs::write(main.join(".gitignore"), "notes.md\ntickets/\n").unwrap();
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "세운다"]);
+    let at = |session: &str, name: &str, input: String| {
+        let input = format!(
+            "{{\"session_id\":\"{session}\",\"cwd\":{},\"tool_name\":\"{name}\",\"tool_input\":{input}}}",
+            json_str(&main.display().to_string())
+        );
+        String::from_utf8(hook_in(&s, &main, "pre-tool-use", &input).stdout).unwrap()
+    };
+    let bash = |c: &str| format!("{{\"command\":{}}}", json_str(c));
+    let edit = |p: &Path| format!("{{\"file_path\":{}}}", json_str(&p.display().to_string()));
+    let write = |p: &Path| format!("{{\"file_path\":{},\"content\":\"x\"}}", json_str(&p.display().to_string()));
+    assert!(at("a", "Bash", bash(&format!("moai mv {mine} in_progress --from todo"))).trim().is_empty());
+    ok(&main, &["mv", &mine, "in_progress", "--from", "todo"]);
+    git(&main, &["worktree", "add", "-q", &format!(".worktrees/{epic}"), "-b", &format!("worktree-{epic}")]);
+
+    // default 규칙 — 무시 파일도 지금처럼 워크트리로 돌린다. 거절문은 추적 파일의 것과 같은 꼴이다.
+    let default = refusal(&at("a", "Edit", edit(&main.join("notes.md"))));
+    assert!(default.contains("worktree stands at"), "default 에서 무시 파일 쓰기를 넘겼다\n{default}");
+
+    // pstack 규칙 — 무시 파일은 Edit·Write·껍데기 모두 지난다.
+    let cfg = s.path().join("hookcfg");
+    std::fs::create_dir_all(&cfg).unwrap();
+    std::fs::write(cfg.join("config.toml"), "[split]\nrule = \"pstack\"\n").unwrap();
+    for (name, input) in [
+        ("Edit", edit(&main.join("notes.md"))),
+        ("Write", write(&main.join("tickets/n.md"))),
+        ("Bash", bash("cp a.txt tickets/y.md")),
+    ] {
+        let out = at("a", name, input.clone());
+        assert!(out.trim().is_empty(), "pstack 에서 무시 파일 쓰기를 막았다 — {name} {input}\n{out}");
+    }
+    // 추적되는 파일은 pstack 에서도 워크트리로 돌린다 — 격리는 그대로다.
+    let tracked = refusal(&at("a", "Edit", edit(&main.join("src/x.rs"))));
+    assert!(tracked.contains("worktree stands at"), "추적 파일 쓰기를 넘겼다\n{tracked}");
+    // 아무것도 안 쥔 세션은 무시 파일이라도 빈손으로 막힌다 — 일에 매여야 한다.
+    assert!(refusal(&at("c", "Edit", edit(&main.join("notes.md")))).contains("holding nothing"));
+}
+
 /// **아무것도 안 벌인 트래커에서도 집기 뒤의 쓰기는 워크트리 물음에 든다**(리뷰 moai-qrja.pwh) — 훅은 벌인 줄이 없으면
 /// 워크트리 목록을 안 읽어(`away_of`), 집으면서 루트에 쓴 줄이 그 물음에 한 번도 안 닿았다. 같은 줄이 딴 줄 하나가
 /// 벌여져 있으면 막혔다 — 옆 상태가 답을 바꿨다.

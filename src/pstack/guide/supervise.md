@@ -79,4 +79,8 @@ stands — reclaim, pick, raise, send, check — with these changes.
   **Sent again.** in `references/worker-pstack.md` describes. A unit you hold
   confines your new rows to its epic (hook rule 1), and that blocks replanning across
   epics.
+- **A file git ignores is yours to edit in the root.** While workers hold units the hook
+  reads their picks as yours and sends your root writes to their worktrees (hook rule 2).
+  Under this rule a file git ignores — a `.gitignore`d `CLAUDE.md`, a local notes folder —
+  is let through, since no worktree carries it. A tracked file still goes through a unit.
 - **No epic-end review.** Each unit was verified by an agent that did not write it.

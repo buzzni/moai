@@ -257,7 +257,11 @@ and wait on each other to merge.
   the same file in the held worktree; for a held row that has none yet, it says to make
   one or names the same file in the root checkout. A worktree carrying the pickup
   mark of a row this session surely picked up is also a place for that row's work
-  (moai-uwi9).
+  (moai-uwi9). Under the `pstack` [split rule](pstack.md), a file git ignores in the
+  root checkout (a `.gitignore`d `CLAUDE.md`, say) is let through: it has no copy in
+  the worktree and no merge brings one back, so the worktree could never be the place
+  to change it. A session holding nothing is still refused, and under the default rule
+  the refusal is as before (moai-lw7f.exl).
 - **Work a supervisor hands out inside a milestone branches from that
   milestone's branch**, `milestone/<milestone id>`, instead of the root branch,
   and merges back into it; the branch lives in its own worktree,

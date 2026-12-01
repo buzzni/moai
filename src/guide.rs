@@ -7478,6 +7478,8 @@ stop sending outside work while a release runs",
             // 판정 재사용은 upstream 대로 — 글만 바뀐 head 로 이어 온 판정도 받되, 그 파일이 글뿐인지 본다(moai-tr3o.v5o).
             "`carried from <head> — wording only: <files>`",
             "once the parent has a `Verified:` note with `PASS` or `PASS+NOTES`",
+            // 감독은 pstack 에서 git 이 무시하는 루트 파일을 고친다 — 훅 규칙 2 가 그것만 지나게 한다(moai-lw7f.exl).
+            "**A file git ignores is yours to edit in the root.**",
             // 이어 온 판정은 두 head 가 아니라 두 patch 로 본다 — base 병합·restack 이 사이에 남의 일을 들이고, 들인 뒤의
             // `<base>...<head>` 는 비어 버린다(리뷰 moai-tr3o.jz7). 노트의 patch id 는 이미 맞으니 "또는" 이 아니라 "더" 본다.
             "check the carry too: hold the patch at `<head>` against the one that landed, not the two",

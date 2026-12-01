@@ -790,6 +790,9 @@ fn settle<'a>(
                 opaque: base.opaque.clone(),
                 homes: base.homes.clone(),
                 marked: base.marked.clone(),
+                // 무시 파일을 묻는 손(moai-lw7f.exl)도 같다 — 겹쳐 보기는 안 짓는다. 빠지면 딴 까닭으로 첫 판정이 막혀
+                // 다시 본 판에서, 첫 판이 지나게 한 git 무시 파일의 루트 쓰기가 규칙 2 로 도로 막힌다(리뷰).
+                ignored: base.ignored.clone(),
                 main: base.main.clone(),
                 linked: base.linked,
                 ..beside
@@ -906,7 +909,35 @@ fn away_of(
     // 것" 이 되어 규칙 2 가 그 자리의 쓰기를 막는다.
     let mut away = crate::hook::Away { me: me.clone(), archive, opaque, ..crate::worktree::away(repo.here()) };
     add_picked(input, repo, &mut away);
+    away.ignored = ignored_under_pstack(repo);
     away
+}
+
+/// 규칙 2 가 묻는 "git 이 무시하는 파일인가" 의 손([`crate::hook::Ignored`], moai-lw7f.exl) — **pstack 규칙에서만** 참을
+/// 낼 수 있다(2026-12-01 사용자 결정). 규칙도 손 안에서 읽는다: 막을 것이 확실한 쓰기에서만 불리므로, 지나가는 부름은 사용자
+/// 설정도 git 도 안 읽는다. 규칙은 `moai split` 과 같은 자로 고른다 — 저장소가 권하고 사람이 이긴다(`cmd::split::rule`).
+///
+/// git 은 main 체크아웃에서 그 파일 하나를 묻는다(`check-ignore --quiet`, 0 이면 무시). 2초 안에 답이 없거나 git 이
+/// 없으면(svn 저장소 따위) 거짓이다 — 모르면 지금처럼 막는다.
+fn ignored_under_pstack(repo: &Repo) -> crate::hook::Ignored {
+    let split = repo.config.split.clone();
+    crate::hook::Ignored::asked(move |main, path| {
+        let reg = crate::user_config::read(crate::user_config::path().as_deref());
+        if reg.split.with_repo(&split).0.rule() != crate::user_config::SplitRule::Pstack {
+            return false;
+        }
+        let Ok(rel) = path.strip_prefix(main) else { return false };
+        // `check-ignore` 는 `--` 뒤의 글자를 경로로 읽되, 머리의 `:` 같은 pathspec 마법은 `./` 를 붙여 끈다(`vcs.rs` 와 같다).
+        let literal = format!("./{}", crate::path::slashed(&rel.to_string_lossy(), cfg!(windows)));
+        matches!(
+            crate::git::run_within(
+                main,
+                &["--no-optional-locks", "check-ignore", "--quiet", "--", &literal],
+                Some(std::time::Duration::from_secs(2)),
+            ),
+            Some(Ok(_))
+        )
+    })
 }
 
 /// 옆 이름이 서면 이 세션이 **확실히** 집은 줄을 읽는 손을 `away` 에 싣는다(moai-pxui, [`crate::hook::Away::sure`]) —
