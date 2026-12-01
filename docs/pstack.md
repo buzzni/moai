@@ -102,6 +102,11 @@ pstack was written for Cursor. moai adds one file, the adapter, that says what e
 - The binary does not branch on `forge`. Only the skills do.
 - With `github`, landing is yours. A unit waits for your review before it merges.
 
+### Taking over a stalled unit
+
+- When a session dies, or you say "carry on", the supervisor does not hold the unit and work it itself. A held unit confines the supervisor's new rows to its epic (hook rule 1), which blocks replanning across epics. It sends the unit to a worker again.
+- A worker that gets a unit again first records its own pick with `moai mv <unit> <its column> --from <its column>` on a line of its own. The pick may still be recorded for the supervisor's or an ended session's id; this line records it for the worker's session and moves nothing. If the row is someone else's or nobody's, it adds `--take -m '<who said yes>'` (hook rule 5).
+
 ## Cache and offline
 
 `moai pstack path` unpacks every embed and overlay file into `<cache>/moai/pstack/<pin>-<digest>/` and prints the folder named `pstack/` there. `<cache>` is `$XDG_CACHE_HOME` when that is an absolute path, otherwise `~/.cache`. Upstream's text points at its own tree (`../<name>/SKILL.md`, a skill's `scripts/`); this is that tree.
