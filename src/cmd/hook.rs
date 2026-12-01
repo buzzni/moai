@@ -790,6 +790,9 @@ fn settle<'a>(
                 opaque: base.opaque.clone(),
                 homes: base.homes.clone(),
                 marked: base.marked.clone(),
+                // 무시 파일을 묻는 손(moai-lw7f.exl)도 같다 — 겹쳐 보기는 안 짓는다. 빠지면 딴 까닭으로 첫 판정이 막혀
+                // 다시 본 판에서, 첫 판이 지나게 한 git 무시 파일의 루트 쓰기가 규칙 2 로 도로 막힌다(리뷰).
+                ignored: base.ignored.clone(),
                 main: base.main.clone(),
                 linked: base.linked,
                 ..beside
