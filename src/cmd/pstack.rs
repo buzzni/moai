@@ -4,14 +4,15 @@
 //! 선다. 이름을 표(`crate::pstack`)의 줄로 풀어 그 바이트를 건넬 뿐이다. 이슈의 뜻을 판단하는 `if` 는 여기 없다.
 //!
 //! **`path` 는 사람의 캐시 디렉터리에 쓴다**(moai-usre.r4e) — 품은 트리를 풀고 그 자리를 댄다. 쓰는 일은 전부
-//! `crate::pstack::cache` 가 한다(원자적 rename·경로 검사·링크 거절). 이 길도 트래커가 아니다 — `store::with_write` 와
+//! `crate::pstack::cache` 가 한다(원자적 rename·경로 검사·링크 거절). 이름이 무거운 파일을 가리키면 `crate::pstack::fetch`
+//! 가 그것을 받아 같은 길로 둔다(moai-usre.4z5) — 이 파일이 망을 직접 부르지 않는다. 이 길도 트래커가 아니다 — `store::with_write` 와
 //! 무관하고 `.moai` 를 열지 않는다.
 
 use super::{Ctx, Fail, R};
 use crate::cli::{PstackArgs, PstackCmd};
 use crate::fail::code;
 use crate::i18n::{fill, say};
-use crate::pstack::{self, Entry, Kind, cache};
+use crate::pstack::{self, Entry, Kind, cache, fetch};
 use std::io::Write as _;
 
 pub fn run(ctx: &Ctx, args: PstackArgs) -> R<Vec<String>> {
@@ -102,6 +103,10 @@ fn ls(ctx: &Ctx, head: Option<&str>) -> R<Vec<String>> {
             fill(say(ctx.lang(), "pstack.ls_empty"), &[("head", &crate::text::one_line(head.unwrap_or_default()))]);
         return Err(Fail::coded(said, code::NOT_FOUND));
     }
+    // 받아 온 줄인가 — `cache` 줄만 묻는다. 푼 적이 없거나 캐시 자리를 모르면 모두 아직이다. 트리의 파일은 sha256 을 견주어 본다.
+    let root = cache::root();
+    let fetched =
+        |e: &Entry| (e.kind == Kind::Cache).then(|| root.as_deref().is_some_and(|r| cache::fetched(r, e).is_some()));
     if ctx.json {
         #[derive(serde::Serialize)]
         struct Row {
@@ -109,13 +114,27 @@ fn ls(ctx: &Ctx, head: Option<&str>) -> R<Vec<String>> {
             bytes: u64,
             #[serde(rename = "where")]
             at: &'static str,
+            /// `cache` 줄만 든다.
+            #[serde(skip_serializing_if = "Option::is_none")]
+            fetched: Option<bool>,
         }
-        let rows: Vec<Row> = rows.iter().map(|e| Row { path: e.path, bytes: e.len, at: e.kind.word() }).collect();
+        let rows: Vec<Row> =
+            rows.iter().map(|e| Row { path: e.path, bytes: e.len, at: e.kind.word(), fetched: fetched(e) }).collect();
         return super::json_line(&rows);
     }
     let wide = rows.iter().map(|e| e.path.chars().count()).max().unwrap_or(0);
     let digits = rows.iter().map(|e| e.len.to_string().len()).max().unwrap_or(0);
-    Ok(rows.iter().map(|e| format!("{:<wide$}  {:>digits$}  {}", e.path, e.len, e.kind.word())).collect())
+    Ok(rows
+        .iter()
+        .map(|e| {
+            let kind = match fetched(e) {
+                Some(true) => format!("{}  fetched", e.kind.word()),
+                Some(false) => format!("{}  missing", e.kind.word()),
+                None => e.kind.word().to_owned(),
+            };
+            format!("{:<wide$}  {:>digits$}  {kind}", e.path, e.len)
+        })
+        .collect())
 }
 
 /// 표에 없는 이름 — 비슷한 이름을 곁들여 `not_found` 로 낸다. `show` 와 `path` 가 같은 말을 한다.
@@ -132,9 +151,21 @@ fn unknown(ctx: &Ctx, name: &str, near: &[String]) -> Fail {
 fn show(ctx: &Ctx, name: &str) -> R<Vec<String>> {
     let lang = ctx.lang();
     let entry: &Entry = pstack::find(name).map_err(|near| unknown(ctx, name, &near))?;
-    let Some(bytes) = entry.bytes else {
-        let said = fill(say(lang, "pstack.not_embedded"), &[("path", entry.path)]);
-        return Err(Fail::coded(said, code::UNSUPPORTED));
+    // 받아 온 `cache` 줄은 트리의 파일을 sha256 으로 다시 견준 바이트만 낸다 — 누가 바꿔 둔 파일은 원문이 아니다.
+    // 받지 않았거나 바뀌었으면 바이너리에 없는 줄과 같은 안내다(`path` 가 받아 온다).
+    let owned;
+    let bytes: &[u8] = match entry.bytes {
+        Some(bytes) => bytes,
+        None => {
+            owned = cache::root().and_then(|root| cache::fetched(&root, entry));
+            match owned.as_deref() {
+                Some(bytes) => bytes,
+                None => {
+                    let said = fill(say(lang, "pstack.not_embedded"), &[("path", entry.path)]);
+                    return Err(Fail::coded(said, code::UNSUPPORTED));
+                }
+            }
+        }
     };
     if ctx.json {
         #[derive(serde::Serialize)]
@@ -177,22 +208,16 @@ fn show(ctx: &Ctx, name: &str) -> R<Vec<String>> {
 /// `moai pstack path [<이름>]` — 품은 트리를 캐시에 풀고(없거나 다른 파일만 쓴다) 그 안의 절대 경로를 한 줄로 낸다.
 ///
 /// **이름은 쓰기 전에 푼다** — 없는 이름이 캐시를 건드리지 않는다. 사람 화면은 경로 한 줄뿐이라 셸의 `$(…)` 가 그대로
-/// 받는다. 아직 못 받는 파일(`cache` 갈래)을 가리키면 그 경로를 내되 stderr 에 한 줄 알린다 — 종료는 0 이다.
+/// 받는다. 이름이 `cache` 갈래 파일이나 그 머리(`skills/statechart`·`docs/guide/images`)를 가리키면 **빠진 파일만** 고정한
+/// 커밋에서 받아 둔다(moai-usre.4z5) — 받는 중 한 줄과 못 받은 것 한 줄은 stderr 로 가고, 못 받아도 종료는 0 이다. 이름
+/// 없는 `path` 는 아무것도 안 받는다.
 fn path(ctx: &Ctx, name: Option<&str>) -> R<Vec<String>> {
     let lang = ctx.lang();
-    // `unfetched` — 인자가 가리킨 것이 통째로 아직 못 받는 것인가(파일 하나이거나 `cache` 줄만 든 디렉터리). 알림 줄은 그때만 선다.
-    let (tree_path, owed, unfetched): (&str, Vec<&'static str>, bool) = match name {
-        None => ("pstack", pstack::cache_rows_under("pstack"), false),
+    let (tree_path, wanted): (&str, Vec<&'static Entry>) = match name {
+        None => ("pstack", Vec::new()),
         Some(arg) => match pstack::locate(arg).map_err(|near| unknown(ctx, arg, &near))? {
-            pstack::Spot::File(e) => {
-                let owed = if e.kind == Kind::Cache { vec![e.path] } else { Vec::new() };
-                (e.path, owed.clone(), !owed.is_empty())
-            }
-            pstack::Spot::Dir(dir) => {
-                let owed = pstack::cache_rows_under(dir);
-                let all = !owed.is_empty() && owed.len() == pstack::rows_under(dir);
-                (dir, owed, all)
-            }
+            pstack::Spot::File(e) => (e.path, if e.kind == Kind::Cache { vec![e] } else { Vec::new() }),
+            pstack::Spot::Dir(dir) => (dir, pstack::cache_rows_under(dir)),
         },
     };
     let base = cache::dir().ok_or_else(|| Fail::coded(say(lang, "pstack.no_cache_dir").to_string(), code::ERROR))?;
@@ -202,12 +227,36 @@ fn path(ctx: &Ctx, name: Option<&str>) -> R<Vec<String>> {
         Fail::coded(said, code::ERROR)
     })?;
     let target = cache::at(&tree.root, tree_path);
-    // 가리킨 것이 통째로 아직 안 받은 것이면 알린다 — 경로는 내되 거기 아직 아무것도 없다. 일부만 안 받은 디렉터리와 맨 `path` 는
-    // JSON 의 `skipped` 가 말한다.
-    if unfetched {
-        super::tell(&fill(say(lang, "pstack.skipped"), &[("path", tree_path)]));
+    let missing = fetch::pending(&wanted, &tree.root);
+    let got = if missing.is_empty() {
+        fetch::Report::default()
+    } else {
+        let bytes: u64 = missing.iter().map(|e| e.len).sum();
+        super::tell(&fill(
+            say(lang, "pstack.fetching"),
+            &[("path", tree_path), ("files", &missing.len().to_string()), ("bytes", &grouped(bytes))],
+        ));
+        fetch::fetch(&missing, &tree.root, &fetch::base())
+    };
+    // 못 받은 것은 **한 줄** — 파일마다 한 줄이 아니라 수와 첫 까닭이다. 자세한 것은 `--json` 의 `skipped` 에 있다.
+    if let Some((_, why)) = got.skipped.first() {
+        let why = crate::text::one_line(why);
+        let said = if got.skipped.len() == 1 {
+            fill(say(lang, "pstack.skipped_one"), &[("path", tree_path), ("why", &why)])
+        } else {
+            fill(
+                say(lang, "pstack.skipped"),
+                &[("path", tree_path), ("files", &got.skipped.len().to_string()), ("why", &why)],
+            )
+        };
+        super::tell(&said);
     }
     if ctx.json {
+        #[derive(serde::Serialize)]
+        struct Skip<'a> {
+            path: &'a str,
+            why: &'a str,
+        }
         #[derive(serde::Serialize)]
         struct Out<'a> {
             root: String,
@@ -217,7 +266,8 @@ fn path(ctx: &Ctx, name: Option<&str>) -> R<Vec<String>> {
             digest: &'a str,
             wrote: bool,
             written: usize,
-            skipped: Vec<&'a str>,
+            fetched: &'a [&'static str],
+            skipped: Vec<Skip<'a>>,
         }
         let show = |p: &std::path::Path| p.display().to_string();
         return super::json_line(&Out {
@@ -228,7 +278,8 @@ fn path(ctx: &Ctx, name: Option<&str>) -> R<Vec<String>> {
             digest: pstack::DIGEST,
             wrote: tree.wrote > 0,
             written: tree.wrote,
-            skipped: owed,
+            fetched: &got.fetched,
+            skipped: got.skipped.iter().map(|(path, why)| Skip { path, why }).collect(),
         });
     }
     Ok(vec![target.display().to_string()])

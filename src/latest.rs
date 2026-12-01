@@ -999,7 +999,7 @@ fn secure_scheme(url: &str) -> bool {
 /// 어떻게 세웠는지가 **한 번도 안 재인 채로** 산다 — 기능 조합이 바뀌어 인증서 검증이 꺼져도
 /// 온 시험이 푸르고, 생산에서는 "못 물었다" 로 접혀 네트워크 없음과 구별이 안 간다. 갈라 두면
 /// 시험이 이 자리의 설정을 그대로 읽는다(`the_tls_it_builds_is_rustls_over_mozillas_roots`).
-fn agent_for(url: &str, timeout: Duration) -> ureq::Agent {
+pub(crate) fn agent_for(url: &str, timeout: Duration) -> ureq::Agent {
     let built = ureq::Agent::config_builder()
         // **머리부터 몸까지 통째로 잰다.** 붙기만 재면 붙여 놓고 한 글자씩 흘리는 자리에
         // 영영 붙들린다.
@@ -1055,7 +1055,12 @@ pub fn fetch_script(url: &str) -> Result<Vec<u8>, Why> {
 /// 한 번 받는다 — [`ask_within`] 과 [`fetch_script`] 가 한 길을 쓴다(moai-zsfr.2p9). 둘이 따로 서면
 /// 상한과 평문 문 가운데 하나를 한쪽만 고치는 날이 온다.
 fn fetch(url: &str, timeout: Duration, limit: u64, accept: &str) -> Result<Vec<u8>, Why> {
-    let agent = agent_for(url, timeout);
+    fetch_with(&agent_for(url, timeout), url, limit, accept)
+}
+
+/// [`fetch`] 의 몸 — 이미 지은 `agent` 로 받는다. 연결을 이어 쓰며 여러 파일을 받는 `moai pstack path` 가 이 길을 쓴다
+/// (moai-usre.4z5): 한 길에 상한·`User-Agent`·되돌림 문이 서 있으니 거기서도 같다.
+pub(crate) fn fetch_with(agent: &ureq::Agent, url: &str, limit: u64, accept: &str) -> Result<Vec<u8>, Why> {
     agent
         .get(url)
         .header("User-Agent", concat!("moai/", env!("CARGO_PKG_VERSION")))
