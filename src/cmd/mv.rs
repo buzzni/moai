@@ -42,6 +42,9 @@ struct Moved {
     taken: Vec<Whose>,
     /// `--take` 없이 **시작 칸으로 옮긴** 내 것 아닌 줄 — 막지 않고 한 줄로 알린다(moai-0zjo).
     theirs: Vec<Whose>,
+    /// 이 쓰기가 **시작 칸으로 옮긴 이슈 줄**(묶음·이미 그 칸이던 줄은 아니다) — `pstack` 규칙에서만 `Playbook:` 노트
+    /// 안내 한 줄을 받는다(moai-vmbd). 규칙은 락 밖에서 읽으므로 여기서는 규칙 없이 모아 둔다.
+    started: Vec<String>,
     /// 시작 칸에 서서 **이 쓰기 뒤 부른 사람의 것인** 줄 — 옮긴 줄이든 이미 그 칸이던 줄이든, `--take` 로 넘겨받은
     /// 줄까지. 이 세션의 집기로 적는 것은 이것뿐이다(moai-w25x.831, 리뷰 moai-w25x.54r).
     picked: Vec<String>,
@@ -309,6 +312,9 @@ pub fn run(ctx: &Ctx, args: MvArgs) -> R<Vec<String>> {
                     (Some(owner), false) if picks_up => m.theirs.push(Whose::of(i, owner, cfg.naming)),
                     _ => {}
                 }
+                if picks_up && crate::report::is_work(i) {
+                    m.started.push(i.id.clone());
+                }
                 // 옮긴 줄도 같은 자다 — `--take` 없이 옮긴 남의 줄(`theirs`)은 적지 않는다.
                 if crate::report::picks_up(i, cfg, &me) {
                     m.picked.push(i.id.clone());
@@ -462,6 +468,16 @@ pub fn run(ctx: &Ctx, args: MvArgs) -> R<Vec<String>> {
     }
     for w in &moved.theirs {
         super::tell(&format!("moai: {}", theirs_said(w, &head, to.as_str(), lang)));
+    }
+    // **`pstack` 규칙에서 unit 을 집으면 `Playbook:` 노트를 남기라고 한 줄 알린다**(moai-vmbd, 2026-12-01 사용자 결정).
+    // argus3 에서 unit 을 집고 구현·측정을 맡기는 동안 노트가 0 개였다. **노트가 이미 있는지는 안 본다** — 저널은
+    // 상태 계산에 읽히지 않는다. **기본 규칙에서는 이 자리가 비어 출력이 바이트째 그대로다**(1원칙) — 규칙은 옮긴 줄이
+    // 있을 때만 읽는다. `--json` 에서는 사람의 줄이 사라지는 규약대로 내지 않고 키도 더하지 않는다.
+    if !ctx.json && !moved.started.is_empty() && super::split::rule(ctx, &repo) == crate::user_config::SplitRule::Pstack
+    {
+        for id in &moved.started {
+            super::tell(&crate::i18n::fill(crate::i18n::say(lang, "mv.playbook"), &[("id", &crate::text::quoted(id))]));
+        }
     }
 
     if ctx.json {
