@@ -132,8 +132,8 @@ review` and go on from step 6.
      them unverified — move the unit to `review`, note `Next: land after <parent>`, report
      `waiting: <parent>` and stop. A review-gated unit lands only after the person
      reviewed it, and the message says so with a `Reviewed by:` line. Without it, move the
-     unit to `review`, note `Next: land after the person reviews worktree-<unit>`, report
-     `waiting: review` and stop. Then, once it may land: write the title and body once as
+     unit to `review`, note `Next: land after the person reviews worktree-<unit>`,
+     report `waiting: review` and stop. Then, once it may land: write the title and body once as
      one note, `PR: type(scope): subject` and under it the `##` headings of Opening a PR,
      40 lines at most. Merge the base branch into the unit's worktree
      (`git -C "<root>/.worktrees/<unit>" merge <base branch>`), resolve a conflict there,
