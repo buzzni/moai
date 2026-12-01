@@ -1,8 +1,17 @@
 # One pull request under the pstack rule
 
 The supervisor sent you one member issue, not an epic, because `moai split --json` says
-`pstack`. You carry that one change from its branch to its landing. Read
-`references/worker.md` beside this file first: its rules hold unless a step below
+`pstack`. You carry that one change from its branch to its landing. Your message opens with
+`Read <pstack>/skills/poteto-mode/worker.md before anything else.` — read it, and the
+adapter its third line names, `<pstack>/docs/harness/moai.md`, before step 1. `<pstack>`
+is that absolute folder. Your Bash returns to the root on each call, so write every
+`<pstack>` path absolute. Upstream's rules stand under every step here: the bar in your
+message is the whole bar, never call a tool that shows a person a question (choose what
+you can undo and leave a `Decided alone:` note, whatever the `Person:` line says), and
+stop only for what cannot be undone. Where this file and upstream differ, upstream wins,
+except where the adapter's Divergences name moai's own rule: the landing flow in step 7 and
+the verifier rules in steps 5–6. Then read
+`references/worker.md` beside this file: its rules hold unless a step below
 replaces them — "Stay in the root", the tracker you edit is the root's (4-1), tmux tests
 (4-2), files the work beside you holds (4-3), the model line (9-1), `Next:` (11) and
 the report (12). The steps below replace its 1–3 and 5–10. `<unit>` is your member and
@@ -33,9 +42,29 @@ review` and go on from step 6.
    `<branch>` is the base branch, or `worktree-<parent>` when stacked. Stack only on a
    built parent: if the branch is not there yet, or `moai -C "<root>" show <parent>`
    has no `Verified:` note, report `waiting: <parent>` and stop.
-3. Build the one change in small commits that each pass the repository's tests, with
-   `<unit>` in every subject. Deliver in the order that proves it — the failing test
-   first, then the fix.
+3. Route and build. Read the adapters, `<pstack>/docs/harness/claude-code.md` and then
+   `moai.md`, and the router, `<pstack>/skills/poteto-mode/SKILL.md`. In the router's
+   Playbooks list pick the one playbook that fits this unit — Bug fix, Feature,
+   Refactoring, Perf issue, Prototype, Investigation and the rest — and read it with
+   `moai pstack show <title in kebab case>`. Opening a PR, Babysit and Shipping are step
+   7's, not a route; Multi-phase plan is the plan's. If none fits, or the unit is large
+   or cross-cutting, follow the `figure-it-out` skill (`moai pstack show figure-it-out`).
+   Copy the playbook's steps onto the unit the way the adapter's Tracker row says, in
+   one note whose first line is `Playbook: <title>` and one `- [ ] <step>` line under it
+   per step, and tick by writing a new `Playbook:` note with the list as it stands:
+
+       moai -C "<root>" note <unit> 'Playbook: Bug fix
+       - [ ] <step>
+       - [ ] <step>'
+
+   Never `TodoWrite`. Build by those steps in small commits that each pass the
+   repository's tests, with `<unit>` in every subject. Deliver in the order that proves
+   it — the failing test first, then the fix; for a bug that is Bug fix 5, the failing
+   repro commit before the fix commit. A playbook step that starts a subagent takes its
+   role from the adapter's Models table and the message's `Subagents:` line, and that
+   subagent's kickoff opens with upstream's first line too. The playbook's last step,
+   Opening a PR, is step 7 here. With `Person: away` or a long run, keep the adapter's
+   `Decision:` notes. The playbook's **Reply:** line is what your report's summary holds.
 4. Tick the boxes yourself, with evidence, one note each:
 
        moai -C "<root>" note <unit> 'Verification: unit — <what ran and its result>'
@@ -53,7 +82,8 @@ review` and go on from step 6.
 
    Fill "The review brief" in `references/worker.md` for this unit's diff alone —
    `git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD` — and raise it as a fresh
-   subagent on the `review` model from `moai models --json`. Its answer must start with
+   subagent on the `review` model at `review_grade` from `moai models --json`, its kickoff
+   opening with upstream's first line. Its answer must start with
    `Model ran:` and its real model name, and end in a verdict: `PASS`, `PASS+NOTES` or
    `FAIL`. Record the verdict on the unit with the head
    it covers and that head's patch id:
@@ -73,25 +103,47 @@ review` and go on from step 6.
 
    Take the patch id again. The same id keeps the verdict; a different id needs one new
    verifier (5) before the unit lands.
-7. Land bottom-up. A stacked unit lands only after its parent has landed on the base
-   branch; then restack it onto the base branch (6, with the base branch in place of
-   the parent) and land it.
-   - **When the repository lands work through pull requests** — `gh repo view` resolves
-     it and the person lands work that way — push the branch and open a pull request
-     against its base, ready for review, never a draft. A stacked unit's pull request
-     targets `worktree-<parent>` until the parent lands, then the base branch. Move the
-     unit to `review` (`moai -C "<root>" mv <unit> review --from in_progress`). Landing
-     is the person's, and a review-gated unit waits for their review.
-   - **Otherwise** merge it from the root into the base branch with `--no-ff`, as
-     `references/worker.md` step 8 does, then remove the worktree and branch as its
-     step 9 does. A stacked unit first checks that its parent landed:
-     `moai -C "<root>" show <parent> --json` says `done`. Until then its branch carries
-     the parent's commits, and merging it would land them unverified — move the unit
-     to `review`, note `Next: land after <parent>`, report `waiting: <parent>` and stop.
-     A review-gated unit lands only after the person reviewed it, and the message says
-     so with a `Reviewed by:` line. Without it, move the unit to `review`, note
-     `Next: land after the person reviews worktree-<unit>`, report `waiting: review`
-     and stop.
+7. Land bottom-up — Shipping steps 2–4. A stacked unit lands only after its parent has
+   landed on the base branch; then restack it onto the base branch (6, with the base
+   branch in place of the parent) and land it. The forge decides how:
+
+       moai -C "<root>" split --json        "forge" is "local" or "github"
+
+   A missing value means `local`. Never guess it from `gh repo view`: the repository's
+   setting is the answer. This flow sits between Autopilot-full (owners merge) and
+   Autopilot-stack (do not merge), as the adapter's Divergences says.
+   - **`github`** — the steps stand as upstream wrote them, with `gh`. Run Opening a PR
+     (`moai pstack show opening-a-pr`): push the branch and open a pull request against
+     its base with `gh pr create`, ready for review, never a draft, titled
+     `type(scope): subject`. A stacked unit's pull request targets `worktree-<parent>`
+     until the parent lands, then the base branch. Move the unit to `review`
+     (`moai -C "<root>" mv <unit> review --from in_progress`). Then run Babysit
+     (`moai pstack show babysit`) on your PR: conflicts first, then threads, then CI, and
+     never rebase to resolve. A fix you push changes the patch id, so take it again (6).
+     Landing is the person's, and a review-gated unit waits for their review. A message
+     with `Reviewed by:` is their go: land as Shipping steps 2–4 say, `gh pr merge` with a
+     `Refs: <id>` trailer when it squashes, and read it back with
+     `gh pr view <pr> --json state,mergedAt,baseRefName` — a landed PR reads merged with
+     the base branch as its base.
+   - **`local`** — the member's branch is the PR; skip CI, `gh` and Bugbot with
+     `Skipped in moai: <step>. forge is local.` Check first, before any merge. A stacked
+     unit checks that its parent landed: `moai -C "<root>" show <parent> --json` says
+     `done`. Until then its branch carries the parent's commits, and merging it would land
+     them unverified — move the unit to `review`, note `Next: land after <parent>`, report
+     `waiting: <parent>` and stop. A review-gated unit lands only after the person
+     reviewed it, and the message says so with a `Reviewed by:` line. Without it, move the
+     unit to `review`, note `Next: land after the person reviews worktree-<unit>`,
+     report `waiting: review` and stop. Then, once it may land: write the title and body once as
+     one note, `PR: type(scope): subject` and under it the `##` headings of Opening a PR,
+     40 lines at most. Merge the base branch into the unit's worktree
+     (`git -C "<root>/.worktrees/<unit>" merge <base branch>`), resolve a conflict there,
+     run the repository's own test command there, and take the patch id again: the same id
+     keeps the verdict, a different one (a conflict resolution) needs one new verifier (5).
+     A stacked unit whose parent landed is restacked by 6 instead, and the merge is then a
+     no-op. Last, merge it from the root into the base branch with `--no-ff`, as
+     `references/worker.md` step 8 does, with the subject `type(scope): subject (<unit>)`
+     unless the repository states its own, then remove the worktree and branch as its
+     step 9 does.
 8. Close only what landed on the base branch — `moai -C "<root>" mv <unit> done` — never
    a unit whose pull request is still open. Then write the model line (9-1 — a subagent
    worker skips it and names its model in the report) and `Next:` (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull

@@ -7446,6 +7446,16 @@ stop sending outside work while a release runs",
             "stackable",
             "Land bottom-up",
             "Reviewed by:",
+            // upstream 의 비협상 규칙 — 일꾼에게 가는 메시지의 첫 줄, 글자째(moai-usre.054). 어댑터 줄이 셋째 줄이다.
+            "Read <pstack>/skills/poteto-mode/worker.md before anything else.",
+            "Read <pstack>/docs/harness/moai.md.",
+            "moai pstack path",
+            "returns to the root on each call",
+            // 단위마다 upstream 짝의 이름.
+            "Autopilot-stack",
+            "Shipping steps 2–4",
+            "Babysit runs under forge `github` only",
+            "`forge`",
         ] {
             assert!(round.contains(must), "바퀴 글에 {must} 가 없다");
         }
@@ -7463,6 +7473,24 @@ stop sending outside work while a release runs",
             // 병합 갈래에서 사람의 리뷰를 기다릴 줄이 리뷰 없이 들던 자리(연습에서 드러났다).
             "report `waiting: review`",
             "**Sent again.**",
+            // 연습의 고침 다섯이 살아 있다: 쌓을 줄은 적힌 막음 하나(608bf672), 부모 검증 뒤에 보낸다(e2fc6916),
+            // 다시 받은 줄의 재개 걸음(c134bc24), 검증자의 실명(32e7aca1).
+            "`Model ran:` and its real model name",
+            "go on from step 6",
+            "`moai -C \"<root>\" show <parent>`",
+            // 라우팅과 forge(moai-usre.054) — 플레이북을 고르고 `Playbook:` 노트에 옮기며, 착지는 forge 로 가른다.
+            "Read <pstack>/skills/poteto-mode/worker.md before anything else.",
+            "Playbooks list",
+            "moai pstack show <title in kebab case>",
+            "Playbook: <title>",
+            "- [ ] <step>",
+            "figure-it-out",
+            "Bug fix 5",
+            "split --json",
+            "**`github`**",
+            "**`local`**",
+            "gh pr view <pr> --json state,mergedAt,baseRefName",
+            "`Refs: <id>` trailer",
         ] {
             assert!(steps.contains(must), "일꾼 걸음에 {must} 가 없다");
         }
@@ -7483,6 +7511,9 @@ stop sending outside work while a release runs",
             assert!(worker.contains(mark), "worker.md 에 {mark:?} 가 없다 — 일꾼 걸음이 없는 자리를 가리킨다");
         }
         assert!(!worker.contains("pstack"), "기본 일꾼 브리프가 바뀌었다");
+        // `gh repo view` 짐작은 걷혔다 — 착지는 forge 값으로만 가른다.
+        assert!(!steps.contains("When the repository lands work through pull requests"), "gh repo view 짐작이 남았다");
+        assert!(steps.contains("Never guess it from `gh repo view`"));
     }
 
     /// **pstack 계획 글은 기본 갈래 옆에 선다**(moai-bpz4.zuh). 갈래 3·`/moai-plan`·`moai` 스킬이 `moai split --json` 을
