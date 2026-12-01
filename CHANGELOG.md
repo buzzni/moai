@@ -22,6 +22,10 @@ does not commit and it does not tag — see `CONTRIBUTING.md`.
 - `[split] forge = "local"` (default) or `"github"` says what a pull request is under the `pstack` rule: the member's branch merged with `--no-ff`, or a GitHub pull request opened and merged with `gh`. `moai split` and `moai split --json` show it with its source. The binary does not branch on it; the skills do. (moai-usre.26c)
 - With `[split] rule = "pstack"`, `moai skill install` also plants `moai-pstack`, and `/moai-pstack <request>` runs pstack's own router `/poteto-mode` on moai: it picks one playbook for the request and keeps its state in the tracker. Claude Code only. `moai-pstack` stays planted like an optional skill; `--without moai-pstack` removes it until the next install under that rule. The planning, supervisor and worker texts under `pstack` follow upstream's playbooks (Multi-phase plan, Autopilot-stack, Shipping, Babysit, Opening a PR) and the router's routing. (moai-usre.svc, moai-usre.054, moai-usre.0n0)
 
+### Changed
+
+- Under the `pstack` rule, the supervisor text tells the supervisor to send a unit it takes over from a stalled session to a worker the way it sends a unit again, instead of holding it and working it itself; a held unit confines its new rows to that unit's epic. The worker text has a worker that gets a unit again record its own pick first, on a line of its own. The default rule's text is unchanged. (moai-2x7i)
+
 ## [1.5.0] - 2026-11-18
 
 ### Added

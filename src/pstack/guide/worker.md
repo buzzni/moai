@@ -27,6 +27,15 @@ parent's branch, `worktree-<parent>`, and land after the parent.
 `Verified:` note stand: move it back with `moai -C "<root>" mv <unit> in_progress --from
 review` and go on from step 6.
 
+Before you go on, record your own pick on a line of its own, never after `&&`:
+
+    moai -C "<root>" mv <unit> <its column> --from <its column>
+
+The pick may still be recorded for the supervisor's id or an ended session's id; this
+line records it for this session and moves nothing. If the row's assignee is someone else
+or nobody, hook rule 5 refuses it: the supervisor sent it on a yes, so add
+`--take -m '<who said yes>'` with the name the message gives.
+
 1. Pick it up in the root and read it:
 
        moai -C "<root>" mv <unit> in_progress --from todo

@@ -7471,6 +7471,10 @@ stop sending outside work while a release runs",
             "Shipping steps 2–4",
             "Babysit runs under forge `github` only",
             "`forge`",
+            // 멈춘 unit 은 감독이 쥐고 일하지 않고 "Sent again" 꼴로 보낸다(moai-2x7i) — 쥐면 규칙 1 이 새 줄을 그 에픽에 가둔다.
+            "**Send a stalled unit; do not work it.**",
+            "describes. A unit you hold",
+            "blocks replanning across",
         ] {
             assert!(round.contains(must), "바퀴 글에 {must} 가 없다");
         }
@@ -7492,6 +7496,11 @@ stop sending outside work while a release runs",
             // 다시 받은 줄의 재개 걸음(c134bc24), 검증자의 실명(32e7aca1).
             "`Model ran:` and its real model name",
             "go on from step 6",
+            // 다시 받은 일꾼은 이어 가기 전에 제 집기를 한 줄로 적는다(moai-2x7i) — 남은 집기는 감독이나 끝난 세션의 것이다.
+            "record your own pick on a line of its own, never after `&&`",
+            "moai -C \"<root>\" mv <unit> <its column> --from <its column>",
+            "moves nothing",
+            "hook rule 5 refuses it",
             "`moai -C \"<root>\" show <parent>`",
             // 라우팅과 forge(moai-usre.054) — 플레이북을 고르고 `Playbook:` 노트에 옮기며, 착지는 forge 로 가른다.
             "Read <pstack>/skills/poteto-mode/worker.md before anything else.",
