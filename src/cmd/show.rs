@@ -960,9 +960,14 @@ fn plan(ctx: &Ctx, all: &[Issue], epic: &Issue, raw: bool) -> R<Vec<String>> {
         ));
     }
     let members = report::group_members(all, epic);
-    let md = crate::draft::render(epic, &members);
+    // `after:` 로 낼 막는 줄 — `add --from` 이 받는 줄(있고, 담아 둔 생각이 아니다, `cmd::add::create_drafts`)만이다. 끊긴
+    // 참조를 그대로 내면 되뽑은 틀이 통째로 거절된다. `all` 은 아카이브를 곁들인 문맥이라 아카이브로 간 막음도 선다.
+    let stands: std::collections::BTreeSet<&str> =
+        all.iter().filter(|i| !report::is_backlog(i)).map(|i| i.id.as_str()).collect();
+    let stands = |id: &str| stands.contains(id);
+    let md = crate::draft::render_in(epic, &members, &stands);
     // 도로 못 들어가는 줄은 이름을 댄다. 종료 코드는 안 바꾼다 — 틀은 사람이 다듬는다.
-    let lossy = crate::draft::lossy(epic, &members);
+    let lossy = crate::draft::lossy_in(epic, &members, &stands);
     if ctx.json {
         return super::json_line(&serde_json::json!({ "id": epic.id, "plan": md, "lossy": lossy }));
     }

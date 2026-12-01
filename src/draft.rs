@@ -12,7 +12,12 @@
 //! - [p1] 이슈 제목 #bug           `-` 줄은 바로 위 에픽의 이슈
 //! - 이슈 제목                     [pN] 과 #태그 와 @기한 은 없어도 된다
 //! - \[WIP] 제목 \#12              `[`·끝의 `#낱말`·`@숫자…` 가 제목이면 `\` 를 앞에 둔다
+//!   after: 1, moai-ab12            바로 위 이슈를 막는 것 — 같은 에픽의 몇 번째 이슈나 이미 선 id
 //! ```
+//!
+//! **`after:` 줄이 의존을 적는다**(moai-bpz4.87g). 바로 위 `-` 줄의 `blocked_by` 가 된다. 이 줄 전의 형식은
+//! `#`·`-`·`*` 아닌 줄을 모두 거절했으므로, 새 줄은 **오늘 받던 계획의 뜻을 하나도 안 바꾼다** — 그래서 줄 끝의
+//! 표식(`^1`)이 아니라 줄 하나로 두었다. 제목 끝의 낱말을 새로 읽으면 이미 쓰던 제목의 뜻이 바뀐다.
 //!
 //! **날짜는 줄 끝의 `@` 하나다**(moai-ghkp.u1w) — 태그와 섞여 끝쪽에 선다. 꼴은 셋이다(moai-xf0p.due):
 //! `@2026-10-30` 은 기한, `@2026-10-25~2026-10-30` 은 시작~기한, `@2026-10-25~` 은 시작만. `@` 뒤가
@@ -45,6 +50,18 @@ pub struct Draft {
     pub due: Option<String>,
     /// 줄 끝의 `@YYYY-MM-DD~…`(moai-xf0p.due) — 계획 시작일. 있으면 `due` 보다 늦지 않다(읽을 때 쟀다).
     pub start: Option<String>,
+    /// 이 초안을 막는 것 — 바로 아래 `after:` 줄들(moai-bpz4.87g). 적힌 차례대로, 겹친 것은 하나로 든다.
+    pub after: Vec<After>,
+}
+
+/// `after:` 의 한 낱말이 가리키는 것.
+#[derive(Debug, Clone, PartialEq)]
+pub enum After {
+    /// 같은 계획의 초안 — `drafts` 의 첨자다. "에픽 안 몇 번째" 는 읽을 때 이미 풀었다.
+    Draft(usize),
+    /// 이미 선 줄의 id. 있는가·담아 둔 생각이 아닌가는 쓰는 자리(`cmd::add::create_drafts`)가 잰다 — 이 파일은
+    /// 트래커를 모른다.
+    Id(String),
 }
 
 /// 줄 끝 `@` 의 글 — 시작·기한 둘 다, 기한만, 시작만(`2026-10-25~`). 읽는 자([`split_parts`])와 쓰는 자
@@ -330,6 +347,11 @@ pub fn parse_as(src: &str, shape: Shape, lang: Lang) -> Result<Vec<Draft>, Strin
     let mut out: Vec<Draft> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
     let mut epic: Option<usize> = None;
+    // 바로 위 줄이 무엇이었나 — `after:` 가 붙을 자리다. 못 읽은 이슈 줄 밑의 `after:` 는 말하지 않는다: 그 줄의
+    // 거절이 이미 섰고, 같은 자리를 두 번 대면 고칠 것이 둘인 줄 안다.
+    let mut last = Last::Nothing;
+    // `after: 3` 처럼 번호로 적은 것 — 계획을 다 읽어야 몇 번째가 누구인지 안다(앞을 가리켜도 된다).
+    let mut numbered: Vec<Numbered> = Vec::new();
 
     for (i, line) in src.lines().enumerate() {
         let n = i + 1;
@@ -342,30 +364,52 @@ pub fn parse_as(src: &str, shape: Shape, lang: Lang) -> Result<Vec<Draft>, Strin
         // `store::with_write` 가 같은 까닭으로 가리키는 말을 닫힘에 담아 둔 것과 한 자다.
         let at = || n.to_string();
         let shown = || format!("{l:?}");
+        if let Some(rest) = l.strip_prefix(AFTER) {
+            match last {
+                Last::Issue(me) => {
+                    after_line(rest, n, me, out[me].epic, &mut out[me].after, &mut numbered, &mut errors, lang)
+                }
+                Last::Failed => {}
+                Last::Nothing => {
+                    errors.push(say_fill(say(lang, "draft.after_alone"), &[("line", &at()), ("raw", &shown())]))
+                }
+            }
+            continue;
+        }
         let (kind, body) = match l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")) {
             Some(b) => (Kind::Issue, b),
             None => match l.strip_prefix("# ") {
                 Some(b) => (Kind::Epic, b),
                 None => {
                     errors.push(say_fill(say(lang, "draft.not_a_line"), &[("line", &at()), ("raw", &shown())]));
+                    last = Last::Failed;
                     continue;
                 }
             },
         };
         if kind == Kind::Epic && shape == Shape::Members {
             errors.push(say_fill(say(lang, "draft.no_epic_line"), &[("line", &at()), ("raw", &shown())]));
+            last = Last::Failed;
             continue;
         }
         if kind == Kind::Issue && epic.is_none() && shape == Shape::Plan {
             errors.push(say_fill(say(lang, "draft.no_epic_above"), &[("line", &at()), ("raw", &shown())]));
+            last = Last::Failed;
             continue;
         }
         match split_parts(body, n, lang) {
-            Err(e) => errors.push(e),
+            Err(e) => {
+                errors.push(e);
+                last = Last::Failed;
+            }
             Ok((title, priority, tags, due, start)) => {
                 if kind == Kind::Epic {
                     epic = Some(out.len());
                 }
+                last = match kind {
+                    Kind::Issue => Last::Issue(out.len()),
+                    _ => Last::Nothing,
+                };
                 out.push(Draft {
                     kind,
                     title,
@@ -374,10 +418,12 @@ pub fn parse_as(src: &str, shape: Shape, lang: Lang) -> Result<Vec<Draft>, Strin
                     epic: (kind == Kind::Issue).then_some(epic).flatten(),
                     due,
                     start,
+                    after: Vec::new(),
                 });
             }
         }
     }
+    resolve_numbers(&mut out, &numbered, &mut errors, lang);
 
     if !errors.is_empty() {
         return Err(errors.join("\n      "));
@@ -393,23 +439,222 @@ pub fn parse_as(src: &str, shape: Shape, lang: Lang) -> Result<Vec<Draft>, Strin
     Ok(out)
 }
 
+/// 의존 줄의 머리. 읽는 자([`parse_as`])와 쓰는 자([`render`])가 이 하나를 든다.
+const AFTER: &str = "after:";
+
+/// [`parse_as`] 가 바로 위 줄을 기억하는 꼴.
+#[derive(Clone, Copy)]
+enum Last {
+    /// 아직 아무 줄도 없거나, 에픽 줄이다 — `after:` 가 붙을 이슈가 없다.
+    Nothing,
+    /// 그 첨자의 이슈 줄.
+    Issue(usize),
+    /// 못 읽은 줄 — 그 거절이 이미 섰다.
+    Failed,
+}
+
+/// 번호로 적은 막음 하나 — 계획을 다 읽은 뒤 [`resolve_numbers`] 가 첨자로 푼다.
+struct Numbered {
+    /// 막히는 초안의 첨자.
+    me: usize,
+    /// 그 초안이 든 에픽(`Shape::Members` 면 `None` — 계획 전체가 한 묶음이다).
+    epic: Option<usize>,
+    /// 적힌 번호(1부터).
+    nth: usize,
+    /// 막히는 초안의 `after` 에서 이 번호가 잡아 둔 자리 — 적힌 차례를 지키려고 읽을 때 자리부터 잡는다.
+    slot: usize,
+    /// `after:` 가 선 줄 번호 — 거절이 가리킬 자리.
+    line: usize,
+}
+
+/// `after:` 한 줄을 읽는다. 쉼표로 가른 낱말마다 번호(같은 에픽 안 몇 번째 이슈)나 id 다.
+fn after_line(
+    rest: &str,
+    line: usize,
+    me: usize,
+    epic: Option<usize>,
+    after: &mut Vec<After>,
+    numbered: &mut Vec<Numbered>,
+    errors: &mut Vec<String>,
+    lang: Lang,
+) {
+    let at = line.to_string();
+    let words: Vec<&str> = rest.split(',').map(str::trim).collect();
+    if words.iter().all(|w| w.is_empty()) {
+        errors.push(say_fill(say(lang, "draft.after_empty"), &[("line", &at)]));
+        return;
+    }
+    for w in words {
+        if !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()) {
+            match w.parse::<usize>() {
+                Ok(nth) if nth > 0 => {
+                    numbered.push(Numbered { me, epic, nth, line, slot: after.len() });
+                    after.push(After::Draft(UNSET));
+                }
+                _ => errors.push(say_fill(say(lang, "draft.after_no_such"), &[("line", &at), ("n", w)])),
+            }
+        } else if crate::id::is_valid(w) {
+            after.push(After::Id(w.to_string()));
+        } else {
+            errors.push(say_fill(say(lang, "draft.after_bad"), &[("line", &at), ("word", &format!("{w:?}"))]));
+        }
+    }
+}
+
+/// 번호가 잡아 둔 자리 — [`resolve_numbers`] 가 채우거나 걷는다. 밖으로 안 나간다.
+const UNSET: usize = usize::MAX;
+
+/// 번호로 적은 막음을 첨자로 푼다 — 같은 에픽 안 몇 번째 이슈다. 없는 번호·제 자신·도는 막음은 줄 번호와 거절한다.
+///
+/// **도는 막음은 계획 안에서만 생긴다** — 이미 선 줄은 새 줄을 가리킬 수 없으니 id 로 적은 것은 고리를 못 닫는다.
+///
+/// **번호가 없으면 고리를 안 찾는다** — 계획 안의 막음(`After::Draft`)은 번호에서만 나오므로 고리도 없다. `after:` 를 안
+/// 쓴 계획이 이 셈을 지나며 줄 수의 제곱을 걷지 않게 한다(리뷰: 8,000줄 계획의 읽기가 1.3초였다). 겹친 id 를 하나로
+/// 드는 것은 번호가 없어도 한다.
+fn resolve_numbers(out: &mut [Draft], numbered: &[Numbered], errors: &mut Vec<String>, lang: Lang) {
+    // 에픽마다 이슈 줄의 첨자 — 번호 하나를 풀 때마다 계획을 처음부터 다시 세지 않는다.
+    let mut issues_of: std::collections::BTreeMap<Option<usize>, Vec<usize>> = std::collections::BTreeMap::new();
+    for (i, d) in out.iter().enumerate().filter(|(_, d)| d.kind == Kind::Issue) {
+        issues_of.entry(d.epic).or_default().push(i);
+    }
+    let mut lines: std::collections::BTreeMap<(usize, usize), usize> = std::collections::BTreeMap::new();
+    for n in numbered {
+        let at = n.line.to_string();
+        let target = issues_of.get(&n.epic).and_then(|v| v.get(n.nth - 1)).copied();
+        match target {
+            None => {
+                errors.push(say_fill(say(lang, "draft.after_no_such"), &[("line", &at), ("n", &n.nth.to_string())]))
+            }
+            Some(t) if t == n.me => errors.push(say_fill(say(lang, "draft.after_self"), &[("line", &at)])),
+            Some(t) => {
+                out[n.me].after[n.slot] = After::Draft(t);
+                lines.entry((n.me, t)).or_insert(n.line);
+            }
+        }
+    }
+    // 못 푼 자리는 걷고(그 거절은 이미 섰다), 겹친 것은 처음 적힌 자리 하나로 든다.
+    for d in out.iter_mut() {
+        let mut kept: Vec<After> = Vec::with_capacity(d.after.len());
+        for a in d.after.drain(..) {
+            if a != After::Draft(UNSET) && !kept.contains(&a) {
+                kept.push(a);
+            }
+        }
+        d.after = kept;
+    }
+    if numbered.is_empty() {
+        return;
+    }
+    // 고리 찾기 — 막음이 없는 초안부터 떼어 내고(칸 위상 정렬), 끝까지 못 뗀 초안이 고리에 든다. 고리마다 그
+    // 고리를 닫는 `after:` 줄 하나를 댄다: 고리 하나에 줄을 여럿 대면 고칠 곳이 여럿인 줄 안다.
+    // 거꾸로 선 지도(막는 초안 → 그것을 기다리는 초안)를 한 번 짓는다 — 떼어 낼 때마다 계획 전체를 훑으면 제곱이다.
+    let mut waits: Vec<usize> = vec![0; out.len()];
+    let mut waiting_on: Vec<Vec<usize>> = vec![Vec::new(); out.len()];
+    for (j, d) in out.iter().enumerate() {
+        for a in &d.after {
+            if let After::Draft(t) = a {
+                waits[j] += 1;
+                waiting_on[*t].push(j);
+            }
+        }
+    }
+    let mut free: Vec<usize> = (0..out.len()).filter(|&i| waits[i] == 0).collect();
+    let mut done = vec![false; out.len()];
+    while let Some(i) = free.pop() {
+        done[i] = true;
+        for &j in &waiting_on[i] {
+            waits[j] -= 1;
+            if waits[j] == 0 {
+                free.push(j);
+            }
+        }
+    }
+    // 못 뗀 초안에서 못 뗀 막음을 따라 걸으면 반드시 고리에 닿는다 — 고리 **아래에서** 기다리는 줄을 대면 고칠
+    // 자리가 아니다. 처음 되밟은 자리에서 닫히는 막음의 줄을 댄다. **고리마다 한 줄이다**(리뷰): 다른 잘못처럼 한 번에
+    // 다 대야 두 번 내지 않는다. 이미 걸은 자리에 닿은 걸음은 이미 댄 고리 아래에서 기다리는 줄이라 안 댄다.
+    // 0 은 안 걸음, 1 은 지금 걸음 위, 2 는 다 걸음이다 — 되밟기를 걸음 목록에서 찾으면 긴 고리가 다시 제곱이다.
+    let mut step = vec![0u8; out.len()];
+    for start in 0..out.len() {
+        if done[start] || step[start] != 0 {
+            continue;
+        }
+        let mut walked = vec![start];
+        step[start] = 1;
+        let mut u = start;
+        while let Some(t) = out[u].after.iter().find_map(|a| match a {
+            After::Draft(t) if !done[*t] => Some(*t),
+            _ => None,
+        }) {
+            if step[t] == 1
+                && let Some(line) = lines.get(&(u, t))
+            {
+                errors.push(say_fill(say(lang, "draft.after_cycle"), &[("line", &line.to_string())]));
+            }
+            if step[t] != 0 {
+                break;
+            }
+            step[t] = 1;
+            walked.push(t);
+            u = t;
+        }
+        for w in walked {
+            step[w] = 2;
+        }
+    }
+}
+
 /// [`parse`] 의 반대. 에픽 하나와 그 멤버를 `add --from` 이 받는 마크다운으로
 /// 되뽑는다 (`moai show <에픽> --as-plan`).
 ///
 /// **이 파일에 둔다.** 형식을 아는 자리가 둘이 되면 되뽑은 것을 도로 넣을 때
 /// 한쪽만 바뀐 형식에서 깨진다 — 짝을 같은 파일에 두고 되돌려 읽는 시험으로 묶는다.
 ///
-/// - 형식이 받는 것만 낸다: 제목·`[pN]`·`#태그`·`@기한`. 막음(`blocked_by`)·담당·본문·
-///   부모는 형식에 자리가 없어 빠진다 — 자식 이슈는 형제로 평평하게 선다. 없는 문법을 지어내면 `add --from` 이 그 줄을
-///   거부해 되뽑은 것이 도로 안 들어간다 (막음은 moai-quxo 의 단계 의존과 함께)
+/// - 형식이 받는 것만 낸다: 제목·`[pN]`·`#태그`·`@기한`, 그리고 멤버의 막음(`blocked_by`)을 `after:` 줄로
+///   (moai-bpz4.87g). 에픽의 막음·담당·본문·부모는 형식에 자리가 없어 빠진다 — 자식 이슈는 형제로 평평하게 선다. 없는
+///   문법을 지어내면 `add --from` 이 그 줄을 거부해 되뽑은 것이 도로 안 들어간다
 /// - 우선순위는 **적힌 것만** 낸다. 기본값을 채워 쓰면 템플릿이 설정의 기본값을
 ///   박제한다
 /// - 멤버는 받은 차례 그대로 적는다 — 차례를 정하는 것은 부르는 쪽이다
 /// - 제목은 [`crate::text::one_line`] 을 지난다. 형식은 한 줄에 하나라 손으로 고친
 ///   파일의 줄바꿈이 든 제목은 다음 줄을 딴 이슈로 만들고, 제어문자는 이 글을
 ///   그대로 찍는 터미널을 다시 칠한다
+///
+/// **시험만 부른다** — 도는 길(`moai show --as-plan`)은 [`render_in`] 으로 어느 막는 줄이 아직 서 있는지를 함께 건넨다.
+#[cfg(test)]
 pub fn render(epic: &Issue, members: &[&Issue]) -> String {
-    std::iter::once(format!("# {}\n", body(epic))).chain(members.iter().map(|m| format!("- {}\n", body(m)))).collect()
+    render_in(epic, members, &|_| true)
+}
+
+/// [`render`] — `stands` 는 형제 밖의 막는 줄이 `add --from` 이 받는 줄(있고, 담아 둔 생각이 아니다)인가다. 아닌 것을
+/// `after:` 로 내면 되뽑은 틀이 통째로 거절된다(`cmd::add::create_drafts`) — 끊긴 참조(`moai rm` 이 남긴 것)는 안 막으니
+/// 빼고, 그 멤버는 [`lossy_in`] 이 댄다.
+pub fn render_in(epic: &Issue, members: &[&Issue], stands: &dyn Fn(&str) -> bool) -> String {
+    let mut out = format!("# {}\n", body(epic));
+    for m in members {
+        out.push_str(&format!("- {}\n", body(m)));
+        let after = after_words(m, members, stands);
+        if !after.is_empty() {
+            out.push_str(&format!("  {AFTER} {}\n", after.join(", ")));
+        }
+    }
+    out
+}
+
+/// 멤버의 `blocked_by` 를 `after:` 의 낱말로 — 형제면 그 번호(1부터), 아니면 id(moai-bpz4.87g). [`parse_as`] 가 도로
+/// 못 읽는 것(id 꼴이 아닌 값, 제 자신)과 `add --from` 이 거절할 것(`stands` 가 아닌 줄)은 빼고, 그 멤버는 [`lossy_in`] 이 댄다.
+fn after_words(m: &Issue, members: &[&Issue], stands: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for b in &m.blocked_by {
+        let word = match members.iter().position(|x| &x.id == b) {
+            Some(_) if b == &m.id => None,
+            Some(j) => Some((j + 1).to_string()),
+            None => (crate::id::is_valid(b) && b != &m.id && stands(b)).then(|| b.clone()),
+        };
+        if let Some(w) = word.filter(|w| !out.contains(w)) {
+            out.push(w);
+        }
+    }
+    out
 }
 
 /// 글머리(`#`·`-`)를 뗀 한 줄 — [`split_parts`] 가 읽는 바로 그 자리.
@@ -479,7 +724,15 @@ fn escape_braces(s: &str) -> String {
 /// 그리고 **에픽보다 늦은 멤버**도 댄다: 에픽을 당긴 쓰기는 멤버를 안 막으므로(moai-ghkp.cb3) 도구가 받는 상태인데,
 /// 그 틀을 그대로 `add --from` 에 넣으면 같은 쓰기 안의 위계가 계획째 물린다. 위계를 재는 자는 쓰기의 것이라
 /// 여기서는 되뽑은 두 날만 견준다 — 틀에 남는 조상은 그 에픽 하나다.
+///
+/// **시험만 부른다** — 도는 길은 [`render_in`] 과 같은 `stands` 를 [`lossy_in`] 에 건넨다.
+#[cfg(test)]
 pub fn lossy<'a>(epic: &'a Issue, members: &[&'a Issue]) -> Vec<&'a str> {
+    lossy_in(epic, members, &|_| true)
+}
+
+/// [`lossy`] — `stands` 는 [`render_in`] 의 그것이다. 둘이 다른 것을 받으면 되뽑기가 뺀 막음을 여기서 못 센다.
+pub fn lossy_in<'a>(epic: &'a Issue, members: &[&'a Issue], stands: &dyn Fn(&str) -> bool) -> Vec<&'a str> {
     std::iter::once(epic)
         .chain(members.iter().copied())
         .filter(|i| {
@@ -493,14 +746,22 @@ pub fn lossy<'a>(epic: &'a Issue, members: &[&'a Issue]) -> Vec<&'a str> {
             // 잴 날은 쓰기의 위계가 재는 그 날이다([`crate::model::Issue::plan_days`]) — 따로 적으면 쓰기의 규칙이 바뀌는 날
             // 이 틀만 옛 규칙으로 남아, 도로 못 넣는 계획을 "넣을 수 있다" 고 낸다.
             let over = !std::ptr::eq(*i, epic) && epic.deadline().is_some_and(|above| i.plan_days().any(|d| d > above));
-            over || read.map(|d| (d.title, d.priority, d.tags, d.due, d.start))
-                != Some((
-                    crate::text::one_line(&i.title),
-                    i.priority,
-                    i.tags.clone(),
-                    i.due_on.clone(),
-                    i.starts_on.clone(),
-                ))
+            // 막음은 멤버만 낸다([`render_in`]) — 낸 낱말이 막음보다 적으면(id 꼴이 아닌 값, 제 자신, 서 있지 않은 줄) 도로
+            // 넣을 때 빠진다. 겹친 막음은 하나로 읽히니 센다. 에픽 줄(`#`)은 `after:` 를 못 받으니 막음이 있으면 통째로 빠진다.
+            let wanted: std::collections::BTreeSet<&String> = i.blocked_by.iter().collect();
+            let dropped = match std::ptr::eq(*i, epic) {
+                true => !wanted.is_empty(),
+                false => after_words(i, members, stands).len() != wanted.len(),
+            };
+            over || dropped
+                || read.map(|d| (d.title, d.priority, d.tags, d.due, d.start))
+                    != Some((
+                        crate::text::one_line(&i.title),
+                        i.priority,
+                        i.tags.clone(),
+                        i.due_on.clone(),
+                        i.starts_on.clone(),
+                    ))
         })
         .map(|i| i.id.as_str())
         .collect()
@@ -520,6 +781,119 @@ mod tests {
         i.priority = priority;
         i.tags = tags.iter().map(|t| t.to_string()).collect();
         i
+    }
+
+    /// **`after:` 줄이 바로 위 이슈의 막음이 된다**(moai-bpz4.87g) — 번호는 같은 에픽 안 몇 번째 이슈(1부터)이고,
+    /// id 는 그대로 든다. 뒤에 선 이슈를 가리켜도 되고, 겹친 것은 하나로 든다. 에픽마다 번호를 새로 센다.
+    #[test]
+    fn after_lines_name_the_issues_an_issue_waits_on() {
+        let got = one(
+            "# 하나\n- 바탕\n- 위층\n  after: 1, moai-ab12\n  after: 1\n- 먼저 선 줄을 기다린다\n  after: 4\n- 뒤\n\
+             # 둘\n- 둘의 첫째\n- 둘의 둘째\n  after: 1\n",
+        );
+        assert_eq!(got[1].after, vec![]);
+        assert_eq!(got[2].after, vec![After::Draft(1), After::Id("moai-ab12".into())]);
+        assert_eq!(got[3].after, vec![After::Draft(4)]);
+        assert_eq!(got[7].after, vec![After::Draft(6)], "에픽마다 번호를 새로 센다");
+        // `*` 글머리 밑에도 선다 — `-` 와 같은 이슈 줄이다.
+        assert_eq!(one("# e\n* a\n* b\n  after: 1\n")[2].after, vec![After::Draft(1)]);
+        // 펼치기의 `Shape::Members` 는 계획 전체가 한 묶음이다.
+        let members = parse_as("- a\n- b\n  after: 1\n", Shape::Members, Lang::Ko).unwrap();
+        assert_eq!(members[1].after, vec![After::Draft(0)]);
+    }
+
+    /// **오늘 받던 계획의 뜻은 안 바뀐다** — `after:` 줄이 없는 계획은 막음 없이 읽힌다. 그리고 `after:` 를 제목
+    /// 안에 쓴 줄은 제목이다: 줄머리에서만 읽는다.
+    #[test]
+    fn plans_without_after_lines_read_as_before() {
+        for d in one("# 릴리스 #release\n- [p0] after: 로 시작하는 제목 #bug\n- 둘\n") {
+            assert!(d.after.is_empty(), "{d:?}");
+        }
+        assert_eq!(one("# e\n- after: 제목\n")[1].title, "after: 제목");
+    }
+
+    /// 못 읽는 `after:` 는 줄 번호와 거절하고, 계획의 다른 탈과 함께 한 번에 말한다.
+    #[test]
+    fn after_lines_refuse_what_cannot_stand() {
+        let err = |src: &str| parse(src).unwrap_err();
+        assert!(err("after: 1\n# e\n- a\n").contains("1줄"), "첫 줄");
+        assert!(err("# e\n  after: 1\n- a\n").contains("2줄"), "에픽 줄 밑");
+        assert!(err("# e\n- a\n  after:\n").contains("2줄") || err("# e\n- a\n  after:\n").contains("3줄"));
+        assert!(err("# e\n- a\n  after: ,\n").contains("가리키는 것이 없다"));
+        assert!(err("# e\n- a\n  after: 2\n").contains("2번째"), "없는 번호");
+        assert!(err("# e\n- a\n  after: 0\n").contains("0번째"), "0 은 없는 번호다");
+        assert!(err("# e\n- a\n  after: 1\n").contains("제 자신"));
+        assert!(err("# e\n- a\n  after: 다음\n").contains("\"다음\""), "번호도 id 도 아닌 낱말");
+        // 고리 — 고리에 든 막음의 줄을 댄다. 고리 아래에서 기다리는 줄(`c`)이 아니다.
+        let looped = err("# e\n- a\n  after: 2\n- b\n  after: 1\n- c\n  after: 1\n");
+        assert!(looped.contains("고리"), "{looped}");
+        assert_eq!(looped.matches("고리").count(), 1, "고리 하나에 한 번 댄다: {looped}");
+        assert!(!looped.contains("7줄"), "고리 밖의 줄을 댔다: {looped}");
+        // 따로 선 고리 둘은 한 번에 둘 다 댄다 — 하나 고쳐 다시 넣어야 둘째가 보이면 안 된다(리뷰). 둘째 고리를
+        // 기다리는 줄(`e`)은 대지 않는다.
+        let two = err("# e\n- a\n  after: 2\n- b\n  after: 1\n- c\n  after: 4\n- d\n  after: 3\n- e\n  after: 4\n");
+        assert_eq!(two.matches("고리").count(), 2, "고리마다 한 번 댄다: {two}");
+        assert!(!two.contains("11줄"), "고리 밖의 줄을 댔다: {two}");
+        // 못 읽은 이슈 줄 밑의 `after:` 는 따로 말하지 않는다 — 그 줄의 거절이 이미 섰다.
+        let both = err("# e\n- [x] 틀린 우선순위\n  after: 9\n");
+        assert!(!both.contains("3줄"), "{both}");
+    }
+
+    /// **되뽑기가 막음을 같은 꼴로 낸다** — 형제는 번호로, 밖의 줄은 id 로. 도로 읽으면 같은 막음이 선다.
+    #[test]
+    fn render_writes_after_lines_that_read_back() {
+        let epic = issue("에픽", Kind::Epic, None, &[]);
+        let mut a = issue("바탕", Kind::Issue, None, &[]);
+        a.id = "x-aaaa.111".into();
+        let mut b = issue("위층", Kind::Issue, None, &[]);
+        b.id = "x-aaaa.222".into();
+        b.blocked_by = vec!["x-aaaa.111".into(), "x-zzzz".into()];
+        let mut c = issue("앞을 기다린다", Kind::Issue, None, &[]);
+        c.id = "x-aaaa.333".into();
+        c.blocked_by = vec!["x-aaaa.222".into()];
+        let md = render(&epic, &[&c, &a, &b]);
+        assert_eq!(md, "# 에픽\n- 앞을 기다린다\n  after: 3\n- 바탕\n- 위층\n  after: 2, x-zzzz\n");
+        let got = one(&md);
+        assert_eq!(got[1].after, vec![After::Draft(3)]);
+        assert_eq!(got[3].after, vec![After::Draft(2), After::Id("x-zzzz".into())]);
+        assert!(lossy(&epic, &[&c, &a, &b]).is_empty());
+        // 막음이 없으면 줄이 바이트째 그대로다.
+        assert_eq!(render(&epic, &[&a]), "# 에픽\n- 바탕\n");
+        // id 꼴이 아닌 막음(손으로 고친 줄)은 못 낸다 — 그 멤버를 댄다.
+        let mut d = issue("손으로 고친 막음", Kind::Issue, None, &[]);
+        d.id = "x-aaaa.444".into();
+        d.blocked_by = vec!["엉뚱한 값".into()];
+        assert_eq!(render(&epic, &[&d]), "# 에픽\n- 손으로 고친 막음\n");
+        assert_eq!(lossy(&epic, &[&d]), vec!["x-aaaa.444"]);
+        // 서 있지 않은 막는 줄(`moai rm` 이 남긴 끊긴 참조)은 `add --from` 이 거절하니 안 내고, 그 멤버를 댄다(리뷰).
+        let gone = |id: &str| id != "x-zzzz";
+        assert_eq!(render_in(&epic, &[&a, &b], &gone), "# 에픽\n- 바탕\n- 위층\n  after: 1\n");
+        assert_eq!(lossy_in(&epic, &[&a, &b], &gone), vec!["x-aaaa.222"]);
+        // 에픽 줄은 `after:` 를 못 받는다 — 막음이 든 에픽은 도로 넣으면 그것을 잃으니 댄다.
+        let mut held = issue("막힌 에픽", Kind::Epic, None, &[]);
+        held.blocked_by = vec!["x-zzzz".into()];
+        assert_eq!(lossy(&held, &[&a]), vec![held.id.as_str()]);
+    }
+
+    /// **`after:` 없는 큰 계획은 막음 셈을 안 걷는다**(리뷰) — 풀 번호가 없으면 고리 찾기도 없다. 긴 사슬도 한 번에 푼다.
+    #[test]
+    fn long_plans_resolve_without_walking_the_plan_per_line() {
+        let n = 4000;
+        let flat: String = std::iter::once("# e\n".to_string()).chain((1..=n).map(|i| format!("- {i}\n"))).collect();
+        assert!(one(&flat).iter().all(|d| d.after.is_empty()));
+        // 번호가 없어도 겹친 id 는 하나로 든다.
+        assert_eq!(one("# e\n- a\n  after: moai-ab12, moai-ab12\n")[1].after, vec![After::Id("moai-ab12".into())]);
+        let chain: String = std::iter::once("# e\n".to_string())
+            .chain((1..=n).map(|i| match i {
+                1 => "- 1\n".to_string(),
+                _ => format!("- {i}\n  after: {}\n", i - 1),
+            }))
+            .collect();
+        let got = one(&chain);
+        assert_eq!(got[n].after, vec![After::Draft(n - 1)]);
+        // 고리는 여전히 잡는다 — 사슬의 머리가 꼬리를 기다리면 하나의 고리다.
+        let looped = parse(&chain.replacen("- 1\n", &format!("- 1\n  after: {n}\n"), 1)).unwrap_err();
+        assert_eq!(looped.matches("고리").count(), 1, "{looped}");
     }
 
     /// **줄 끝의 `@YYYY-MM-DD` 가 기한이다**(moai-ghkp.u1w) — 태그와 섞여 선다. `@` 뒤가 숫자일 때만
@@ -703,7 +1077,8 @@ mod tests {
                 tags: vec!["release".into()],
                 epic: None,
                 due: None,
-                start: None
+                start: None,
+                after: vec![]
             }
         );
         assert_eq!(
@@ -715,7 +1090,8 @@ mod tests {
                 tags: vec!["bug".into(), "parser".into()],
                 epic: Some(0),
                 due: None,
-                start: None
+                start: None,
+                after: vec![]
             }
         );
         assert_eq!(
@@ -727,7 +1103,8 @@ mod tests {
                 tags: vec![],
                 epic: Some(0),
                 due: None,
-                start: None
+                start: None,
+                after: vec![]
             }
         );
     }
@@ -1030,7 +1407,8 @@ mod tests {
                 tags: vec![],
                 epic: None,
                 due: None,
-                start: None
+                start: None,
+                after: vec![]
             }
         );
         assert_eq!(
@@ -1042,7 +1420,8 @@ mod tests {
                 tags: vec!["enhancement".into()],
                 epic: Some(0),
                 due: None,
-                start: None
+                start: None,
+                after: vec![]
             }
         );
         assert_eq!(got[2].epic, Some(0));

@@ -149,6 +149,143 @@ pub enum ModelsTrouble {
     NotQuoted { key: String, raw: String, line: usize },
 }
 
+/// **pstack 전용 모델 표 `[pstack.models]`**(2026-12-02 사용자 결정, `moai-x3nq`). 키는 upstream pstack 이
+/// `setup-pstack` 으로 쓰는 규칙 파일의 역할이고(쉼표·띄어쓰기만 `-` 로), 값은 `"<model>"` 이나 `"<model> | <effort>"`
+/// 다 — upstream 의 한 줄이 모델과 effort 를 함께 쥐는 꼴이다. 분할 규칙이 `pstack` 일 때만 읽히고, 그때 `[models]`
+/// 는 `codex` 말고는 안 읽힌다 — `[models]` 는 모든 저장소가 읽어, pstack 을 위해 낮춘 값이 기본 규칙 저장소까지 바꿨다
+/// (리뷰 `moai-8s7d.hau` 2번). 기본값은 upstream 의 것이다(`poteto-mode/SKILL.md` "Defaults for every `Task` call"):
+/// 코드·글·판단은 opus xhigh, 기계적 고침과 검증(`swarm workers`)은 opus high. 모델 목록을 쓰는 패널 역할(arena·
+/// interrogate)은 넣지 않았다 — moai 는 gemini 를 띄울 수 없어 반쪽이 된다. 차례는 이 표 < 저장소의 표 < 사람의 표다.
+pub const PSTACK_MODELS: &str = "pstack.models";
+pub const PSTACK_ROLES: &[(&str, &str, &str)] = &[
+    ("feature-refactoring", "opus", "xhigh"),
+    ("bug-fix", "opus", "xhigh"),
+    ("perf-issue", "opus", "xhigh"),
+    ("hillclimb", "opus", "xhigh"),
+    ("judgment-prose", "opus", "xhigh"),
+    ("swarm-workers", "opus", "high"),
+];
+
+/// pstack 역할 하나의 모델과 effort.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct PstackRole {
+    pub model: String,
+    pub effort: String,
+}
+
+/// 쌓은 `[pstack.models]` — `written` 은 사람의 표가, `repo` 는 저장소의 표가 댄 역할이다([`Models`] 와 같은 뜻).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PstackModels {
+    pub roles: BTreeMap<&'static str, PstackRole>,
+    pub written: Vec<String>,
+    pub repo: Vec<String>,
+}
+
+impl Default for PstackModels {
+    fn default() -> Self {
+        Self {
+            roles: PSTACK_ROLES
+                .iter()
+                .map(|&(key, model, effort)| (key, PstackRole { model: model.into(), effort: effort.into() }))
+                .collect(),
+            written: Vec::new(),
+            repo: Vec::new(),
+        }
+    }
+}
+
+/// `[pstack.models]` 의 탈 — [`ModelsTrouble`] 처럼 자료다. 역할 하나가 틀리면 그 역할만 아래 층에 선다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PstackTrouble {
+    NotATable {
+        found: String,
+    },
+    NotAWord {
+        key: String,
+        found: String,
+    },
+    /// 모델이 비었거나 `|` 가 둘 이상이다 — 적힌 그대로.
+    NotARole {
+        key: String,
+        raw: String,
+    },
+    NotAnEffort {
+        key: String,
+        raw: String,
+    },
+    UnknownKey {
+        key: String,
+    },
+    /// 저장소의 `.moai/config.toml` 에서만 — 값이 큰따옴표 글이 아니다.
+    NotQuoted {
+        key: String,
+        raw: String,
+        line: usize,
+    },
+}
+
+impl PstackModels {
+    /// 역할 하나를 얹는다. **값 전체를 받거나 전체를 버린다** — effort 만 틀린 값의 모델을 살리면 사람이 적은 줄의
+    /// 반쪽만 먹어, 왜 그 effort 가 아닌지를 파일만 보고는 못 찾는다. 모델만 적으면 effort 는 그 역할의 pstack 기본이다.
+    pub fn put(
+        &mut self,
+        key: &str,
+        word: Option<&str>,
+        shown: impl FnOnce() -> String,
+    ) -> Result<&'static str, PstackTrouble> {
+        let Some(&(key, _, effort)) = PSTACK_ROLES.iter().find(|&&(known, _, _)| known == key) else {
+            return Err(PstackTrouble::UnknownKey { key: key.to_string() });
+        };
+        let Some(word) = word else {
+            return Err(PstackTrouble::NotAWord { key: key.into(), found: shown() });
+        };
+        let mut parts = word.split('|').map(str::trim);
+        let model = parts.next().unwrap_or_default();
+        let level = parts.next();
+        // 빈칸 든 모델은 upstream 의 `opus high` 꼴을 옮긴 것이다 — 모델 이름으로 받으면 `Agent` 가 거절하고 일꾼은 말없이
+        // 세션 모델로 돈다(리뷰 moai-x3nq.uq1 1번).
+        if model.is_empty() || model.contains(char::is_whitespace) || level == Some("") || parts.next().is_some() {
+            return Err(PstackTrouble::NotARole { key: key.into(), raw: word.into() });
+        }
+        if let Some(level) = level
+            && !MODEL_LEVELS.contains(&level)
+        {
+            return Err(PstackTrouble::NotAnEffort { key: key.into(), raw: level.into() });
+        }
+        self.roles.insert(key, PstackRole { model: model.into(), effort: level.unwrap_or(effort).into() });
+        Ok(key)
+    }
+
+    /// 저장소의 `[pstack.models]` 를 밑에 깐 표 — [`Models::with_repo`] 와 같은 자다. 사람이 적은 역할이 이긴다.
+    pub fn with_repo(&self, repo: &[crate::config::ModelEntry]) -> (PstackModels, Vec<PstackTrouble>) {
+        let mut out = PstackModels::default();
+        let mut problems = Vec::new();
+        for entry in repo {
+            if entry.word().is_none() && PSTACK_ROLES.iter().any(|(key, _, _)| *key == entry.key) {
+                problems.push(PstackTrouble::NotQuoted {
+                    key: entry.key.clone(),
+                    raw: entry.raw.clone(),
+                    line: entry.line,
+                });
+                continue;
+            }
+            match out.put(&entry.key, entry.word(), || entry.raw.clone()) {
+                Ok(key) if !out.repo.iter().any(|k| k == key) => out.repo.push(key.into()),
+                Ok(_) => {}
+                Err(why) => problems.push(why),
+            }
+        }
+        for key in &self.written {
+            if let Some((&k, v)) = self.roles.get_key_value(key.as_str()) {
+                out.roles.insert(k, v.clone());
+            }
+        }
+        out.repo.retain(|k| !self.written.contains(k));
+        out.written = self.written.clone();
+        (out, problems)
+    }
+}
+
 pub const WRITING: &str = "writing";
 pub const WRITING_DEFAULT: &[(&str, &str)] = &[("detail", "detailed")];
 pub const DETAILS: &[&str] = &["detailed", "brief"];
@@ -221,6 +358,131 @@ impl Writing {
     }
 }
 
+/// 일을 나누는 규칙의 표(moai-bpz4.8av) — `[split] rule`. `[writing]` 과 같은 꼴이다: 저장소의 `.moai/config.toml` 이
+/// 권하고 사용자 설정이 이긴다. **값은 moai 가 싣는 규칙의 이름뿐이다** — 규칙의 글은 스킬에 있고 여기는 고른 이름만
+/// 든다. 사람이 규칙을 써 넣는 길은 열지 않았다(2026-11-30 사용자 결정): 새 규칙은 moai 가 만들어 이 목록에 더한다.
+pub const SPLIT: &str = "split";
+pub const SPLIT_DEFAULT: &[(&str, &str)] = &[("rule", "default"), ("forge", "local")];
+pub const SPLIT_RULES: &[&str] = &["default", "pstack"];
+/// 풀 요청(PR)의 실체를 고르는 낱말(moai-usre.26c) — `[split] forge`. 바이너리는 이 값으로 동작을 가르지 않는다: 읽는 것은
+/// 에이전트 글이고, 도구는 고른 이름만 댄다.
+pub const SPLIT_FORGES: &[&str] = &["local", "github"];
+
+/// `[split]` 의 키마다 받는 낱말 — 키를 모르면 `None`. [`Split::put`] 의 값 검사와 탈의 글이 이 하나로 간다.
+pub fn split_words(key: &str) -> Option<&'static [&'static str]> {
+    match key {
+        "rule" => Some(SPLIT_RULES),
+        "forge" => Some(SPLIT_FORGES),
+        _ => None,
+    }
+}
+
+/// 고른 규칙. **기본값이 이 설정 전의 moai 다** — 표가 없는 저장소는 무엇도 달라지지 않는다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SplitRule {
+    /// 에픽 하나에 이슈 셋~일곱, 에픽마다 워크트리 하나와 에픽 끝 리뷰 한 번.
+    #[default]
+    Default,
+    /// PR 하나가 단위다 — 의존 그래프, 단위마다 코드를 안 쓴 눈의 검증, 부모 가지에 쌓기, 아래에서부터 착지.
+    Pstack,
+}
+
+/// PR 의 실체. **기본값이 이 설정 전의 moai 다** — 멤버 가지가 PR 이고 `--no-ff` 로 든다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Forge {
+    /// PR 은 멤버 가지다 — 병합이 착지다.
+    #[default]
+    Local,
+    /// PR 은 GitHub 의 풀 요청이다 — `gh` 로 열고 착지한다.
+    Github,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Split {
+    #[serde(flatten)]
+    pub values: BTreeMap<&'static str, String>,
+    pub written: Vec<String>,
+    pub repo: Vec<String>,
+}
+impl Default for Split {
+    fn default() -> Self {
+        Self {
+            values: SPLIT_DEFAULT.iter().map(|&(k, v)| (k, v.to_string())).collect(),
+            written: Vec::new(),
+            repo: Vec::new(),
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SplitTrouble {
+    NotATable {
+        found: String,
+    },
+    NotAWord {
+        key: String,
+        found: String,
+    },
+    /// 키는 알지만 값이 그 키의 낱말([`split_words`])이 아니다.
+    NotAValue {
+        key: String,
+        raw: String,
+    },
+    UnknownKey {
+        key: String,
+    },
+    NotQuoted {
+        key: String,
+        raw: String,
+        line: usize,
+    },
+}
+impl Split {
+    pub fn rule(&self) -> SplitRule {
+        match self.values["rule"].as_str() {
+            "default" => SplitRule::Default,
+            "pstack" => SplitRule::Pstack,
+            other => unreachable!("invalid split rule: {other}"),
+        }
+    }
+    pub fn forge(&self) -> Forge {
+        match self.values["forge"].as_str() {
+            "local" => Forge::Local,
+            "github" => Forge::Github,
+            other => unreachable!("invalid split forge: {other}"),
+        }
+    }
+    fn put(
+        &mut self,
+        key: &str,
+        word: Option<&str>,
+        found: impl FnOnce() -> String,
+    ) -> Result<&'static str, SplitTrouble> {
+        let Some(words) = split_words(key) else {
+            return Err(SplitTrouble::UnknownKey { key: key.into() });
+        };
+        let Some(word) = word else {
+            return Err(SplitTrouble::NotAWord { key: key.into(), found: found() });
+        };
+        if !words.contains(&word) {
+            return Err(SplitTrouble::NotAValue { key: key.into(), raw: word.into() });
+        }
+        // `values` 의 키가 `&'static str` 이라 `SPLIT_DEFAULT` 쪽 철자를 쓴다 — 둘이 같은 키를 든다는 약속은 시험이 지킨다.
+        let key =
+            SPLIT_DEFAULT.iter().map(|&(k, _)| k).find(|&k| k == key).expect("split_words knows only default keys");
+        self.values.insert(key, word.into());
+        Ok(key)
+    }
+    pub fn with_repo(&self, repo: &[crate::config::ModelEntry]) -> (Self, Vec<SplitTrouble>) {
+        layered(
+            self,
+            repo,
+            SPLIT_DEFAULT,
+            |out, e| out.put(&e.key, e.word(), || e.raw.clone()),
+            |e| SplitTrouble::NotQuoted { key: e.key.clone(), raw: e.raw.clone(), line: e.line },
+        )
+    }
+}
+
 trait LayeredTable: Default {
     fn parts(&self) -> (&BTreeMap<&'static str, String>, &Vec<String>);
     fn parts_mut(&mut self) -> (&mut BTreeMap<&'static str, String>, &mut Vec<String>, &mut Vec<String>);
@@ -234,6 +496,14 @@ impl LayeredTable for Models {
     }
 }
 impl LayeredTable for Writing {
+    fn parts(&self) -> (&BTreeMap<&'static str, String>, &Vec<String>) {
+        (&self.values, &self.written)
+    }
+    fn parts_mut(&mut self) -> (&mut BTreeMap<&'static str, String>, &mut Vec<String>, &mut Vec<String>) {
+        (&mut self.values, &mut self.written, &mut self.repo)
+    }
+}
+impl LayeredTable for Split {
     fn parts(&self) -> (&BTreeMap<&'static str, String>, &Vec<String>) {
         (&self.values, &self.written)
     }
@@ -342,6 +612,17 @@ pub(crate) fn home_here(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBu
     home_from(env, cfg!(windows))
 }
 
+/// 사람의 캐시 디렉터리 — `$XDG_CACHE_HOME` 이 **절대 경로일 때만**, 아니면 `<집>/.cache`(집은 [`home_here`] 가 낸다).
+/// 둘 다 모르면 `None`. svn 의 id→리비전 표(`svn::cache`)와 pstack 의 풀어 둔 원문(`pstack::cache`)이 **같은 자리 규칙을
+/// 쓴다** — 상대 경로의 `XDG_CACHE_HOME` 을 쓰면 부른 자리마다 캐시가 달라져 사람의 캐시가 아닌 곳에 쓴다.
+pub(crate) fn cache_home_from(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let xdg = env("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
+    match xdg {
+        Some(x) => Some(x),
+        None => home_here(&env).filter(|h| h.is_absolute()).map(|h| h.join(".cache")),
+    }
+}
+
 /// 등록한 프로젝트 하나. 이름은 파생값이라 여기 없다. 파일에 있는 모르는 필드는
 /// 여기 안 올라오지만 되쓸 때 보존된다.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -413,8 +694,13 @@ pub struct Registry {
     /// 한 파싱에서 읽은 역할별 모델과 까닭. 쓰는 길은 없다(moai-9tqo.3la).
     pub models: Models,
     pub models_problems: Vec<ModelsTrouble>,
+    /// `[pstack.models]`(`moai-x3nq`). 분할 규칙이 `pstack` 일 때만 쓰이고, 탈도 그때 `moai models` 만 낸다.
+    pub pstack_models: PstackModels,
+    pub pstack_models_problems: Vec<PstackTrouble>,
     pub writing: Writing,
     pub writing_problems: Vec<WritingTrouble>,
+    pub split: Split,
+    pub split_problems: Vec<SplitTrouble>,
     /// 읽다 만난 탈. 멀쩡하면 `None` 이다. 까닭 글은 `problems` 에 있고 여기는 **그 탈의 갈래**뿐이다
     /// — 글로 가르면 말이 바뀔 때마다 가르는 쪽이 따라 깨진다.
     ///
@@ -759,9 +1045,15 @@ pub fn read(path: Option<&Path>) -> Registry {
             let (models, problems) = doc.models();
             reg.models = models;
             reg.models_problems = problems;
+            let (pstack_models, problems) = doc.pstack_models();
+            reg.pstack_models = pstack_models;
+            reg.pstack_models_problems = problems;
             let (writing, problems) = doc.writing();
             reg.writing = writing;
             reg.writing_problems = problems;
+            let (split, problems) = doc.split();
+            reg.split = split;
+            reg.split_problems = problems;
         }
         // 못 읽었거나 깨진 까닭은 **층만 댄다**(moai-5jsn). 보기에도 실으면 탐색기가 같은 파싱 오류를 층 없음
         // 배너와 보기 알림으로 두 번 댔다. 층은 늘 댄다 — 밖에서는 층 화면이, 안에서는 층을 못 세운 배너
@@ -1354,6 +1646,31 @@ impl Doc {
         (models, problems)
     }
 
+    /// `[pstack.models]` — [`Doc::models`] 와 같은 자로 관대하게 읽는다. `[pstack]` 의 다른 키는 모른 척한다 — 그 표는
+    /// 앞으로 pstack 의 다른 설정이 들 자리다.
+    pub fn pstack_models(&self) -> (PstackModels, Vec<PstackTrouble>) {
+        let mut models = PstackModels::default();
+        let mut problems = Vec::new();
+        let Some(pstack) = self.doc.get("pstack") else { return (models, problems) };
+        let Some(item) = pstack.as_table_like().and_then(|p| p.get(MODELS)) else {
+            if pstack.as_table_like().is_none() {
+                problems.push(PstackTrouble::NotATable { found: pstack.type_name().to_string() });
+            }
+            return (models, problems);
+        };
+        let Some(table) = item.as_table_like() else {
+            problems.push(PstackTrouble::NotATable { found: item.type_name().to_string() });
+            return (models, problems);
+        };
+        for (key, item) in table.iter() {
+            match models.put(key, item.as_str(), || item.type_name().to_string()) {
+                Ok(key) => models.written.push(key.into()),
+                Err(why) => problems.push(why),
+            }
+        }
+        (models, problems)
+    }
+
     pub fn writing(&self) -> (Writing, Vec<WritingTrouble>) {
         let mut writing = Writing::default();
         let mut problems = Vec::new();
@@ -1369,6 +1686,24 @@ impl Doc {
             }
         }
         (writing, problems)
+    }
+
+    /// `[split]` 표 — [`Doc::writing`] 과 같은 자로 관대하게 읽는다. 틀린 키 하나가 나머지를 버리지 않는다.
+    pub fn split(&self) -> (Split, Vec<SplitTrouble>) {
+        let mut split = Split::default();
+        let mut problems = Vec::new();
+        let Some(item) = self.doc.get(SPLIT) else { return (split, problems) };
+        let Some(table) = item.as_table_like() else {
+            problems.push(SplitTrouble::NotATable { found: item.type_name().to_string() });
+            return (split, problems);
+        };
+        for (key, item) in table.iter() {
+            match split.put(key, item.as_str(), || item.type_name().to_string()) {
+                Ok(key) => split.written.push(key.into()),
+                Err(why) => problems.push(why),
+            }
+        }
+        (split, problems)
     }
 
     /// 적어 둔 탐색기 보기와, 못 읽은 키의 까닭(moai-2bzp). **관대하게 읽는다** — 틀린 키 하나가
@@ -4384,6 +4719,123 @@ mod tests {
             let detail = writing.detail();
             assert!(!seen.contains(&detail), "{word} 가 다른 낱말과 같은 Detail 로 읽힌다");
             seen.push(detail);
+        }
+    }
+
+    /// `[split]` 은 `[writing]` 과 같은 자로 읽힌다 — 없으면 `default`, 저장소가 권하고 사람이 이긴다, 틀린 값은
+    /// 까닭을 대고 기본으로 돈다(moai-bpz4.8av).
+    #[test]
+    fn split_reads_one_rule_and_layers_the_repo_under_the_person() {
+        let parse = |src: &str| Doc::parse(src).unwrap().split();
+        assert_eq!(parse(""), (Split::default(), vec![]));
+        assert_eq!(Split::default().rule(), SplitRule::Default);
+        let (pstack, problems) = parse("[split]\nrule = \"pstack\"\n");
+        assert!(problems.is_empty());
+        assert_eq!((pstack.rule(), pstack.written.as_slice()), (SplitRule::Pstack, ["rule".to_string()].as_slice()));
+        let (split, problems) = parse("[split]\nrule = \"PStack\"\nfuture = \"x\"\n");
+        assert_eq!(split, Split::default());
+        assert_eq!(
+            problems,
+            [
+                SplitTrouble::NotAValue { key: "rule".into(), raw: "PStack".into() },
+                SplitTrouble::UnknownKey { key: "future".into() },
+            ]
+        );
+        assert_eq!(
+            parse("[split]\nrule = 3\n").1,
+            [SplitTrouble::NotAWord { key: "rule".into(), found: "integer".into() }]
+        );
+        assert_eq!(parse("split = 3\n").1, [SplitTrouble::NotATable { found: "integer".into() }]);
+
+        let repo = |src: &str| crate::config::Config::parse(&format!("prefix = \"a\"\n{src}")).unwrap().split;
+        let (layered, problems) = Split::default().with_repo(&repo("[split]\nrule = \"pstack\"\n"));
+        assert!(problems.is_empty());
+        assert_eq!((layered.rule(), layered.repo.as_slice()), (SplitRule::Pstack, ["rule".to_string()].as_slice()));
+        // 사람이 적은 값이 이긴다 — 같은 키는 `repo` 에서 빠진다.
+        let (mine, _) = parse("[split]\nrule = \"default\"\n");
+        let (layered, _) = mine.with_repo(&repo("[split]\nrule = \"pstack\"\n"));
+        assert_eq!((layered.rule(), layered.repo.len(), layered.written.len()), (SplitRule::Default, 0, 1));
+        let (layered, problems) = Split::default().with_repo(&repo("[split]\nrule = pstack\n"));
+        assert_eq!(layered.rule(), SplitRule::Default);
+        assert_eq!(problems, [SplitTrouble::NotQuoted { key: "rule".into(), raw: "pstack".into(), line: 3 }]);
+    }
+
+    /// 받는 낱말마다 제 규칙이 선다 — [`Split::rule`] 은 모르는 값에서 멈추니, [`SPLIT_RULES`] 에 낱말을 더하고 갈래를
+    /// 안 더하면 여기서 붉어진다.
+    #[test]
+    fn every_split_word_reads_as_its_own_rule() {
+        let mut seen = Vec::new();
+        for &word in SPLIT_RULES {
+            let mut split = Split::default();
+            assert_eq!(split.put("rule", Some(word), String::new), Ok("rule"), "{word}");
+            let rule = split.rule();
+            assert!(!seen.contains(&rule), "{word} 가 다른 낱말과 같은 규칙으로 읽힌다");
+            seen.push(rule);
+        }
+    }
+
+    /// `forge` 는 `rule` 곁의 둘째 키다 — 기본은 `local`, 저장소가 권하고 사람이 이긴다, 키마다 틀린 값을 제 낱말로 댄다
+    /// (moai-usre.26c). 같은 표의 `rule` 은 `forge` 의 탈에 버려지지 않는다.
+    #[test]
+    fn split_forge_is_a_second_key_layered_like_rule() {
+        let parse = |src: &str| Doc::parse(src).unwrap().split();
+        assert_eq!(Split::default().forge(), Forge::Local);
+        assert_eq!(Split::default().values["forge"], "local");
+        let (github, problems) = parse("[split]\nforge = \"github\"\n");
+        assert!(problems.is_empty());
+        assert_eq!((github.forge(), github.rule()), (Forge::Github, SplitRule::Default));
+        assert_eq!(github.written, ["forge"]);
+        // 틀린 값 하나가 같은 표의 옆 키를 버리지 않고, 모르는 키 경고가 `forge` 에 서지 않는다.
+        for bad in ["\"gitlab\"", "\"GitHub\""] {
+            let (split, problems) = parse(&format!("[split]\nrule = \"pstack\"\nforge = {bad}\n"));
+            assert_eq!((split.rule(), split.forge()), (SplitRule::Pstack, Forge::Local));
+            assert_eq!(problems.len(), 1, "{bad}");
+            assert!(matches!(&problems[0], SplitTrouble::NotAValue { key, .. } if key == "forge"), "{bad}");
+        }
+        let (split, problems) = parse("[split]\nrule = \"pstack\"\nforge = 1\n");
+        assert_eq!((split.rule(), split.forge()), (SplitRule::Pstack, Forge::Local));
+        assert_eq!(problems, [SplitTrouble::NotAWord { key: "forge".into(), found: "integer".into() }]);
+
+        let repo = |src: &str| crate::config::Config::parse(&format!("prefix = \"a\"\n{src}")).unwrap().split;
+        let (layered, problems) = Split::default().with_repo(&repo("[split]\nforge = \"github\"\n"));
+        assert!(problems.is_empty());
+        assert_eq!((layered.forge(), layered.repo.as_slice()), (Forge::Github, ["forge".to_string()].as_slice()));
+        // 사람이 `local` 을 적었으면 저장소의 `github` 가 진다 — 키마다 제 출처를 든다.
+        let (mine, _) = parse("[split]\nrule = \"pstack\"\nforge = \"local\"\n");
+        let (layered, _) = mine.with_repo(&repo("[split]\nforge = \"github\"\n"));
+        assert_eq!((layered.forge(), layered.repo.len(), layered.written.len()), (Forge::Local, 0, 2));
+        // 사람이 `rule` 만, 저장소가 `forge` 만 적었으면 둘 다 선다.
+        let (mine, _) = parse("[split]\nrule = \"pstack\"\n");
+        let (layered, _) = mine.with_repo(&repo("[split]\nforge = \"github\"\n"));
+        assert_eq!((layered.rule(), layered.forge()), (SplitRule::Pstack, Forge::Github));
+        assert_eq!(
+            (layered.written.as_slice(), layered.repo.as_slice()),
+            (["rule".to_string()].as_slice(), ["forge".to_string()].as_slice())
+        );
+        // 저장소의 따옴표 없는 값은 한 줄로 알리고 기본으로 돈다.
+        let (layered, problems) = Split::default().with_repo(&repo("[split]\nforge = github\n"));
+        assert_eq!(layered.forge(), Forge::Local);
+        assert_eq!(problems, [SplitTrouble::NotQuoted { key: "forge".into(), raw: "github".into(), line: 3 }]);
+    }
+
+    /// [`Split::put`] 은 키의 `&'static str` 을 [`SPLIT_DEFAULT`] 에서 찾는다 — 낱말을 받는 키가 거기 없으면 설정을 읽다 멈춘다.
+    #[test]
+    fn every_split_key_with_words_has_a_default() {
+        for &(key, default) in SPLIT_DEFAULT {
+            assert!(split_words(key).is_some_and(|words| words.contains(&default)), "{key}");
+        }
+        assert_eq!(SPLIT_DEFAULT.len(), 2, "새 키를 더했으면 split_words 와 put 의 갈래를 함께 본다");
+    }
+
+    #[test]
+    fn every_split_forge_word_reads_as_its_own_forge() {
+        let mut seen = Vec::new();
+        for &word in SPLIT_FORGES {
+            let mut split = Split::default();
+            assert_eq!(split.put("forge", Some(word), String::new), Ok("forge"), "{word}");
+            let forge = split.forge();
+            assert!(!seen.contains(&forge), "{word} 가 다른 낱말과 같은 forge 로 읽힌다");
+            seen.push(forge);
         }
     }
 

@@ -5655,6 +5655,9 @@ pub struct Away {
     pub homes: Vec<(PathBuf, BTreeSet<String>)>,
     /// Worktree pickup marks, read only when a write lands in a linked worktree.
     pub marked: Marked,
+    /// main 체크아웃에서 **git 이 무시하는 파일인가**를 묻는 손(moai-lw7f.exl, 2026-12-01 사용자 결정) — [`homed`] 가 루트
+    /// 쓰기를 워크트리로 돌리는 거절을 내기 **직전에만** 묻는다.
+    pub ignored: Ignored,
 
     /// 이 세션이 **딸린 워크트리에 섰을 때** main 체크아웃의 moai 뿌리(moai-qrja.kb4) — 그 세션의 쓰기가 루트에 떨어지는지를
     /// 잰다([`homed`]). main 에 선 세션은 없다: 그 뿌리가 곧 훅이 세는 자리다. 맨 저장소처럼 main 이 없어도 없다([`Away::linked`]).
@@ -5700,6 +5703,41 @@ impl std::fmt::Debug for Marked {
 impl PartialEq for Marked {
     fn eq(&self, other: &Self) -> bool {
         self.0.is_some() == other.0.is_some() && self.settled() == other.settled()
+    }
+}
+
+/// main 체크아웃의 파일이 **git 이 무시하는 파일인가**를 묻는 손([`Away::ignored`], moai-lw7f.exl).
+///
+/// 규칙 2 는 쥔 일의 워크트리가 서면 루트 쓰기를 막고 "워크트리의 같은 파일을 고쳐라" 를 낸다. 그 길은 **추적되는
+/// 파일**에서만 선다 — 무시되는 파일(`.gitignore` 의 `CLAUDE.md`·`tickets/` 따위)은 워크트리에 없고, 거기 고쳐도
+/// 병합으로 루트에 안 온다. 그래서 그 파일을 고칠 길이 아예 없었다. pstack 감독은 서브에이전트 일꾼이 unit 을 쥔
+/// 동안 같은 세션으로 읽혀(moai-pxui) 라운드 내내 그 상태에 갇혔다(argus3, 2026-12-01).
+///
+/// **pstack 규칙에서만 답한다** — 사람의 결정이다(같은 날, "pstack 에서만"). 손을 짓는 `cmd/hook.rs` 가 규칙을 손
+/// 안에서 읽으니 default 규칙에서는 늘 거짓이고, 거절도 그 글도 바이트째 그대로다. **늦게 묻는다** — 막지 않을
+/// 판에서는 부르지 않으므로 지나가는 도구 부름마다 설정·git 을 읽지 않는다. 손이 없거나 git 을 못 부르면 거짓이다
+/// (모르면 지금처럼 막는다). 쥔 것이 없을 때의 "holding nothing" 거절은 이 손을 안 묻는다 — 무시 파일이라도 일에
+/// 매여야 한다.
+#[derive(Clone, Default)]
+pub struct Ignored(Option<std::sync::Arc<dyn Fn(&Path, &Path) -> bool + Send + Sync>>);
+impl Ignored {
+    /// `find(main, path)` — `path` 는 `main` 밑의 푼 절대 경로다.
+    pub fn asked(find: impl Fn(&Path, &Path) -> bool + Send + Sync + 'static) -> Self {
+        Self(Some(std::sync::Arc::new(find)))
+    }
+    fn contains(&self, main: &Path, path: &Path) -> bool {
+        self.0.as_ref().is_some_and(|f| f(main, path))
+    }
+}
+impl std::fmt::Debug for Ignored {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() { "Ignored(asked)" } else { "Ignored(none)" })
+    }
+}
+/// **비교는 묻지 않는다** — [`Marked`] 와 같은 자다. 물을 길의 있고 없음만 견준다.
+impl PartialEq for Ignored {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.is_some() == other.0.is_some()
     }
 }
 
@@ -7053,6 +7091,11 @@ fn homed<'a>(
     let Some(root) = main_of(away, root).filter(|main| counted_real(&real, main)) else {
         return Decision::Pass;
     };
+    // **git 이 무시하는 파일은 루트에서 고친다**(moai-lw7f.exl, pstack 에서만) — 워크트리에 없고 병합으로도 안 온다.
+    // 막을 것이 확실해진 이 자리에서만 묻는다([`Ignored`]).
+    if away.ignored.contains(root, &real) {
+        return Decision::Pass;
+    }
     // **워크트리 쪽 자리는 뿌리에서 뗀 조각으로 짓는다**(리뷰 moai-9js2.s4s). [`shown`] 은 뿌리 밑으로 안 떨어지는
     // 철자(링크를 지나 친 절대 경로, 링크인 `cwd` 에서 친 상대 경로)를 친 그대로 돌려주는데, 그것을 워크트리 뒤에
     // 이으면 없는 자리를 내민다. 친 철자가 뿌리 밑이면 그것을, 아니면 [`counted`] 가 뿌리 밑임을 이미 잰 푼 자리를
@@ -10537,6 +10580,34 @@ mod tests {
         assert_eq!(guard_edit(&all, &cfg(), &homed, &root, ".moai/issues.jsonl"), Decision::Pass);
         // 쥔 일과 상관없는 쓰기라면 그 일을 집으라는 길도 댄다(리뷰 moai-9js2.s4s) — 서브에이전트 일꾼의 집기를 함께 쥔 감독이다.
         assert!(why.contains("pick up the work it belongs to"), "딴 일의 쓰기에 길을 안 댄다 — {why}");
+
+        // **git 이 무시하는 루트 파일은 루트에서 고친다**(moai-lw7f.exl, pstack 에서만) — 손이 참이면 지나고, 막을 것이
+        // 확실해진 자리에서만 묻는다. 손은 main 의 뿌리와 푼 자리를 받는다.
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<PathBuf>::new()));
+        let seen = asked.clone();
+        let ignoring = Away {
+            ignored: Ignored::asked(move |main, path| {
+                seen.lock().unwrap().push(path.to_path_buf());
+                main == abs("/repo") && path.starts_with(abs("/repo/tickets"))
+            }),
+            ..homed.clone()
+        };
+        assert_eq!(guard_edit(&all, &cfg(), &ignoring, &root, "tickets/n.md"), Decision::Pass);
+        let shell = guard_writes(&all, &cfg(), &ignoring, &root, &root, "cp a.txt tickets/y.md");
+        assert_eq!(shell, Decision::Pass, "껍데기의 무시 파일 쓰기를 막았다");
+        // 손이 거짓이면(추적되는 파일, default 규칙) 지금 글 그대로 막는다.
+        let tracked = denied(&guard_edit(&all, &cfg(), &ignoring, &root, "src/store.rs")).to_string();
+        assert_eq!(tracked, why, "손이 거짓인데 거절문이 달라졌다");
+        // 막지 않을 쓰기(워크트리 안, 트래커)에서는 손을 안 부른다 — 지나가는 부름마다 설정·git 을 안 읽는다.
+        asked.lock().unwrap().clear();
+        assert_eq!(guard_edit(&all, &cfg(), &ignoring, &root, "/repo/.worktrees/t-e/tickets/n.md"), Decision::Pass);
+        assert_eq!(guard_edit(&all, &cfg(), &ignoring, &root, ".moai/issues.jsonl"), Decision::Pass);
+        assert!(asked.lock().unwrap().is_empty(), "막지 않을 쓰기에서 무시 판정을 물었다");
+        // 아무것도 안 쥐었으면 무시 파일이라도 "holding nothing" 으로 막는다 — 일에 매여야 한다.
+        let empty: Vec<Issue> = Vec::new();
+        let nothing = guard_edit(&empty, &cfg(), &ignoring, &root, "tickets/n.md");
+        assert!(denied(&nothing).contains("holding nothing"), "{nothing:?}");
+        assert!(asked.lock().unwrap().is_empty(), "빈손 거절이 무시 판정을 물었다");
 
         // **자리가 `/` 로 끝나도 겹치지 않는다**(리뷰 moai-9js2.s4s) — 꼭대기 뿌리의 자리는 `join("")` 이 끝에 가름선을
         // 더한 철자로 올 수 있다. 글자로 잇던 판은 `…/t-e//src/store.rs` 를 냈다.

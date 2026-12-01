@@ -594,8 +594,19 @@ moai add --from - <<'PLAN'
 # Epic title
 - [p1] first issue #enhancement
 - [p2] second issue
+  after: 1
 PLAN
 ```
+
+An `after:` line right under an issue names what blocks it — the number of an issue in
+the same epic (1 is the first) or an existing id, separated by commas. It becomes
+`blocked_by`, the same as `moai link`; leave it out when nothing waits.
+
+**Read the split rule first.** `moai split --json` names the rule the person or the
+repository chose. `default` is what this fork describes. Under `pstack`, split as
+`references/split-pstack.md` beside this file says — one issue is one pull request, in
+landing order, with `after:` lines for the dependency graph. Asking once, the milestone
+and the deadline below stand under either rule.
 
 **A running milestone is the person's to fill.** When one is running, ask in the same
 breath as the plan whether this bundle belongs in it, and attach it only on a yes —
@@ -625,6 +636,33 @@ stdin, and only `--from <file>` reads a file. `--body -` and `--from -` cannot b
 read stdin, so either put the plan in a file and stream the body —
 `moai add --from plan.md --body -` — or keep the plan on stdin and pass the body as
 text — `moai add --from - --body '<text>'`."#;
+
+/// pstack 규칙의 감독 바퀴(moai-bpz4.e4d) — 감독 스킬 곁의 `references/supervise-pstack.md`. 기본 바퀴는 그대로 서고, 이
+/// 글은 걸음마다 달라지는 것만 적는다. 감독 본문의 "One round" 머리 한 단락이 `moai split --json` 을 읽고 이리 보낸다.
+///
+/// 글은 `src/pstack/guide/supervise.md` 에 있다 — `guide.rs` 밖이라 pstack 글을 고치는 일이 이 파일의 다른 자리와 안 부딪힌다.
+pub fn supervise_pstack() -> String {
+    include_str!("pstack/guide/supervise.md").to_string()
+}
+
+/// pstack 규칙의 일꾼 걸음(moai-bpz4.e4d) — 감독 스킬 곁의 `references/worker-pstack.md`. 감독의 메시지가 이 파일을 걸음
+/// 파일로 댄다. `references/worker.md` 의 규칙은 그대로 서고, 이 파일은 PR 하나를 끝까지 지는 걸음만 바꿔 적는다.
+///
+/// 글은 `src/pstack/guide/worker.md` 에 있다 — `guide.rs` 밖이라 pstack 글을 고치는 일이 이 파일의 다른 자리와 안 부딪힌다.
+pub fn worker_pstack() -> String {
+    include_str!("pstack/guide/worker.md").to_string()
+}
+
+/// pstack 규칙의 계획 글(moai-bpz4.zuh) — `moai` 스킬 곁의 `references/split-pstack.md`. `[split] rule = "pstack"` 일 때만
+/// 읽힌다: 갈래 3([`FORKS`])과 `/moai-plan` 이 이 파일로 보낸다. 기본 규칙의 글은 그대로다.
+///
+/// Lauren Tan 의 pstack(Cursor `pstack` 플러그인의 multi-phase plan·sequence-verifiable-units)을 moai 의 낱말로 옮겼다 —
+/// 계획 파일 대신 에픽과 멤버, 의존 그래프 대신 `after:` 줄(`blocked_by`), 체크박스 대신 멤버 본문의 검증 절.
+///
+/// 글은 `src/pstack/guide/split.md` 에 있다 — `guide.rs` 밖이라 pstack 글을 고치는 일이 이 파일의 다른 자리와 안 부딪힌다.
+pub fn split_pstack() -> String {
+    include_str!("pstack/guide/split.md").to_string()
+}
 
 /// 에이전트가 이슈에 적는 글의 모양(moai-j8aq). **권고다** — 어겨도 아무것도 막히지 않는다.
 /// 훅이 이것을 검사하지 않는 것은 결정이다(사용자, moai-mthy): 글 스타일 검사는 린트이고,
@@ -697,7 +735,7 @@ fn plan_core() -> String {
 
 fn plan_brief_draft() -> String {
     format!(
-        r#"Draft a plan from the interview record at <interview path> and the repository at <root>. Writing: <writing>. Work only in <plan dir>, the absolute task directory supplied by the caller; do not write to the tracker or change repository files.
+        r#"Draft a plan from the interview record at <interview path> and the repository at <root>. Writing: <writing>. Split: <split>. Under `pstack`, read <split reference> first and shape the plan by it: one member is one pull request, members in landing order, `after:` lines under a member for the dependency graph, and each body with the sections it names. Work only in <plan dir>, the absolute task directory supplied by the caller; do not write to the tracker or change repository files.
 {core}
 Write a plan file, an epic body file and one body file per member under <plan dir>. Preserve the mapping from each plan title to its body file. Return first `Model ran: anthropic/<your real model name>`, then `plan: <absolute file>`, `epic body: <absolute file>`, and for each member `<title> <low|medium|high> — <reason>; body: <absolute file>`. Return each unresolved decision as `gap: <what>`; do not ask the user.
 {rubric}"#,
@@ -1637,7 +1675,8 @@ Follow the repository's moai instructions — the moai block in `AGENTS.md`. Whe
 block is loaded, `moai init --print` prints it without writing anything; follow it.
 Search the manual with `moai wiki search`. Start with `moai status` and use `moai ready`
 to find work. For command details, the three forks, writing, hook rules, per-agent verbs,
-and closing steps, read `references/commands.md`.
+and closing steps, read `references/commands.md`. When `moai split --json` says
+`pstack`, split work as `references/split-pstack.md` says.
 "#
     )
 }
@@ -2271,9 +2310,9 @@ description: Plan a request, split an epic, or unfold a backlog with the plannin
 
 The host interviews the person, then a planning subagent drafts a grounded plan. The moai CLI never launches an agent.
 
-1. Read `moai models --json` and `moai writing --json`. Compare the `plan` identifier case-insensitively: a name containing `fable` qualifies; a name containing `opus` qualifies only when `effort_plan` is `xhigh` or `max`. All other names fail. On failure stop before interviewing or creating anything; print one line naming the keys to change (`plan` and, when needed, `effort_plan`), recommending `fable` or `opus` with `effort_plan = "xhigh"`. Identify the source from `written`, then `repo`, else default; the user config overrides repository recommendations. Never substitute a model automatically.
+1. Read `moai models --json`, `moai writing --json` and `moai split --json`. Compare the `plan` identifier case-insensitively: a name containing `fable` qualifies; a name containing `opus` qualifies only when `effort_plan` is `xhigh` or `max`. All other names fail. On failure stop before interviewing or creating anything; print one line naming the keys to change (`plan` and, when needed, `effort_plan`), recommending `fable` or `opus` with `effort_plan = "xhigh"`. Identify the source from `written`, then `repo`, else default; the user config overrides repository recommendations. Never substitute a model automatically. Under the `pstack` split rule, `moai models --json` gives pstack's roles instead: take the `judgment-prose` role's `model` and `effort` as `<plan>` and `<effort_plan>`, and skip this check, which pstack does not have.
 2. Inspect the repository, tracker and wiki for what can be learned without asking. Use `AskUserQuestion` to complete the interview: goal and done state, scope and exclusions, acceptance, protected areas and settled design, milestone (including explicit consent to join a running release or a new version), deadline and start, priority, review focus and risks. Ask follow-ups until decisions are settled. Never invent a start or deadline. No answer means no deadline.
-3. Create a unique task directory with `mktemp -d "<scratchpad>/plan.XXXXXXXX"` before an epic exists. Save the interview, including the person's answers verbatim, as `<plan dir>/interview.md`. Pass the absolute plan directory and interview path, root and `Writing:` detail to the subagent. Keep all drafts and combined bodies there, even after an epic is created; do not reuse the directory for another plan. Call `Agent(subagent_type: "general-purpose", model: <plan>, effort: <effort_plan>, description: "draft plan", prompt: <draft brief>)` with this brief. If `Agent` refuses the `plan` name (it takes only the names it can raise a subagent on), stop and tell the person which key to change, as in 1 — never substitute another model:
+3. Create a unique task directory with `mktemp -d "<scratchpad>/plan.XXXXXXXX"` before an epic exists. Save the interview, including the person's answers verbatim, as `<plan dir>/interview.md`. Pass the absolute plan directory and interview path, root, `Writing:` detail and `Split:` rule to the subagent; under `pstack` also pass the absolute path of the `moai` skill's `references/split-pstack.md` (beside this skill's directory, `../moai/references/split-pstack.md`). Keep all drafts and combined bodies there, even after an epic is created; do not reuse the directory for another plan. Call `Agent(subagent_type: "general-purpose", model: <plan>, effort: <effort_plan>, description: "draft plan", prompt: <draft brief>)` with this brief. If `Agent` refuses the `plan` name (it takes only the names it can raise a subagent on), stop and tell the person which key to change, as in 1 (under `pstack`, `judgment-prose` in `[pstack.models]`) — never substitute another model:
 
 {brief}
 
@@ -2801,6 +2840,9 @@ it is the release its epic stands under (`moai show <epic>`). **The worker does 
 read either again** — asked inside a worktree, git answers with that worktree's own branch.
 
 ## One round
+
+**Split rule.** Read `moai split --json` each round. Under `pstack` the unit is one member
+issue, not an epic: follow `references/supervise-pstack.md` beside this file.
 
 **0. Reclaim first — work that lost its place.** When a session dies the row it picked
 up stays `in_progress` and nobody carries it on. Look at this before picking new backlog.
@@ -6964,6 +7006,21 @@ mod tests {
             recover().starts_with(&format!("---\nname: {recover_skill}\ndescription: ")),
             "되살리기 스킬의 머리가 없다"
         );
+        // pstack 진입 스킬(moai-usre.svc)은 사람이 칠 때만 돈다 — 머리가 `disable-model-invocation` 을 세워야 발동어가 세션마다
+        // 실리지 않는다. 원문 라우터(`poteto-mode`)와 같다.
+        let entry = crate::skill::skills().into_iter().find(|s| s.name == crate::skill::ENTRY).expect("진입 스킬");
+        let entry_text = &entry.files[0].1;
+        assert!(
+            entry_text.starts_with(&format!("---\nname: {}\ndescription: ", crate::skill::ENTRY)),
+            "pstack 진입 스킬의 머리가 없다"
+        );
+        assert!(
+            entry_text
+                .split("\n---\n")
+                .next()
+                .is_some_and(|h| h.lines().any(|l| l == "disable-model-invocation: true")),
+            "pstack 진입 스킬이 발동어를 세션마다 싣는다"
+        );
         // 일꾼 글은 스킬이 아니라 감독 스킬의 참고 파일이다(moai-obxm) — 머리가 서면 그 글이 메시지 한가운데 YAML 로 선다.
         assert!(worker().starts_with("# Worker steps\n"), "일꾼 글이 제목으로 안 연다");
     }
@@ -7385,6 +7442,184 @@ stop sending outside work while a release runs",
             assert!(supervise.contains(head), "감독이 {head} 를 안 읽는다");
         }
         assert!(worker().contains(RAISE_HEAD), "일꾼이 {RAISE_HEAD} 를 안 낸다");
+    }
+
+    /// **pstack 바퀴와 일꾼 걸음은 기본 걸음 옆에 선다**(moai-bpz4.e4d). 감독 본문(긴 것·짧은 것)이 `moai split --json` 을
+    /// 읽고 바퀴 글로, 바퀴 글이 일꾼 걸음으로 보낸다. 일꾼 걸음이 빌려 쓰는 `worker.md` 의 걸음 번호와 절이 실제로 서야
+    /// 한다 — 거기 번호를 바꾸면 여기가 붉어진다. 기본 일꾼 브리프에는 pstack 이 없다.
+    #[test]
+    fn the_pstack_round_sits_beside_the_default_round() {
+        // 심는 글 그대로를 잰다 — 이 모듈의 `worker()`·`supervise()` 는 줄이기 전 원문이다.
+        for text in [super::supervise_full(), super::supervise()] {
+            assert!(text.contains("moai split --json") && text.contains("`references/supervise-pstack.md`"));
+        }
+        let round = supervise_pstack();
+        for must in [
+            "references/worker-pstack.md",
+            "references/split-pstack.md",
+            "Stacked on:",
+            "stackable",
+            "Land bottom-up",
+            "Reviewed by:",
+            // upstream 의 비협상 규칙 — 일꾼에게 가는 메시지의 첫 줄, 글자째(moai-usre.054). 어댑터 줄이 셋째 줄이다.
+            "Read <pstack>/skills/poteto-mode/worker.md before anything else.",
+            "Read <pstack>/docs/harness/moai.md.",
+            "moai pstack path",
+            "returns to the root on each call",
+            // 단위마다 upstream 짝의 이름.
+            "Autopilot-stack",
+            "Shipping steps 2–4",
+            "Babysit runs under forge `github` only",
+            "`forge`",
+            // 멈춘 unit 은 감독이 쥐고 일하지 않고 "Sent again" 꼴로 보낸다(moai-2x7i) — 쥐면 규칙 1 이 새 줄을 그 에픽에 가둔다.
+            "**Send a stalled unit; do not work it.**",
+            "describes. A unit you hold",
+            "blocks replanning across",
+            // 판정 재사용은 upstream 대로 — 글만 바뀐 head 로 이어 온 판정도 받되, 그 파일이 글뿐인지 본다(moai-tr3o.v5o).
+            "`carried from <head> — wording only: <files>`",
+            "once the parent has a `Verified:` note with `PASS` or `PASS+NOTES`",
+            // 감독은 pstack 에서 git 이 무시하는 루트 파일을 고친다 — 훅 규칙 2 가 그것만 지나게 한다(moai-lw7f.exl).
+            "**A file git ignores is yours to edit in the root.**",
+            // 이어 온 판정은 두 head 가 아니라 두 patch 로 본다 — base 병합·restack 이 사이에 남의 일을 들이고, 들인 뒤의
+            // `<base>...<head>` 는 비어 버린다(리뷰 moai-tr3o.jz7). 노트의 patch id 는 이미 맞으니 "또는" 이 아니라 "더" 본다.
+            "check the carry too: hold the patch at `<head>` against the one that landed, not the two",
+            "`git diff <landing merge>^1 <landing merge>`",
+            "carry a `Verified:` note of its own that was not carried — the head a verifier ran",
+        ] {
+            assert!(round.contains(must), "바퀴 글에 {must} 가 없다");
+        }
+        let steps = worker_pstack();
+        for must in [
+            "Stacked on:",
+            "git patch-id --verbatim",
+            "'Verified: <verdict> <head sha> patch-id <patch id>'",
+            "rebase --onto worktree-<parent>",
+            "-t review --parent <unit>",
+            "Verification: live",
+            "never a draft",
+            // 병합으로 들이는 저장소에서 쌓은 줄이 부모보다 먼저 들면 부모의 검증 안 된 커밋을 싣는다(리뷰).
+            "report `waiting: <parent>` and stop",
+            // 병합 갈래에서 사람의 리뷰를 기다릴 줄이 리뷰 없이 들던 자리(연습에서 드러났다).
+            "report `waiting: review`",
+            "**Sent again.**",
+            // 연습의 고침 다섯이 살아 있다: 쌓을 줄은 적힌 막음 하나(608bf672), 부모 검증 뒤에 보낸다(e2fc6916),
+            // 다시 받은 줄의 재개 걸음(c134bc24), 검증자의 실명(32e7aca1).
+            "the first line Model ran: anthropic/<your real model name>",
+            "go on from step 6",
+            // 다시 받은 일꾼은 이어 가기 전에 제 집기를 한 줄로 적는다(moai-2x7i) — 남은 집기는 감독이나 끝난 세션의 것이다.
+            "record your own pick on a line of its own, never after `&&`",
+            "moai -C \"<root>\" mv <unit> <its column> --from <its column>",
+            "moves nothing",
+            "hook rule 5 refuses it",
+            "`moai -C \"<root>\" show <parent>`",
+            // 라우팅과 forge(moai-usre.054) — 플레이북을 고르고 `Playbook:` 노트에 옮기며, 착지는 forge 로 가른다.
+            "Read <pstack>/skills/poteto-mode/worker.md before anything else.",
+            "Playbooks list",
+            "moai pstack show <title in kebab case>",
+            "Playbook: <title>",
+            "- [ ] <step>",
+            "figure-it-out",
+            "Bug fix 5",
+            "split --json",
+            "**`github`**",
+            "**`local`**",
+            "gh pr view <pr> --json state,mergedAt,baseRefName",
+            "`Refs: <id>` trailer",
+            // 판정은 patch 를 덮는다 — 글만 바뀌면 검증자 없이 잇고, 그 밖은 새 head 에 검증자 하나(Shipping 3·Autopilot-full 4,
+            // moai-tr3o.v5o). argus3 에서 주석 한 줄 고침에 셋째 검증자가 들어, 일꾼이 틀린 주석을 알고도 남겼다.
+            "**Carrying a verdict**",
+            "carried from <verified head sha> — wording only: <files>",
+            "new verifier at the new head (5) before the unit lands",
+            // 판정을 잇는 쪽도 두 patch 를 견주고, 고리를 이을 때는 검증자가 돈 head 를 댄다. FAIL 은 잇지 않는다(리뷰 moai-tr3o.jz7).
+            "Hold the two patches, not the two",
+            "head a verifier ran, never one a verdict was carried to",
+            "Only `PASS` and `PASS+NOTES` carry; a `FAIL` gets a new verifier for its fix (5).",
+            // 검증자의 부모 쪽은 `<branch>` 끝이 아니라 head 의 patch 가 선 merge-base 다 — 그새 base 가 움직였으면 남의 일이 섞인다.
+            "merge-base <branch> HEAD` — not the tip of `<branch>`",
+            // 검증자도 어댑터를 읽는다 — control 스킬의 자리·tmux 규칙·`Skipped in moai:` 가 거기 있다.
+            "Read <pstack>/docs/harness/moai.md.",
+            // upstream Autopilot-full 4 는 PR 이 틀리게 만든 문서 한 줄도 막는다 — 4 에서 찾게 하고 막지 못하게 두던 판(리뷰).
+            "a bug a user would hit, or a doc line it made wrong. A problem the parent",
+            "'model: anthropic/<model it ran> (<effort> — pstack verifier)'",
+            // 검증자는 upstream 대로 `swarm workers` 의 모델이다 — `[pstack.models]` 의 `swarm-workers`(moai-x3nq).
+            "on the `swarm-workers` role's `model` and `effort`",
+            // 검증자는 upstream Shipping 1 의 것 — head 에서 사용자처럼 돌리고 코드를 안 쓴다(moai-tr3o.kz5). 기본 흐름의
+            // 리뷰 브리프(`/code-review --fix`)를 빌려 쓰던 판은 검증자가 고침을 남기고 live 를 안 돌렸다.
+            "You did not write it: change no file, commit nothing",
+            "through the live scenario and its pass predicate",
+            "the verifier writes no code",
+            // 리뷰(moai-tr3o.jz7) 뒤 결정: 찍는 글은 동작이다, 부모 쪽 worktree 는 /tmp 밖, 판정은 PASS·PASS+NOTES 만 선다.
+            "text the program prints is behavior, not wording",
+            "\"<root>/.worktrees/<unit>-parent\" <parent sha>",
+            "has no `Verified:` note with `PASS` or `PASS+NOTES`",
+            // 제목의 id 는 moai 가 더한 것이라 저장소의 꼴에 진다 — 그때는 `Refs:` 줄이 잇는다. worktree 에 base 를 받는
+            // 병합도 제목을 준다: git 의 기본 제목이 가지 이름째 id 를 싣는다(argus3, moai-tr3o.mtx).
+            "own subject form, and then a `Refs: <unit>` trailer carries it",
+            "merge <base branch> -m \"<subject>\"",
+            "`merge: take in <base branch> (<unit>)`",
+        ] {
+            assert!(steps.contains(must), "일꾼 걸음에 {must} 가 없다");
+        }
+        let worker = super::worker();
+        for (cited, mark) in [
+            ("4-1", "\n4-1. "),
+            ("4-2", "\n4-2. "),
+            ("4-3", "\n4-3. "),
+            ("step 8", "\n8. "),
+            ("step 9", "\n9. "),
+            // 검증자의 글을 리뷰 이슈에 남기는 꼴(파일에서 `-b -`, 64KB 넘으면 줄임)은 기본 일꾼의 10 을 댄다.
+            ("step 10", "\n10. "),
+            ("9-1", "\n9-1. "),
+            ("(11)", "\n11. "),
+            ("(12)", "\n12. "),
+            ("\"Stay in the root\"", "## Stay in the root"),
+        ] {
+            assert!(steps.contains(cited), "일꾼 걸음이 {cited} 를 안 댄다");
+            assert!(worker.contains(mark), "worker.md 에 {mark:?} 가 없다 — 일꾼 걸음이 없는 자리를 가리킨다");
+        }
+        assert!(!worker.contains("pstack"), "기본 일꾼 브리프가 바뀌었다");
+        assert!(
+            !steps.contains("The review brief"),
+            "pstack 검증자가 기본 리뷰 브리프(`/code-review --fix`)로 돌아갔다"
+        );
+        // `gh repo view` 짐작은 걷혔다 — 착지는 forge 값으로만 가른다.
+        assert!(!steps.contains("When the repository lands work through pull requests"), "gh repo view 짐작이 남았다");
+        assert!(steps.contains("Never guess it from `gh repo view`"));
+    }
+
+    /// **pstack 계획 글은 기본 갈래 옆에 선다**(moai-bpz4.zuh). 갈래 3·`/moai-plan`·`moai` 스킬이 `moai split --json` 을
+    /// 읽고 그 파일로 보내며, 그 파일의 예시 계획은 `add --from` 이 실제로 읽는 꼴이다. AGENTS 블록은 안 바뀐다 — 바꾸면
+    /// 업데이트 뒤 모든 저장소의 `moai init --check` 가 낡았다고 한다.
+    #[test]
+    fn the_pstack_split_sits_beside_the_default_fork() {
+        let pointer = "references/split-pstack.md";
+        assert!(FORKS.contains("moai split --json") && FORKS.contains(pointer), "갈래 3 이 규칙을 안 읽는다");
+        assert!(skill().contains(pointer));
+        assert!(plan().contains("moai split --json") && plan().contains("../moai/references/split-pstack.md"));
+        assert!(plan_brief_draft().contains("Split: <split>") && plan_brief_draft().contains("<split reference>"));
+        assert!(!agents().contains("pstack") && !agents().contains("moai split"), "AGENTS 블록이 바뀌었다");
+        let text = split_pstack();
+        for must in ["after:", "stackable", "landing order", "- [ ] unit", "- [ ] live", "- [ ] perf", "Review-gated"] {
+            assert!(text.contains(must), "pstack 글에 {must} 가 없다");
+        }
+        // 절차는 upstream 의 Multi-phase plan 이다(moai-usre.0n0) — 글은 원문을 가리키고 걸음 번호를 단다. 옮겨 적지 않는다.
+        for must in [
+            "playbooks/multi-phase-plan.md",
+            "moai pstack path",
+            "moai pstack show multi-phase-plan",
+            "Multi-phase plan steps 1 and 2",
+            "Multi-phase plan step 3",
+            "Multi-phase plan step 5 and Reply",
+        ] {
+            assert!(text.contains(must), "pstack 글이 원문을 가리키지 않는다: {must} 가 없다");
+        }
+        // 예시 계획 — `plan.md` 뒤의 울타리 안 글을 계획으로 읽는다.
+        let after_name = &text[text.find("with `plan.md`:").expect("예시 계획이 없다")..];
+        let open = after_name.find("```\n").unwrap() + 4;
+        let close = open + after_name[open..].find("```").unwrap();
+        let drafts = crate::draft::parse_as(&after_name[open..close], crate::draft::Shape::Plan, crate::i18n::Lang::En)
+            .expect("예시 계획이 안 읽힌다");
+        assert!(drafts.iter().any(|d| !d.after.is_empty()), "예시 계획에 의존이 없다");
     }
 
     #[test]

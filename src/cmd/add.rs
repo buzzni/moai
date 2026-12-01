@@ -2,7 +2,7 @@
 
 use super::{Ctx, Fail, R};
 use crate::cli::AddArgs;
-use crate::draft::{self, Draft};
+use crate::draft::{self, After, Draft};
 use crate::model::{self, Actor, Issue, JournalEntry, Kind, Status};
 use crate::store::{self, Repo, taken_ids};
 use crate::style::{self, paint};
@@ -704,12 +704,15 @@ fn bulk(
         // 연습은 락을 안 쥐고 읽는다 — 진짜는 락 안에서 다시 잰다. 마일스톤도 기한도 없으면 읽지도 않는다 — 그
         // 계획의 위계는 계획 안에서 끝난다([`check_plan_rows`]).
         let dated = due.is_some() || start.is_some() || drafts.iter().any(|d| d.due.is_some() || d.start.is_some());
-        let load = match milestone.is_some() || dated {
+        // `after:` 가 이미 선 줄을 가리키면 그 줄이 있는가를 진짜와 같은 자로 재야 한다(moai-bpz4.87g).
+        let named = named_blockers(&drafts);
+        let load = match milestone.is_some() || dated || !named.is_empty() {
             true => Some(repo.read()?),
             false => None,
         };
         let issues = load.as_ref().map_or(&[][..], |l| l.issues.as_slice());
-        check_plan_rows(issues, &repo.config, &drafts, None, rooted, ctx.lang())?;
+        let archived = super::archived_for(&repo.root, issues, &named)?;
+        check_plan_rows(issues, &archived, &repo.config, &drafts, None, rooted, ctx.lang())?;
         let known = is_milestone(issues, milestone);
         if ctx.json {
             say_no_such_milestone(milestone, known, ctx.lang());
@@ -722,7 +725,7 @@ fn bulk(
         let mut out = vec![paint(style::HEAD, crate::i18n::say(ctx.lang(), "add.will_make"))];
         out.extend(drafts.iter().map(|d| {
             let (start, due) = rooted.dates_for(d, None);
-            line_of(d, None, start, due)
+            line_of(d, None, start, due, &after_as_written(&drafts, d))
         }));
         out.push(String::new());
         out.push(tally(&drafts, ctx.lang()));
@@ -741,7 +744,9 @@ fn bulk(
             // 도장은 락을 쥔 뒤에 뜬다 — 하나짜리 `add` 와 `backlog promote` 와 같은 까닭이다(moai-3hgm.pp2). 기한의
             // `+N` 은 부르는 쪽([`run`])이 락 밖의 시각으로 이미 날로 바꿨다.
             let at = model::now();
-            let (entries, made) = create_drafts(issues, cfg, reserved, &drafts, None, rooted, &who, &by, &at)?;
+            let archived = super::archived_for(&repo.root, issues, &named_blockers(&drafts))?;
+            let (entries, made) =
+                create_drafts(issues, &archived, cfg, reserved, &drafts, None, rooted, &who, &by, &at, ctx.lang())?;
             let ids: Vec<&str> = made.iter().map(|i| i.id.as_str()).collect();
             let read = super::read_of(issues, cfg, &ids, ctx.json);
             let known = is_milestone(issues, stood_on(&made));
@@ -759,7 +764,10 @@ fn bulk(
     }
     let mut out = vec![paint(style::HEAD, crate::i18n::say(ctx.lang(), "add.made"))];
     out.extend(
-        drafts.iter().zip(&made).map(|(d, i)| line_of(d, Some(&i.id), i.starts_on.as_deref(), i.due_on.as_deref())),
+        drafts
+            .iter()
+            .zip(&made)
+            .map(|(d, i)| line_of(d, Some(&i.id), i.starts_on.as_deref(), i.due_on.as_deref(), &i.blocked_by)),
     );
     out.push(String::new());
     out.push(tally(&drafts, ctx.lang()));
@@ -865,8 +873,12 @@ impl<'a> Rooted<'a> {
 /// 풀든 남의 줄에서 물려받든, 여기 닿을 때는 파일에 쓸 모양이어야 한다 —
 /// 화면용 `"이름 (메일)"` 한 줄로 받으면 되가르는 데서 이름 없는 줄의 메일이
 /// 이름 칸으로 넘어간다.
+///
+/// `archived` 는 `after:` 가 이름으로 댄 줄 가운데 아카이브로 간 것이다([`named_blockers`] 를 `cmd::archived_for` 에 건넨 것) —
+/// `moai link` 가 아카이브의 막는 줄을 받는 것(moai-tzzt)과 같은 자다. 대지 않은 계획은 빈 것을 준다.
 pub fn create_drafts(
     issues: &mut Vec<Issue>,
+    archived: &[Issue],
     cfg: &crate::config::Config,
     reserved: &std::collections::BTreeSet<String>,
     drafts: &[Draft],
@@ -875,6 +887,7 @@ pub fn create_drafts(
     who: &(Option<String>, Option<String>),
     by: &Actor,
     at: &str,
+    lang: crate::i18n::Lang,
 ) -> R<(Vec<JournalEntry>, Vec<Issue>)> {
     // **`into` 가 서면 계획에 `#` 줄이 없다**([`draft::Shape::Members`]). 어긴 채로 오면 그 `#` 줄이
     // `into` 의 자식 id 를 받아 에픽이 에픽 밑에 서고, 뿌리가 아니게 되어 마일스톤과 본문을 잃는다 —
@@ -901,14 +914,12 @@ pub fn create_drafts(
     // **본문은 첫 뿌리가 가져간다** — 아래에서 `take` 하므로 둘째 뿌리부터는 빈손이다.
     let mut body = rooted.body;
 
+    // **id 를 먼저 다 짓는다**(moai-bpz4.87g) — `after:` 는 뒤에 선 이슈도 가리킬 수 있어, 줄을 빚을 때 그 id 가
+    // 이미 있어야 한다. 짓는 차례와 씨앗은 그대로라 같은 계획은 같은 id 를 받는다.
     for (n, d) in drafts.iter().enumerate() {
         // 이 초안이 들 에픽 — 초안이 가리킨 `#` 줄(차례 번호를 방금 만든 id 로 바꾼다)이거나,
-        // 이미 선 에픽(`into`, `Shape::Members`)이다. 닫힌 이름을 `at` 으로 두면 시각을 담은
-        // 인자 `at` 을 가려, 같은 줄에서 같은 이름이 두 가지를 뜻한다.
+        // 이미 선 에픽(`into`, `Shape::Members`)이다.
         let under: Option<&str> = d.epic.map(|nth| ids[nth].as_str()).or(into);
-        // **판정은 빌린 자리에서 낸다** — `under` 는 `ids` 를 빌리고 그 빌림은 아래 `ids.push`
-        // 에서 끝나므로, 뿌리인가를 여기서 내어 들고 간다. 베끼지 않는 까닭이기도 하다.
-        let root = under.is_none();
         let seed = crate::id::seed(&format!("{n}{}", d.title));
         // **멤버는 에픽의 자식 id 를 받는다**(moai-s8go, 2026-09-23 사용자 결정) — 과제든
         // 리뷰든 한 주제이기 때문이다. 만드는 자는 이미 있었고(`id::generate_child`), 계획을
@@ -919,9 +930,39 @@ pub fn create_drafts(
             None => crate::id::generate(&cfg.prefix, &taken, &seed),
         };
         taken.insert(id.clone());
-        ids.push(id.clone());
+        ids.push(id);
+    }
+    // `after:` 가 가리킨 이미 선 줄은 **이 쓰기 전에** 잰다 — `moai link` 와 같은 자다. 없는 줄은 끊긴 참조를
+    // 새로 짓는 것이고, 담아 둔 생각은 `done` 에 안 닿아 막힌 줄이 영영 안 풀린다. 아카이브로 간 줄은 있는 줄이다.
+    let named = !named_blockers(drafts).is_empty();
+    for d in drafts {
+        for a in &d.after {
+            let After::Id(x) = a else { continue };
+            let Some(blocker) = issues.iter().chain(archived).find(|i| &i.id == x) else {
+                return Err(Fail::not_found(x, lang));
+            };
+            if crate::report::is_backlog(blocker) {
+                return Err(super::link::backlog_blocker(x, lang));
+            }
+        }
+    }
+
+    for (n, d) in drafts.iter().enumerate() {
+        // 닫힌 이름을 `at` 으로 두면 시각을 담은 인자 `at` 을 가려, 같은 줄에서 같은 이름이 두 가지를 뜻한다.
+        let under: Option<&str> = d.epic.map(|nth| ids[nth].as_str()).or(into);
+        let root = under.is_none();
+        let id = ids[n].clone();
 
         let mut issue = Issue::new(id, d.title.clone(), d.kind, Status::new(cfg.first_status()), at);
+        // 막음은 막히는 쪽에 적는다(`cmd::link`) — 계획 안의 이슈는 방금 지은 id 로, 이미 선 줄은 적힌 id 로.
+        issue.blocked_by = d
+            .after
+            .iter()
+            .map(|a| match a {
+                After::Draft(k) => ids[*k].clone(),
+                After::Id(x) => x.clone(),
+            })
+            .collect();
         issue.priority = d.priority;
         issue.tags = d.tags.clone();
         // 줄 끝의 `@날짜`(moai-ghkp.u1w), 없으면 뿌리가 받는 기한·시작 — 고르는 자는 [`Rooted::dates_for`] 하나다.
@@ -960,7 +1001,42 @@ pub fn create_drafts(
         entries.push(entry);
         made.push(issue);
     }
+    // **이미 선 줄에 거는 막음은 고리도 잰다**(moai-bpz4 리뷰) — `moai link` 와 같은 자([`crate::report::creates_cycle`])다.
+    // 새 줄이 든 묶음(`-e` 의 에픽, `--milestone`·데려간 마일스톤)이나 그 묶음을 기다리는 줄에 막히면 묶음은 멤버를,
+    // 멤버는 막음을 기다려 둘 다 영영 안 끝난다. 줄을 다 밀어 넣은 뒤에 잰다 — 새 줄의 소속은 id 와 뿌리의 마일스톤에서
+    // 읽혀 그 전에는 지도에 없다. 거절이 쓰기를 통째로 물리므로 방금 뽑은 id 는 말에 싣지 않고 제목으로 가리킨다.
+    if named {
+        let context: std::borrow::Cow<[Issue]> = match archived.is_empty() {
+            true => std::borrow::Cow::Borrowed(issues.as_slice()),
+            false => std::borrow::Cow::Owned(issues.iter().chain(archived).cloned().collect()),
+        };
+        for (d, i) in drafts.iter().zip(&made) {
+            for a in &d.after {
+                let After::Id(x) = a else { continue };
+                if crate::report::creates_cycle(&context, x, &i.id) {
+                    let target = crate::i18n::fill(
+                        crate::i18n::say(lang, "invalid.unwritten"),
+                        &[("title", &crate::model::fit_title(&d.title))],
+                    );
+                    return Err(super::link::loop_refusal(x, &target, lang));
+                }
+            }
+        }
+    }
     Ok((entries, made))
+}
+
+/// 계획의 `after:` 가 이름으로 댄 이미 선 줄 — 아카이브까지 읽을지를 고르는 데(`cmd::archived_for`) 건넨다. 비면 아무도 안
+/// 읽는다.
+pub fn named_blockers(drafts: &[Draft]) -> Vec<&str> {
+    drafts
+        .iter()
+        .flat_map(|d| d.after.iter())
+        .filter_map(|a| match a {
+            After::Id(x) => Some(x.as_str()),
+            After::Draft(_) => None,
+        })
+        .collect()
 }
 
 /// 계획의 한 줄을 그린다 — `start`·`due` 는 그 줄이 받을 날([`Rooted::dates_for`], 만든 뒤면 그 줄의 것)이다.
@@ -968,7 +1044,7 @@ pub fn create_drafts(
 /// **날짜도 그린다**(리뷰) — 연습은 사람이 "좋다" 하는 자리인데 `@날짜` 는 제목에서 떼어져 화면 어디에도 없었다.
 /// 날짜 오타(`@2026-01-20` 를 바란 `@2026-10-20`)를 보고 고칠 자리가 여기다. 꼴은 계획이 받는 그대로다
 /// ([`crate::draft::at_form`]).
-pub fn line_of(d: &Draft, id: Option<&str>, start: Option<&str>, due: Option<&str>) -> String {
+pub fn line_of(d: &Draft, id: Option<&str>, start: Option<&str>, due: Option<&str>, after: &[String]) -> String {
     let head = match id {
         Some(id) => paint(style::ID, id),
         None => String::new(),
@@ -989,7 +1065,28 @@ pub fn line_of(d: &Draft, id: Option<&str>, start: Option<&str>, due: Option<&st
     let due = crate::draft::at_form(start, due)
         .map(|d| format!("   {}", paint(style::DIM, &format!("@{d}"))))
         .unwrap_or_default();
-    format!("{indent}{head}  {mark}  {}{tags}{due}", d.title).trim_end().to_string()
+    // 막음도 그린다(moai-bpz4.87g) — 연습은 사람이 "좋다" 하는 자리라 의존 그래프가 거기 보여야 한다. 없으면 아무것도
+    // 안 붙어 `after:` 를 안 쓴 계획의 줄은 바이트째 그대로다.
+    let after = match after.is_empty() {
+        true => String::new(),
+        false => format!("   {}", paint(style::DIM, &format!("after: {}", after.join(", ")))),
+    };
+    format!("{indent}{head}  {mark}  {}{tags}{due}{after}", d.title).trim_end().to_string()
+}
+
+/// 연습이 그릴 `after:` 의 낱말 — **적힌 꼴 그대로**다. 계획 안의 이슈는 같은 에픽 안 몇 번째(1부터), 이미 선 줄은
+/// id 다. 아직 id 가 없으니 첨자를 번호로 되돌린다: 사람이 적은 그 번호다.
+pub fn after_as_written(drafts: &[Draft], d: &Draft) -> Vec<String> {
+    d.after
+        .iter()
+        .map(|a| match a {
+            After::Draft(k) => {
+                let nth = drafts[..=*k].iter().filter(|x| x.kind == Kind::Issue && x.epic == drafts[*k].epic).count();
+                nth.to_string()
+            }
+            After::Id(x) => x.clone(),
+        })
+        .collect()
 }
 
 /// `--due`·`--start` 가 **어느 에픽에도 안 섰으면** 한 줄씩 댄다(리뷰) — `#` 줄마다 제 `@날짜` 가 있으면 그것이 이겨
@@ -1089,9 +1186,10 @@ pub fn check_plan(drafts: &[Draft], rooted: Rooted<'_>, lang: crate::i18n::Lang)
 /// 가리키는 말도 같다: 거절당한 줄과 이 계획이 짓는 조상은 제목으로 댄다(moai-1rkl).
 ///
 /// `issues` 는 연습이 락 없이 읽은 지금 줄이다 — 진짜는 락 안에서 다시 읽고 다시 잰다. 줄을 안 읽은 연습(마일스톤도
-/// 기한도 없는 계획)은 빈 것을 준다: 그 계획의 위계는 계획 안에서 끝난다.
+/// 기한도 없는 계획)은 빈 것을 준다: 그 계획의 위계는 계획 안에서 끝난다. `archived` 는 [`create_drafts`] 의 그것이다.
 pub fn check_plan_rows(
     issues: &[Issue],
+    archived: &[Issue],
     cfg: &crate::config::Config,
     drafts: &[Draft],
     into: Option<&str>,
@@ -1103,6 +1201,7 @@ pub fn check_plan_rows(
     let nobody = Actor { name: String::new(), email: String::new() };
     let (_, made) = create_drafts(
         &mut rows,
+        archived,
         cfg,
         &Default::default(),
         drafts,
@@ -1111,6 +1210,7 @@ pub fn check_plan_rows(
         &(None, None),
         &nobody,
         &model::now(),
+        lang,
     )?;
     let at = |i: &Issue| store::At::Unwritten(crate::model::fit_title(&i.title));
     for i in &made {
@@ -1170,6 +1270,10 @@ pub fn json_rehearsal(
         /// 그 줄이 받을 계획 시작일(moai-xf0p.due) — `due_on` 과 같은 차례로 고르고, **없으면 안 낸다.**
         #[serde(skip_serializing_if = "Option::is_none")]
         starts_on: Option<&'a str>,
+        /// 이 줄을 막을 것(moai-bpz4.87g) — 계획 안의 이슈는 `epic` 과 같은 어휘로 `drafts` 의 첨자(수), 이미 선 줄은
+        /// id(글)다. **없으면 안 낸다.**
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        after: Vec<serde_json::Value>,
     }
     #[derive(serde::Serialize)]
     struct Out<'a> {
@@ -1211,6 +1315,14 @@ pub fn json_rehearsal(
                     epic: d.epic,
                     due_on,
                     starts_on,
+                    after: d
+                        .after
+                        .iter()
+                        .map(|a| match a {
+                            After::Draft(k) => serde_json::json!(k),
+                            After::Id(x) => serde_json::json!(x),
+                        })
+                        .collect(),
                 }
             })
             .collect(),

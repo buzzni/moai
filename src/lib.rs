@@ -34,6 +34,7 @@ pub mod model;
 pub mod nav;
 mod path;
 mod projects;
+mod pstack;
 mod pulse;
 pub mod query;
 pub mod read_marks;

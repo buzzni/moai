@@ -4359,6 +4359,87 @@ fn mv_moves_and_journals() {
     );
 }
 
+/// **pstack 규칙에서 unit 을 집으면 `Playbook:` 노트를 남기라고 stderr 에 한 줄을 알린다**(moai-vmbd). 이 쓰기가 시작
+/// 칸으로 옮긴 이슈 줄에만 선다 — 이미 그 칸이던 줄·묶음·`--json` 에는 없다. 노트가 있는지는 안 본다(저널을 읽지
+/// 않는다). **1원칙: 기본 규칙의 `mv` 는 stdout·stderr·`--json` 이 바이트째 그대로다** — pstack 이어도 stdout 과
+/// `--json` 은 그대로고 stderr 에 그 한 줄만 는다.
+#[test]
+fn mv_under_pstack_asks_for_a_playbook_note_and_nowhere_else() {
+    // 한 저장소를 지어 `mv` 한 번의 (stdout, stderr) 를 id 를 가린 채 돌려준다.
+    let run = |name: &str, user: Option<&str>, kind: &str, args: &[&str]| -> (String, String, String) {
+        let s = init(name);
+        let cfg = s.path().join("user.toml");
+        std::fs::write(&cfg, user.unwrap_or("")).unwrap();
+        let id = match kind {
+            "epic" => field(&ok_with(s.path(), &cfg, &["epic", "add", "에픽", "--json"]), "id"),
+            _ => add(s.path(), &["일"]),
+        };
+        if args.contains(&"already") {
+            ok_with(s.path(), &cfg, &["mv", &id, "in_progress"]);
+        }
+        let mut v = vec!["mv", id.as_str(), "in_progress"];
+        v.extend(args.iter().filter(|a| **a != "already"));
+        let out = moai_with(s.path(), &cfg, &v);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let norm = |b: Vec<u8>| String::from_utf8(b).unwrap().replace(&id, "<id>");
+        (norm(out.stdout), norm(out.stderr), id)
+    };
+    let pstack = Some("[split]\nrule = \"pstack\"\n");
+    let line = |id: &str| format!("pstack: 플레이북을 골라 노트로 남긴다 — `moai note {id} 'Playbook: <title>'`");
+
+    // 기본 규칙 — 설정이 없는 것과 `default` 가 같고, 줄이 없다.
+    let (plain_out, plain_err, _) = run("vmbd-none", None, "issue", &[]);
+    let (def_out, def_err, _) = run("vmbd-def", Some("[split]\nrule = \"default\"\n"), "issue", &[]);
+    assert_eq!((&plain_out, &plain_err), (&def_out, &def_err));
+    assert!(!plain_err.contains("Playbook") && !plain_out.contains("Playbook"), "{plain_err}{plain_out}");
+    let (_, json_err, _) = run("vmbd-def-json", None, "issue", &["--json"]);
+    assert!(!json_err.contains("Playbook"), "{json_err}");
+
+    // pstack — 시작 칸으로 옮긴 이슈에는 stderr 에 한 줄이 더 서고, stdout 은 기본과 같다.
+    let (out, err, id) = run("vmbd-pstack", pstack, "issue", &[]);
+    assert_eq!(out, plain_out, "pstack 이 stdout 을 바꿨다");
+    assert_eq!(err, format!("{plain_err}{}\n", line("<id>")), "{err} (id {id})");
+
+    // 이미 그 칸이던 줄·묶음·`--json` 에는 없다.
+    let (_, err, _) = run("vmbd-already", pstack, "issue", &["already"]);
+    assert!(!err.contains("Playbook"), "이미 그 칸인 줄에 섰다: {err}");
+    let (_, err, _) = run("vmbd-epic", pstack, "epic", &[]);
+    assert!(!err.contains("Playbook"), "에픽에 섰다: {err}");
+    let (_, err, _) = run("vmbd-json", pstack, "issue", &["--json"]);
+    assert!(!err.contains("Playbook"), "--json 에 사람의 줄이 섰다: {err}");
+
+    // **처음 집을 때만이다**(에픽 끝 리뷰) — 시작 칸 사이의 이동은 집기가 아니다. pstack 일꾼은 착지 앞에
+    // `mv <unit> review --from in_progress` 를, 다시 받으면 `mv <unit> in_progress --from review` 를 친다. 리뷰 이슈도
+    // unit 이 아니다 — 일꾼 5단계가 `mv <review id> in_progress --from todo` 로 집는다.
+    let s = init("vmbd-between");
+    let cfg = s.path().join("user.toml");
+    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n").unwrap();
+    let unit = add(s.path(), &["일"]);
+    ok_with(s.path(), &cfg, &["mv", &unit, "in_progress"]);
+    let review = add(s.path(), &["리뷰", "-t", "review", "--parent", &unit]);
+    for (id, to, from) in
+        [(&unit, "review", "in_progress"), (&unit, "in_progress", "review"), (&review, "in_progress", "todo")]
+    {
+        let out = moai_with(s.path(), &cfg, &["mv", id, to, "--from", from]);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!err.contains("Playbook"), "{id} 를 {from} → {to} 로 옮기는 데 섰다: {err}");
+    }
+
+    // **내미는 줄은 그대로 쳐서 돌아야 한다** — `-C` 와 `--user` 로 집었으면 그 둘을 단다(`mv` 가 남의 줄에 내미는
+    // 넘겨받는 줄과 같은 `head`). pstack 일꾼은 늘 `moai -C "<root>" mv …` 로 집는다.
+    let next = add(s.path(), &["둘째"]);
+    let root = s.path().to_str().unwrap();
+    let out = moai_with(s.path(), &cfg, &["-C", root, "--user", ACTOR, "mv", &next, "in_progress"]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let err = String::from_utf8_lossy(&out.stderr);
+    let said = err.lines().find(|l| l.contains("Playbook")).unwrap_or_else(|| panic!("줄이 없다: {err}"));
+    assert!(
+        said.contains("moai -C ") && said.contains(" --user ") && said.contains(&format!(" note {next} ")),
+        "{said}"
+    );
+}
+
 /// **되감기를 막지 않는다.** 막으면 그게 게이트고, 이전 시도가 그것으로 죽었다.
 #[test]
 fn mv_backwards_is_allowed() {
@@ -9852,6 +9933,8 @@ const JSON_SWEEP: &[&str] = &[
     "watch",
     "supervise",
     "writing",
+    "split",
+    "pstack",
     "init",
     // 저장소의 설정을 기본값을 채워 읽는다(moai-wk7i.qtq).
     "config",
@@ -10676,6 +10759,8 @@ fn every_command_still_speaks_json() {
         vec!["ctl", "ls", "--json"],
         vec!["daemon", "status", "--json"],
         vec!["writing", "--json"],
+        vec!["split", "--json"],
+        vec!["pstack", "--json"],
         vec!["status", "--json"],
         vec!["ready", "--json"],
         vec!["prime", "--json"],
@@ -19598,6 +19683,60 @@ fn a_root_session_holding_worktree_work_is_sent_to_the_worktree() {
     assert!(there.trim().is_empty(), "워크트리 안의 쓰기를 막았다\n{there}");
     // 아무것도 안 쥔 세션은 전처럼 빈손으로 막힌다 — 그 멤버는 옆 워크트리의 일이다.
     assert!(refusal(&at("c", "Edit", edit(&main.join("src/x.rs")))).contains("holding nothing"));
+}
+
+/// **pstack 에서는 git 이 무시하는 루트 파일을 루트에서 고친다**(moai-lw7f.exl, 2026-12-01 사용자 결정 "pstack 에서만").
+/// 무시되는 파일은 워크트리에 없고 병합으로도 안 오니, 규칙 2 가 워크트리로 돌리면 고칠 길이 없었다 — argus3 의 감독이
+/// 서브에이전트 일꾼이 unit 을 쥔 내내 `.gitignore` 된 `CLAUDE.md` 를 못 고쳤다. default 규칙은 바이트째 그대로 막는다.
+#[test]
+fn under_pstack_an_ignored_root_file_is_written_in_the_root() {
+    let s = Scratch::new("hookignored");
+    let main = s.path().join("main");
+    std::fs::create_dir_all(main.join("src")).unwrap();
+    git(&main, &["init", "-q"]);
+    ok(&main, &["init", "argos"]);
+    let epic = field(&ok(&main, &["epic", "add", "에픽", "--json"]), "id");
+    let mine = field(&ok(&main, &["add", "내가 할 멤버", "-e", &epic, "--json"]), "id");
+    std::fs::write(main.join("src/x.rs"), "").unwrap();
+    std::fs::write(main.join("a.txt"), "").unwrap();
+    std::fs::write(main.join(".gitignore"), "notes.md\ntickets/\n").unwrap();
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "세운다"]);
+    let at = |session: &str, name: &str, input: String| {
+        let input = format!(
+            "{{\"session_id\":\"{session}\",\"cwd\":{},\"tool_name\":\"{name}\",\"tool_input\":{input}}}",
+            json_str(&main.display().to_string())
+        );
+        String::from_utf8(hook_in(&s, &main, "pre-tool-use", &input).stdout).unwrap()
+    };
+    let bash = |c: &str| format!("{{\"command\":{}}}", json_str(c));
+    let edit = |p: &Path| format!("{{\"file_path\":{}}}", json_str(&p.display().to_string()));
+    let write = |p: &Path| format!("{{\"file_path\":{},\"content\":\"x\"}}", json_str(&p.display().to_string()));
+    assert!(at("a", "Bash", bash(&format!("moai mv {mine} in_progress --from todo"))).trim().is_empty());
+    ok(&main, &["mv", &mine, "in_progress", "--from", "todo"]);
+    git(&main, &["worktree", "add", "-q", &format!(".worktrees/{epic}"), "-b", &format!("worktree-{epic}")]);
+
+    // default 규칙 — 무시 파일도 지금처럼 워크트리로 돌린다. 거절문은 추적 파일의 것과 같은 꼴이다.
+    let default = refusal(&at("a", "Edit", edit(&main.join("notes.md"))));
+    assert!(default.contains("worktree stands at"), "default 에서 무시 파일 쓰기를 넘겼다\n{default}");
+
+    // pstack 규칙 — 무시 파일은 Edit·Write·껍데기 모두 지난다.
+    let cfg = s.path().join("hookcfg");
+    std::fs::create_dir_all(&cfg).unwrap();
+    std::fs::write(cfg.join("config.toml"), "[split]\nrule = \"pstack\"\n").unwrap();
+    for (name, input) in [
+        ("Edit", edit(&main.join("notes.md"))),
+        ("Write", write(&main.join("tickets/n.md"))),
+        ("Bash", bash("cp a.txt tickets/y.md")),
+    ] {
+        let out = at("a", name, input.clone());
+        assert!(out.trim().is_empty(), "pstack 에서 무시 파일 쓰기를 막았다 — {name} {input}\n{out}");
+    }
+    // 추적되는 파일은 pstack 에서도 워크트리로 돌린다 — 격리는 그대로다.
+    let tracked = refusal(&at("a", "Edit", edit(&main.join("src/x.rs"))));
+    assert!(tracked.contains("worktree stands at"), "추적 파일 쓰기를 넘겼다\n{tracked}");
+    // 아무것도 안 쥔 세션은 무시 파일이라도 빈손으로 막힌다 — 일에 매여야 한다.
+    assert!(refusal(&at("c", "Edit", edit(&main.join("notes.md")))).contains("holding nothing"));
 }
 
 /// **아무것도 안 벌인 트래커에서도 집기 뒤의 쓰기는 워크트리 물음에 든다**(리뷰 moai-qrja.pwh) — 훅은 벌인 줄이 없으면
@@ -33708,6 +33847,137 @@ fn a_repository_models_table_sits_under_the_person() {
     assert_eq!((&got["bulk"], &got["docs"]), (&serde_json::json!("haiku"), &serde_json::json!("sonnet")), "{got}");
 }
 
+/// **pstack 전용 모델 표 `[pstack.models]`**(2026-12-02 사용자 결정, `moai-x3nq`). 분할 규칙이 `pstack` 이면 `moai models`
+/// 가 upstream pstack 의 역할마다 모델과 effort 를 낸다. 안 적은 역할은 upstream 기본이고, 차례는 pstack 기본 < 저장소의
+/// 표 < 사람의 표다. `[models]` 는 `codex` 말고 안 읽힌다. 규칙이 `pstack` 이 아니면 출력이 바이트째 그대로다(1원칙) —
+/// 깨진 `[pstack.models]` 가 있어도 아무 명령도 말이 없다.
+#[test]
+fn under_pstack_models_reads_the_pstack_roles() {
+    let s = Scratch::new("models-pstack");
+    let cfg = s.path().join("config.toml");
+    let none = s.path().join("none.toml");
+    let json = |cfg: &std::path::Path| -> serde_json::Value {
+        serde_json::from_str(&ok_with(s.path(), cfg, &["models", "--json"])).unwrap()
+    };
+    let role = |model: &str, effort: &str| serde_json::json!({ "model": model, "effort": effort });
+
+    // 기본 규칙: 깨진 pstack 표가 (사람 쪽이든 저장소 쪽이든) 있어도 출력(글·JSON·stderr)이 바이트째 표 없는 때와
+    // 같고, 다른 명령도 말이 없다.
+    git(s.path(), &["init", "-q"]);
+    ok(s.path(), &["init", "argos"]);
+    let repo_cfg = s.path().join(".moai/config.toml");
+    let repo_src = std::fs::read_to_string(&repo_cfg).unwrap();
+    let runs = |cfg: &std::path::Path| -> Vec<(Vec<u8>, Vec<u8>)> {
+        [&["models", "--json"][..], &["models"], &["status"], &["split", "--json"]]
+            .iter()
+            .map(|args| {
+                let out = moai_with(s.path(), cfg, args);
+                (out.stdout, out.stderr)
+            })
+            .collect()
+    };
+    std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
+    let plain = runs(&cfg);
+    std::fs::write(&cfg, "[split]\nrule = \"default\"\n[pstack.models]\nbug-fix = \"sonnet | ultra\"\nfuture = 3\n")
+        .unwrap();
+    std::fs::write(&repo_cfg, format!("{repo_src}\n[pstack.models]\nbug-fix = sonnet\nhillclimb = \"x | y\"\n"))
+        .unwrap();
+    assert!(runs(&cfg) == plain, "기본 규칙에서 깨진 pstack 표가 출력을 바꿨다");
+    std::fs::write(&cfg, "pstack = 3\n[split]\nrule = \"default\"\n").unwrap();
+    assert!(runs(&cfg) == plain, "기본 규칙에서 pstack 이 표가 아닌 것을 알렸다");
+    std::fs::write(&repo_cfg, &repo_src).unwrap();
+
+    // pstack, 아무것도 안 적음: upstream 의 기본. `[models]` 는 codex 말고 안 읽힌다.
+    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n[models]\ndevelop = \"sonnet\"\nreview_grade = \"low\"\n")
+        .unwrap();
+    let opus = role("opus", "xhigh");
+    assert_eq!(
+        json(&cfg),
+        serde_json::json!({
+            "feature-refactoring": opus, "bug-fix": opus, "perf-issue": opus, "hillclimb": opus,
+            "judgment-prose": opus, "swarm-workers": role("opus", "high"), "codex": "gpt-6.1-sol",
+            "written": [], "repo": [], "path": cfg, "repo_path": null,
+        })
+    );
+    let human = ok_with(s.path(), &cfg, &["models"]);
+    let line = |out: &str, key: &str| out.lines().find(|l| l.starts_with(&format!("{key} "))).unwrap().to_string();
+    assert_eq!(human.lines().count(), 8, "{human}");
+    assert!(line(&human, "bug-fix").contains("  opus | xhigh  pstack") && !human.contains("develop"), "{human}");
+    assert!(line(&human, "codex").contains("gpt-6.1-sol") && line(&human, "codex").contains("default"), "{human}");
+
+    // 값의 꼴: 모델만(effort 는 그 역할의 기본), 모델|effort, 빈칸. 틀린 값은 경고 하나에 그 역할 전체가 기본에 선다.
+    std::fs::write(
+        &cfg,
+        "[split]\nrule = \"pstack\"\n[models]\ncodex = \"gpt-7\"\n[pstack.models]\n\
+         bug-fix = \"sonnet | medium\"\nswarm-workers = \"sonnet\"\nhillclimb = \"  fable|high  \"\n\
+         perf-issue = \"sonnet | med\"\nfeature-refactoring = \" | high\"\njudgment-prose = \"opus | high | x\"\n\
+         arena-runners = \"fable\"\ncomplex = 3\n",
+    )
+    .unwrap();
+    let out = moai_with(s.path(), &cfg, &["models", "--json"]);
+    let got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(got["bug-fix"], role("sonnet", "medium"));
+    assert_eq!(got["swarm-workers"], role("sonnet", "high"));
+    assert_eq!(got["hillclimb"], role("fable", "high"));
+    assert_eq!(got["perf-issue"], opus, "줄임말 effort 를 받았다");
+    assert_eq!(got["feature-refactoring"], opus, "빈 모델을 받았다");
+    assert_eq!(got["judgment-prose"], opus, "`|` 둘을 받았다");
+    assert_eq!(got["codex"], "gpt-7");
+    assert_eq!(got["written"], serde_json::json!(["bug-fix", "swarm-workers", "hillclimb", "codex"]));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(err.lines().count(), 5, "{err}");
+    for key in ["perf-issue", "feature-refactoring", "judgment-prose", "arena-runners"] {
+        assert!(err.contains(&format!("pstack.models.{key}")), "{key}\n{err}");
+    }
+    let human = ok_with(s.path(), &cfg, &["models"]);
+    assert!(line(&human, "bug-fix").ends_with("sonnet | medium"), "사람이 적은 줄에 표가 붙었다\n{human}");
+    // upstream 의 빈칸 꼴(`opus high`)은 모델 이름이 아니다 — 받으면 `Agent` 가 거절하고 일꾼은 말없이 세션 모델로 돈다.
+    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n[pstack.models]\nbug-fix = \"opus high\"\nhillclimb = 3\n")
+        .unwrap();
+    let out = moai_with(s.path(), &cfg, &["models", "--json"]);
+    let got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!((&got["bug-fix"], &got["hillclimb"]), (&opus, &opus), "{got}");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("pstack.models.bug-fix") && err.contains("pstack.models.hillclimb"), "{err}");
+    std::fs::write(&cfg, "pstack = 3\n[split]\nrule = \"pstack\"\n").unwrap();
+    assert!(!moai_with(s.path(), &cfg, &["models"]).stderr.is_empty(), "pstack 이 표가 아닌 것을 안 알린다");
+
+    // 저장소의 표는 pstack 기본을 덮고 사람의 표에 진다. 저장소가 권한 규칙도 pstack 을 켠다.
+    let src = repo_src.clone()
+        + "\n[split]\nrule = \"pstack\"\n\n[pstack.models]\nbug-fix = \"haiku | low\"\nhillclimb = \"sonnet | low\"\n";
+    std::fs::write(&repo_cfg, &src).unwrap();
+    let got = json(&none);
+    assert_eq!((&got["bug-fix"], &got["hillclimb"]), (&role("haiku", "low"), &role("sonnet", "low")), "{got}");
+    assert_eq!(got["repo"], serde_json::json!(["bug-fix", "hillclimb"]));
+    assert!(got["repo_path"].is_string());
+    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n[pstack.models]\nbug-fix = \"sonnet | medium\"\n").unwrap();
+    let got = json(&cfg);
+    assert_eq!(got["bug-fix"], role("sonnet", "medium"), "사람의 값이 저장소에 졌다\n{got}");
+    assert_eq!(got["repo"], serde_json::json!(["hillclimb"]), "사람이 덮은 역할을 저장소의 것으로 댄다\n{got}");
+    // 사람의 틀린 값은 저장소의 줄에 선다 — pstack 기본으로 건너뛰지 않는다.
+    let wrong_cfg = s.path().join("wrong.toml");
+    std::fs::write(&wrong_cfg, "[split]\nrule = \"pstack\"\n[pstack.models]\nbug-fix = \"sonnet | hi\"\n").unwrap();
+    let got = json(&wrong_cfg);
+    assert_eq!(got["bug-fix"], role("haiku", "low"), "{got}");
+    let human = ok_with(s.path(), &wrong_cfg, &["models"]);
+    assert!(line(&human, "bug-fix").contains("haiku | low") && line(&human, "bug-fix").contains("repo"), "{human}");
+    // 저장소의 틀린 값과 따옴표 없는 값은 그 파일을 대며 알리고 기본에 선다.
+    std::fs::write(&repo_cfg, format!("{src}perf-issue = \"sonnet | bogus\"\nswarm-workers = sonnet\n")).unwrap();
+    let out = moai_with(s.path(), &none, &["models", "--json"]);
+    let got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!((&got["perf-issue"], &got["swarm-workers"]), (&opus, &role("opus", "high")), "{got}");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("pstack.models.perf-issue") && err.contains("pstack.models.swarm-workers"), "{err}");
+    std::fs::write(&repo_cfg, &src).unwrap();
+    // 사람의 규칙이 저장소의 권함을 이긴다 — 양쪽 모두.
+    std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
+    assert_eq!(json(&cfg)["plan"], "fable");
+    std::fs::write(&repo_cfg, src.replace("rule = \"pstack\"", "rule = \"default\"")).unwrap();
+    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n").unwrap();
+    let got = json(&cfg);
+    assert_eq!((&got["bug-fix"], &got["feature-refactoring"]), (&role("haiku", "low"), &opus), "{got}");
+}
+
 #[test]
 fn models_json_has_null_path_when_no_config_place_is_known() {
     let s = Scratch::new("models-no-place");
@@ -35368,6 +35638,301 @@ fn writing_reads_precedence_and_warns_without_writing() {
     ok(s.path(), &["status"]);
 }
 
+/// **계획의 `after:` 줄이 `blocked_by` 가 된다**(moai-bpz4.87g) — 형제는 방금 지은 id 로, 이미 선 줄은 그 id 로.
+/// 연습은 같은 그래프를 그리고 JSON 은 `epic` 과 같은 어휘(첨자)로 낸다. 없는 줄이나 담아 둔 생각을 가리키면 쓰기 전에
+/// 거절하고, 되뽑기가 같은 꼴로 내 도로 넣을 수 있다.
+#[test]
+fn plan_after_lines_become_blocked_by() {
+    let s = init("plan-after");
+    let base = field(&ok(s.path(), &["add", "이미 선 바탕", "--json"]), "id");
+    let plan = format!("# 쌓기\n- 바탕\n- 위층\n  after: 1, {base}\n- 꼭대기\n  after: 2\n");
+
+    let dry = from_stdin(s.path(), &["add", "--from", "-", "--dry-run"], &plan);
+    assert!(dry.status.success(), "{}", String::from_utf8_lossy(&dry.stderr));
+    let human = String::from_utf8_lossy(&dry.stdout).to_string();
+    assert!(human.contains(&format!("after: 1, {base}")), "{human}");
+    assert!(human.contains("after: 2"), "{human}");
+    let dry_json = from_stdin(s.path(), &["add", "--from", "-", "--dry-run", "--json"], &plan);
+    let got: serde_json::Value = serde_json::from_slice(&dry_json.stdout).unwrap();
+    assert_eq!(got["drafts"][2]["after"], serde_json::json!([1, base]));
+    assert_eq!(got["drafts"][3]["after"], serde_json::json!([2]));
+    assert!(got["drafts"][1].get("after").is_none(), "막음이 없는 줄에 키가 섰다");
+
+    let made = from_stdin(s.path(), &["add", "--from", "-", "--json"], &plan);
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&made.stdout).unwrap();
+    let id = |n: usize| rows[n]["id"].as_str().unwrap().to_string();
+    let blocked = |n: usize| {
+        let row: serde_json::Value = serde_json::from_str(&ok(s.path(), &["show", &id(n), "--json"])).unwrap();
+        row["blocked_by"].clone()
+    };
+    // 쓰기의 정규화가 `blocked_by` 를 줄 세우므로 차례가 아니라 무엇이 섰는가를 본다.
+    let mut want = vec![id(1), base.clone()];
+    want.sort();
+    assert_eq!(blocked(2), serde_json::json!(want));
+    assert_eq!(blocked(3), serde_json::json!([id(2)]));
+    // `ready` 는 막음이 없는 바탕만 낸다 — 막음은 `blocked_by` 의 뜻 그대로다.
+    let ready = ok(s.path(), &["ready", "--json"]);
+    assert!(ready.contains(&id(1)) && !ready.contains(&id(2)) && !ready.contains(&id(3)), "{ready}");
+
+    // 되뽑으면 `after:` 가 서고, 도로 넣으면 같은 그래프가 선다 — 번호는 되뽑은 차례의 것이라 제목으로 견준다.
+    let again: serde_json::Value =
+        serde_json::from_str(&ok(s.path(), &["show", &id(0), "--as-plan", "--json"])).unwrap();
+    let md = again["plan"].as_str().unwrap();
+    assert!(md.contains("  after: "), "{md}");
+    assert_eq!(again["lossy"], serde_json::json!([]));
+    let back = from_stdin(s.path(), &["add", "--from", "-", "--dry-run", "--json"], md);
+    let back: serde_json::Value = serde_json::from_slice(&back.stdout).unwrap();
+    let drafts = back["drafts"].as_array().unwrap();
+    let graph: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = drafts
+        .iter()
+        .filter_map(|d| {
+            let after = d.get("after")?.as_array()?;
+            let names = after
+                .iter()
+                .map(|a| match a.as_u64() {
+                    Some(k) => drafts[k as usize]["title"].as_str().unwrap().to_string(),
+                    None => a.as_str().unwrap().to_string(),
+                })
+                .collect();
+            Some((d["title"].as_str().unwrap().to_string(), names))
+        })
+        .collect();
+    let want: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = [
+        ("위층".to_string(), ["바탕".to_string(), base.clone()].into_iter().collect()),
+        ("꼭대기".to_string(), ["위층".to_string()].into_iter().collect()),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(graph, want, "{md}");
+
+    // 없는 줄과 담아 둔 생각은 쓰기 전에 거절한다 — 연습도 같다. 스냅샷은 그대로다.
+    let thought = ok(s.path(), &["backlog", "add", "나중 생각", "-q"]).trim().to_string();
+    let before = issues(s.path());
+    for blocker in ["argos-zzzz", thought.as_str()] {
+        let bad = format!("# 묶음\n- 하나\n  after: {blocker}\n");
+        for args in [vec!["add", "--from", "-", "--dry-run"], vec!["add", "--from", "-"]] {
+            let out = from_stdin(s.path(), &args, &bad);
+            assert!(!out.status.success(), "{args:?} {blocker} 를 받았다");
+            assert!(String::from_utf8_lossy(&out.stderr).contains(blocker), "{args:?}");
+        }
+        assert_eq!(issues(s.path()), before, "거절한 쓰기가 스냅샷을 바꿨다");
+    }
+}
+
+/// **`after:` 가 댄 이미 선 줄은 `moai link` 와 같은 자로 잰다**(moai-bpz4 리뷰) — 아카이브로 간 줄은 있는 줄로 받고,
+/// 새 줄이 든 에픽처럼 고리를 닫는 줄은 쓰기 전에 거절한다(연습도 같다). 되뽑기는 끊긴 참조를 안 내고 그 멤버를 대,
+/// 되뽑은 틀이 도로 들어간다.
+#[test]
+fn plan_after_ids_are_measured_like_link() {
+    let s = init("plan-after-link");
+    let old = add(s.path(), &["옛 바탕"]);
+    assert!(at(s.path(), "2026-01-01T00:00:00Z", &["mv", &old, "done"]).status.success());
+    ok_at(s.path(), "2026-10-01T00:00:00Z", &["archive"]);
+    assert!(!issues(s.path()).contains(&old), "아카이브로 안 갔다");
+    let plan = format!("# 새 판\n- 위\n  after: {old}\n");
+    let dry = from_stdin(s.path(), &["add", "--from", "-", "--dry-run"], &plan);
+    assert!(dry.status.success(), "연습이 아카이브의 막는 줄을 없다고 했다: {}", String::from_utf8_lossy(&dry.stderr));
+    let made = from_stdin(s.path(), &["add", "--from", "-", "--json"], &plan);
+    assert!(made.status.success(), "아카이브의 막는 줄을 없다고 했다: {}", String::from_utf8_lossy(&made.stderr));
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&made.stdout).unwrap();
+    let epic = rows[0]["id"].as_str().unwrap().to_string();
+    let member = rows[1]["id"].as_str().unwrap().to_string();
+    assert_eq!(rows[1]["blocked_by"], serde_json::json!([old]));
+
+    // 제 에픽에 막힌 멤버 — 에픽은 멤버를, 멤버는 에픽을 기다려 둘 다 안 끝난다. `link` 가 고리로 거절하는 그것이다.
+    let thought = ok(s.path(), &["backlog", "add", "생각", "-q"]).trim().to_string();
+    let before = issues(s.path());
+    let into = format!("- 둘\n  after: {epic}\n");
+    for dry_run in [true, false] {
+        let mut args = vec!["backlog", "promote", thought.as_str(), "-e", epic.as_str(), "--from", "-"];
+        if dry_run {
+            args.push("--dry-run");
+        }
+        let out = from_stdin(s.path(), &args, &into);
+        assert!(!out.status.success(), "{args:?} 가 제 에픽에 막힌 멤버를 받았다");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.contains(&epic) && err.contains("둘"), "{args:?}: {err}");
+    }
+    assert_eq!(issues(s.path()), before, "거절한 쓰기가 스냅샷을 바꿨다");
+
+    // 되뽑기 — 지운 막는 줄은 안 내고 그 멤버를 댄다. 아카이브의 막음은 그대로 내고, 도로 넣으면 들어간다.
+    let gone = add(s.path(), &["지울 것"]);
+    ok(s.path(), &["link", &gone, "--blocks", &member]);
+    ok(s.path(), &["rm", &gone]);
+    let again: serde_json::Value =
+        serde_json::from_str(&ok(s.path(), &["show", &epic, "--as-plan", "--json"])).unwrap();
+    let md = again["plan"].as_str().unwrap();
+    assert!(md.contains(&format!("after: {old}")) && !md.contains(&gone), "{md}");
+    assert_eq!(again["lossy"], serde_json::json!([member]));
+    let back = from_stdin(s.path(), &["add", "--from", "-", "--dry-run"], md);
+    assert!(back.status.success(), "되뽑은 틀이 안 들어간다: {}", String::from_utf8_lossy(&back.stderr));
+}
+
+/// **pstack 규칙이면 `ready` 가 쌓을 줄을 따로 낸다**(moai-bpz4.x1t) — 집힌 부모 하나에 막힌 줄이다. 기본 규칙이면 키도
+/// 토막도 없어 출력이 바이트째 같고, 사람의 설정이 저장소의 권고를 이긴다. 남의 줄에는 `owner` 가 선다.
+#[test]
+fn ready_names_stackable_work_only_under_pstack() {
+    let s = init("ready-stack");
+    let cfg = s.path().join("user.toml");
+    std::fs::write(&cfg, "").unwrap();
+    let parent = field(&ok_with(s.path(), &cfg, &["add", "부모", "--json"]), "id");
+    let child = field(&ok_with(s.path(), &cfg, &["add", "자식", "--json"]), "id");
+    ok_with(s.path(), &cfg, &["link", &parent, "--blocks", &child]);
+    let default_human = ok_with(s.path(), &cfg, &["ready"]);
+    ok_with(s.path(), &cfg, &["mv", &parent, "in_progress"]);
+    let picked_json = ok_with(s.path(), &cfg, &["ready", "--json"]);
+    assert!(!picked_json.contains("stackable"), "기본 규칙에서 키가 섰다: {picked_json}");
+    assert!(!ok_with(s.path(), &cfg, &["ready"]).contains(" ^ "), "기본 규칙에서 토막이 섰다");
+
+    // 저장소가 권한다.
+    let repo = s.path().join(".moai/config.toml");
+    let base = std::fs::read_to_string(&repo).unwrap();
+    std::fs::write(&repo, format!("{base}\n[split]\nrule = \"pstack\"\n")).unwrap();
+    let got: serde_json::Value = serde_json::from_str(&ok_with(s.path(), &cfg, &["ready", "--json"])).unwrap();
+    let stack = got["stackable"].as_array().expect("pstack 인데 키가 없다");
+    assert_eq!(stack.len(), 1, "{got}");
+    assert_eq!(stack[0]["id"], child.as_str());
+    assert_eq!(stack[0]["on"], parent.as_str());
+    assert!(stack[0].get("owner").is_none(), "내 줄에 owner 가 섰다");
+    assert!(got["ready"].as_array().unwrap().iter().all(|r| r["id"] != child.as_str()), "막음의 뜻이 바뀌었다");
+    let human = ok_with(s.path(), &cfg, &["ready"]);
+    assert!(human.contains(&child) && human.contains(&parent), "{human}");
+
+    // 사람의 설정이 이긴다 — 기본으로 돌리면 바이트째 옛 출력이다.
+    std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
+    assert_eq!(ok_with(s.path(), &cfg, &["ready", "--json"]), picked_json);
+    // 부모가 첫 칸이면 쌓을 가지가 없다 — pstack 이어도 빈 목록이 선다.
+    std::fs::write(&cfg, "").unwrap();
+    ok_with(s.path(), &cfg, &["mv", &parent, "todo"]);
+    let got: serde_json::Value = serde_json::from_str(&ok_with(s.path(), &cfg, &["ready", "--json"])).unwrap();
+    assert_eq!(got["stackable"], serde_json::json!([]));
+    // 기본 규칙의 첫 출력과 같은 상태로 돌아왔으니, pstack 의 사람 화면도 쌓을 줄이 없으면 옛 화면과 같다.
+    assert_eq!(ok_with(s.path(), &cfg, &["ready"]), default_human);
+
+    // `-n` 은 쌓을 줄도 자른다(리뷰) — 머리의 셈은 자른 것까지 세고, 꼬리가 나머지를 댄다.
+    let second = field(&ok_with(s.path(), &cfg, &["add", "둘째 자식", "--json"]), "id");
+    ok_with(s.path(), &cfg, &["link", &parent, "--blocks", &second]);
+    ok_with(s.path(), &cfg, &["mv", &parent, "in_progress"]);
+    let got: serde_json::Value = serde_json::from_str(&ok_with(s.path(), &cfg, &["ready", "--json"])).unwrap();
+    assert_eq!(got["stackable"].as_array().unwrap().len(), 2, "{got}");
+    let got: serde_json::Value =
+        serde_json::from_str(&ok_with(s.path(), &cfg, &["ready", "-n", "1", "--json"])).unwrap();
+    assert_eq!(got["stackable"].as_array().unwrap().len(), 1, "-n 이 쌓을 줄을 안 잘랐다: {got}");
+    let human = ok_with(s.path(), &cfg, &["ready", "-n", "1"]);
+    assert_eq!([&child, &second].iter().filter(|id| human.contains(id.as_str())).count(), 1, "{human}");
+    assert!(human.contains("2건") && human.contains("`moai ready`"), "{human}");
+}
+
+/// `moai split` 은 `moai writing` 과 같은 자로 읽는다 — 없으면 `default`, 틀린 값은 한 줄로 알리고 종료 0, 파일은
+/// 안 건드린다, 저장소가 권하고 사람이 이긴다(moai-bpz4.8av).
+#[test]
+fn split_reads_precedence_and_warns_without_writing() {
+    let s = Scratch::new("split-config");
+    let cfg = s.path().join("user.toml");
+    let missing = moai_with(s.path(), &cfg, &["split", "--json"]);
+    assert!(missing.status.success());
+    let got: serde_json::Value = serde_json::from_slice(&missing.stdout).unwrap();
+    assert_eq!(got["rule"], "default");
+    assert_eq!(got["forge"], "local");
+    for src in ["[split]\nrule = \"stack\"\n", "[split]\nrule = 3\n", "[split]\nfuture = \"x\"\n", "split = 3\n"] {
+        std::fs::write(&cfg, src).unwrap();
+        let out = moai_with(s.path(), &cfg, &["split", "--json"]);
+        assert!(out.status.success());
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["rule"], "default");
+        assert_eq!(String::from_utf8_lossy(&out.stderr).lines().count(), 1, "{src}");
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), src);
+    }
+    git(s.path(), &["init", "-q"]);
+    ok(s.path(), &["init", "argos"]);
+    let repo = s.path().join(".moai/config.toml");
+    let mut text = std::fs::read_to_string(&repo).unwrap();
+    text.push_str("\n[split]\nrule = \"pstack\"\n");
+    std::fs::write(&repo, text).unwrap();
+    std::fs::write(&cfg, "").unwrap();
+    let out = moai_with(s.path(), &cfg, &["split", "--json"]);
+    let got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(got["rule"], "pstack");
+    assert_eq!(got["repo"], serde_json::json!(["rule"]));
+    assert!(got["repo_path"].as_str().is_some_and(|p| p.ends_with("config.toml")));
+    let human = String::from_utf8(moai_with(s.path(), &cfg, &["split"]).stdout).unwrap();
+    assert!(human.starts_with("rule  pstack  "), "{human}");
+    assert!(human.lines().any(|l| l.starts_with("forge  local  ") && l.contains("default")), "{human}");
+    std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
+    let out = moai_with(s.path(), &cfg, &["split", "--json"]);
+    let got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(got["rule"], "default");
+    assert_eq!(got["written"], serde_json::json!(["rule"]));
+    assert_eq!(got["repo"], serde_json::json!([]));
+    assert_eq!(got["repo_path"], serde_json::Value::Null);
+    ok(s.path(), &["status"]);
+}
+
+/// `forge` 는 키마다 출처를 든다 — 저장소가 `github` 를 권하고, 사람이 `local` 을 적으면 `local` 이 이기고, `rule` 만 적으면
+/// 두 줄의 출처가 갈린다. 틀린 값은 한 줄 알림 + 종료 0 이고 같은 표의 `rule` 은 산다(moai-usre.26c).
+#[test]
+fn split_forge_is_read_per_key_with_its_own_source() {
+    let s = Scratch::new("split-forge");
+    let cfg = s.path().join("user.toml");
+    git(s.path(), &["init", "-q"]);
+    ok(s.path(), &["init", "argos"]);
+    let repo = s.path().join(".moai/config.toml");
+    let mut text = std::fs::read_to_string(&repo).unwrap();
+    text.push_str("\n[split]\nforge = \"github\"\n");
+    std::fs::write(&repo, text).unwrap();
+    let json = |cfg_text: &str| {
+        std::fs::write(&cfg, cfg_text).unwrap();
+        let out = moai_with(s.path(), &cfg, &["split", "--json"]);
+        assert!(out.status.success());
+        (
+            serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let human = |cfg_text: &str| {
+        std::fs::write(&cfg, cfg_text).unwrap();
+        String::from_utf8(moai_with(s.path(), &cfg, &["split"]).stdout).unwrap()
+    };
+    let (got, said) = json("");
+    assert_eq!((got["forge"].as_str(), got["rule"].as_str()), (Some("github"), Some("default")));
+    assert_eq!(got["repo"], serde_json::json!(["forge"]));
+    assert_eq!(said, "");
+    // 출처 낱말은 언어를 따른다 — 영어 `repo`·`default`, 한국어 `저장소 (repo)`·`기본값 (default)` 가 모두 영어 낱말을 든다.
+    let line = |text: &str, key: &str| text.lines().find(|l| l.starts_with(key)).unwrap_or_default().to_string();
+    let text = human("");
+    assert!(line(&text, "forge  github  ").contains("repo"), "{text}");
+    assert!(line(&text, "rule  default  ").contains("default"), "{text}");
+    // 사람은 `rule` 만, 저장소는 `forge` 만 — 키마다 출처가 선다.
+    let text = human("[split]\nrule = \"pstack\"\n");
+    assert_eq!(line(&text, "rule"), "rule  pstack", "{text}");
+    assert!(line(&text, "forge  github  ").contains("repo"), "{text}");
+    // 사람이 `local` 을 적으면 저장소의 `github` 가 진다.
+    let (got, _) = json("[split]\nforge = \"local\"\n");
+    assert_eq!(got["forge"], "local");
+    assert_eq!((got["written"].clone(), got["repo"].clone()), (serde_json::json!(["forge"]), serde_json::json!([])));
+    assert_eq!(got["repo_path"], serde_json::Value::Null);
+    let text = human("[split]\nforge = \"local\"\n");
+    assert_eq!(line(&text, "forge"), "forge  local", "{text}");
+    // 틀린 값: 키를 대는 한 줄, 종료 0, 같은 표의 옆 키는 산다. 모르는 키 경고는 `forge` 에 안 선다.
+    for bad in ["\"gitlab\"", "1"] {
+        let (got, said) = json(&format!("[split]\nrule = \"pstack\"\nforge = {bad}\n"));
+        assert_eq!((got["rule"].as_str(), got["forge"].as_str()), (Some("pstack"), Some("github")));
+        assert_eq!(said.lines().count(), 1, "{bad}: {said}");
+        assert!(said.contains("split.forge") && !said.contains("not a known split key"), "{said}");
+    }
+    let (_, said) = json("[split]\nforge = \"github\"\n");
+    assert_eq!(said, "");
+    std::fs::write(&cfg, "").unwrap();
+    // 저장소의 따옴표 없는 값
+    let mut text = std::fs::read_to_string(&repo).unwrap();
+    text = text.replace("forge = \"github\"", "forge = github");
+    std::fs::write(&repo, text).unwrap();
+    let out = moai_with(s.path(), &cfg, &["split", "--json"]);
+    assert!(out.status.success());
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["forge"], "local");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("split.forge"));
+}
+
 #[test]
 fn local_heartbeat_surfaces_lost_alive_unknown_and_disabled_without_tracker_writes() {
     let s = init("local-heartbeat");
@@ -36672,4 +37237,70 @@ fn web_says_an_svn_failure_in_svn_words() {
     assert!(matches!(error["kind"].as_str(), Some("failed" | "no_svn")), "{body}");
     let said = error["said"].as_str().unwrap();
     assert!(said != "version control unavailable" && !said.to_lowercase().contains("git"), "{said}");
+}
+
+/// **`/moai-pstack` is planted by the rule, not by a mark** (moai-usre.svc) — a repository whose effective `[split] rule` is
+/// `pstack` gets the entry skill from `skill install` and `init`; any other repository gets nothing, byte for byte. Once
+/// planted it stays like an optional skill (a bare `install` under another rule does not delete the directory), and only
+/// `--without moai-pstack` takes it away. It stands in Claude's tree only, and its head says `disable-model-invocation`.
+#[test]
+fn the_entry_skill_is_planted_by_the_pstack_rule_and_stays_until_it_is_taken_away() {
+    let s = init("pstack-entry");
+    let c = Claude::new("pstack-entry-home");
+    let dir = s.path().join(".claude/moai-plugin/skills/moai-pstack");
+    let skill = dir.join("SKILL.md");
+    let user = s.path().join("user.toml");
+    let run = |args: &[&str]| {
+        let out = c.command(Path::new(BIN), s.path(), args, true).env("MOAI_CONFIG", &user).output().unwrap();
+        assert!(out.status.success(), "{args:?}\n{}", text(&out));
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let repo = s.path().join(".moai/config.toml");
+    let base = std::fs::read_to_string(&repo).unwrap();
+    let recommend = |rule: &str| std::fs::write(&repo, format!("{base}\n[split]\nrule = \"{rule}\"\n")).unwrap();
+
+    // 규칙이 없으면 아무것도 안 심긴다.
+    run(&["skill", "install"]);
+    assert!(!dir.exists(), "기본 규칙에서 진입 스킬을 심었다");
+
+    // 저장소가 권하고 사용자 설정이 없다 — 심긴다. 머리는 이름과 `disable-model-invocation` 이다.
+    recommend("pstack");
+    let json = run(&["skill", "install", "--json"]);
+    assert!(list_in(&json, "files").unwrap().iter().any(|f| f == "skills/moai-pstack/SKILL.md"), "{json}");
+    let body = std::fs::read_to_string(&skill).unwrap();
+    assert!(body.starts_with("---\nname: moai-pstack\ndescription: "), "{body}");
+    assert!(body.split("\n---\n").next().unwrap().lines().any(|l| l == "disable-model-invocation: true"), "{body}");
+    assert!(body.contains("$ARGUMENTS") && body.contains("moai pstack path"), "{body}");
+    assert!(!s.path().join(".agents/skills/moai-pstack").exists(), ".agents 에 진입 스킬을 심었다");
+    run(&["skill", "install", "--agent", "codex"]);
+    assert!(!s.path().join(".agents/skills/moai-pstack").exists(), "Codex 의 자리에 진입 스킬을 심었다");
+
+    // 사람의 설정이 `default` 로 이기면 새로 심기지 않지만, 이미 심긴 것은 맨 `install` 이 지우지 않는다.
+    std::fs::write(&user, "[split]\nrule = \"default\"\n").unwrap();
+    run(&["skill", "install"]);
+    assert!(skill.is_file(), "규칙이 default 인 사람의 맨 install 이 심긴 디렉터리를 지웠다");
+    std::fs::remove_dir_all(&dir).unwrap();
+    run(&["skill", "install"]);
+    assert!(!dir.exists(), "사용자 설정이 default 로 이기는데 새로 심었다");
+
+    // `init` 도 같은 길이다 — 설치를 켜면 규칙이 권한 스킬이 선다.
+    std::fs::write(&user, "").unwrap();
+    run(&["init", "--skill"]);
+    assert!(skill.is_file(), "init 이 pstack 규칙의 진입 스킬을 안 심었다");
+
+    // `--without` 은 규칙을 이긴다 — 걷고, 그 뒤 맨 `install` 은 규칙대로 다시 심는다.
+    let json = run(&["skill", "install", "--without", "moai-pstack", "--json"]);
+    assert!(!dir.exists(), "--without 뒤에도 디렉터리가 남았다\n{json}");
+    run(&["skill", "install"]);
+    assert!(skill.is_file(), "규칙이 pstack 인데 맨 install 이 안 심었다");
+    // `uninstall --only` 는 걷는 명령이라 규칙이 새로 심지 않는다.
+    std::fs::remove_dir_all(&dir).unwrap();
+    run(&["skill", "uninstall", "--only", "moai-tmux"]);
+    assert!(!dir.exists(), "uninstall --only 가 규칙으로 심었다");
+    // 이름은 고를 수 있는 이름이다 — 모르는 이름의 거절문이 이것도 댄다.
+    let out = c.command(Path::new(BIN), s.path(), &["skill", "install", "--with", "nope"], true).output().unwrap();
+    assert!(!out.status.success() && text(&out).contains("moai-pstack"), "{}", text(&out));
+    // `init --with` hands names to the boxes only, so it refuses the entry rather than dropping it without a word.
+    let out = c.command(Path::new(BIN), s.path(), &["init", "--with", "moai-pstack"], true).output().unwrap();
+    assert!(!out.status.success() && !text(&out).contains("moai-pstack,"), "{}", text(&out));
 }

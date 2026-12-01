@@ -61,20 +61,7 @@ pub fn run(ctx: &Ctx, args: LinkArgs) -> R<Vec<String>> {
                 // 그것을 "계획이 멈춘 자리" 로 센다 — 도구가 스스로 만든 막다른
                 // 길이고, 막는 쪽이 목록에 안 나오니 풀 방법도 안 보인다.
                 if crate::report::is_backlog(blocker) {
-                    return Err(Fail::coded(
-                        format!(
-                            "{}\n      {}",
-                            crate::i18n::fill(
-                                crate::i18n::say(lang, "refuse.link_backlog_blocker"),
-                                &[("id", &args.id)]
-                            ),
-                            crate::i18n::fill(
-                                crate::i18n::say(lang, "refuse.link_backlog_promote"),
-                                &[("id", &args.id)]
-                            ),
-                        ),
-                        super::code::BAD_TARGET,
-                    ));
+                    return Err(backlog_blocker(&args.id, lang));
                 }
             }
             for (target, wants_block) in &edits {
@@ -90,13 +77,7 @@ pub fn run(ctx: &Ctx, args: LinkArgs) -> R<Vec<String>> {
                 }
                 // 고리는 아카이브의 줄을 지나서도 잰다 — 막는 쪽이 아카이브에 있으면 그 위의 막음도 거기 있다.
                 if *wants_block && creates_cycle(&context, &args.id, target) {
-                    return Err(Fail::coded(
-                        crate::i18n::fill(
-                            crate::i18n::say(lang, "refuse.link_cycle"),
-                            &[("id", &args.id), ("target", target)],
-                        ),
-                        super::code::BAD_INPUT,
-                    ));
+                    return Err(loop_refusal(&args.id, target, lang));
                 }
             }
 
@@ -165,4 +146,26 @@ pub fn run(ctx: &Ctx, args: LinkArgs) -> R<Vec<String>> {
             )
         })
         .collect())
+}
+
+/// 담아 둔 생각을 막는 쪽으로 세우는 쓰기의 거절 — `link` 와 계획의 `after:`([`super::add::create_drafts`])가 **한 글**을
+/// 쓴다(moai-bpz4 리뷰). 두 벌로 적으면 한쪽만 고치는 날 같은 막음을 두 말로 거절한다.
+pub(crate) fn backlog_blocker(id: &str, lang: crate::i18n::Lang) -> Fail {
+    Fail::coded(
+        format!(
+            "{}\n      {}",
+            crate::i18n::fill(crate::i18n::say(lang, "refuse.link_backlog_blocker"), &[("id", id)]),
+            crate::i18n::fill(crate::i18n::say(lang, "refuse.link_backlog_promote"), &[("id", id)]),
+        ),
+        super::code::BAD_TARGET,
+    )
+}
+
+/// `id` 가 `target` 을 막으면 고리가 되는 쓰기의 거절([`creates_cycle`]) — [`backlog_blocker`] 와 같은 까닭으로 한 자리다.
+/// `target` 은 가리키는 말 그대로 싣는다: 계획의 새 줄은 id 가 아니라 제목으로 가리킨다(`store::admit` 의 moai-1rkl).
+pub(crate) fn loop_refusal(id: &str, target: &str, lang: crate::i18n::Lang) -> Fail {
+    Fail::coded(
+        crate::i18n::fill(crate::i18n::say(lang, "refuse.link_cycle"), &[("id", id), ("target", target)]),
+        super::code::BAD_INPUT,
+    )
 }

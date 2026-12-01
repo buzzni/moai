@@ -1584,6 +1584,50 @@ pub fn prime_commands(lang: Lang) -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+/// `moai ready` 꼬리의 쌓을 줄(moai-bpz4.x1t) — pstack 규칙에서만 받는다. **없으면 아무것도 안 낸다**: 기본 규칙의 화면은
+/// 이 토막 전과 바이트째 같다. 글리프는 `^` 다 — 막혔지만 위에 쌓을 수 있다는 뜻이고, 고칠 것(`!`)이 아니다.
+///
+/// `more` 는 `-n` 에 잘려 `stacks` 에 없는 줄 수다 — [`ready`] 의 `more` 처럼 머리의 셈에 들고 꼬리에 한 줄로 선다.
+pub fn stackable(
+    stacks: &[(crate::report::Stack, Option<crate::report::Owner>)],
+    more: usize,
+    naming: crate::config::Naming,
+    screen: Screen,
+) -> Vec<String> {
+    if stacks.is_empty() {
+        return Vec::new();
+    }
+    let lang = screen.lang;
+    let mut out = vec![String::new()];
+    let said = fill(say(lang, "ready.stackable"), &[("n", &(stacks.len() + more).to_string())]);
+    out.push(format!("{} {}", paint(style::DIM, "^"), paint(style::DIM, &said)));
+    let heads: Vec<(String, usize)> = stacks
+        .iter()
+        .map(|(s, _)| marked(screen.branch(&s.issue.id), &s.issue.title, TITLE_CAP, style::PLAIN))
+        .collect();
+    let w_id = stacks.iter().map(|(s, _)| width(&s.issue.id)).max().unwrap_or(2);
+    let w_title = heads.iter().map(|(_, w)| *w).max().unwrap_or(4);
+    for ((s, owner), (title, w_this)) in stacks.iter().zip(&heads) {
+        let on = fill(say(lang, "ready.stack_on"), &[("id", &one_line(&s.on.id))]);
+        let whose = owner.map(|o| format!("  {}", owner_label(s.issue, o, naming, lang))).unwrap_or_default();
+        out.push(
+            format!(
+                "  {}{}{}{}",
+                cell(style::ID, &s.issue.id, w_id + 3),
+                cell(style::priority_style(s.issue.priority()), &format!("p{}", s.issue.priority()), 4),
+                pad(title, *w_this, w_title + 3),
+                paint(style::DIM, &format!("{on}{whose}")),
+            )
+            .trim_end()
+            .to_string(),
+        );
+    }
+    if more > 0 {
+        out.push(format!("  {}", paint(style::DIM, &format!("{} — `moai ready`", more_of(more, lang)))));
+    }
+    out
+}
+
 /// 집을 수 있는 일. 그리고 이미 벌여 놓은 것.
 /// `more` 는 `-n` 에 잘려 `picks` 에 없는 줄 수다(moai-efoc). 머리의 셈은 그것까지 센다 — 자른 것은
 /// 보여 줄 줄이지 집을 수 있는 일의 수가 아니다.
@@ -3372,7 +3416,13 @@ pub fn look_problems(reg: &crate::user_config::Registry, lang: Lang) -> Vec<Stri
     let reads = reg.read_problems.iter().map(|why| told(skipped(lang, why)));
     // 새 판 묻기의 틀린 값도 여기 선다(moai-d74q) — 그 설정이 서는 표면이 탐색기 하나다.
     let updates = reg.update_problems.iter().map(|why| told(update_trouble(lang, why)));
-    looks.chain(reads).chain(updates).chain(models_problems(reg, lang)).chain(writing_problems(reg, lang)).collect()
+    looks
+        .chain(reads)
+        .chain(updates)
+        .chain(models_problems(reg, lang))
+        .chain(writing_problems(reg, lang))
+        .chain(split_problems(reg, lang))
+        .collect()
 }
 
 /// 계획을 못 옮기는 까닭의 글([`crate::model::Unshifted`]) — **한 자리다**(moai-vj8w 리뷰). 탐색기의 키·끌기 알림과
@@ -3674,6 +3724,77 @@ pub fn writing(
     out
 }
 
+/// `[split]` 의 탈 하나 — [`writing_trouble`] 과 같은 꼴이다(moai-bpz4.8av).
+pub fn split_trouble(lang: Lang, why: &crate::user_config::SplitTrouble) -> String {
+    use crate::user_config::{SPLIT, SplitTrouble, split_words};
+    let want = |key: &str, wanted: &str, found: &str| {
+        fill(say(lang, "look.want"), &[("key", &format!("{SPLIT}.{key}")), ("want", wanted), ("found", found)])
+    };
+    match why {
+        SplitTrouble::NotATable { found } => fill(say(lang, "look.not_a_table"), &[("key", SPLIT), ("found", found)]),
+        SplitTrouble::NotAWord { key, found } => want(key, say(lang, "look.want_word"), &crate::text::one_line(found)),
+        SplitTrouble::NotAValue { key, raw } => want(
+            key,
+            &fill(say(lang, "models.want_level"), &[("known", &split_words(key).unwrap_or_default().join("|"))]),
+            &crate::text::one_line(&format!("{raw:?}")),
+        ),
+        SplitTrouble::UnknownKey { key } => {
+            fill(say(lang, "split.unknown_key"), &[("key", &crate::text::one_line(&format!("{SPLIT}.{key}")))])
+        }
+        SplitTrouble::NotQuoted { key, raw, line } => fill(
+            say(lang, "config.not_quoted"),
+            &[
+                ("line", &line.to_string()),
+                ("key", &crate::text::one_line(&format!("{SPLIT}.{key}"))),
+                ("raw", &crate::text::one_line(&format!("{raw:?}"))),
+            ],
+        ),
+    }
+}
+pub fn split_problems(reg: &crate::user_config::Registry, lang: Lang) -> Vec<String> {
+    reg.split_problems
+        .iter()
+        .map(|why| {
+            let said = split_trouble(lang, why);
+            match reg.path.as_deref() {
+                Some(at) => format!("{}: {said}", crate::text::one_line(&at.display().to_string())),
+                None => said,
+            }
+        })
+        .collect()
+}
+/// `moai split` 의 사람 화면 — [`writing`] 과 같은 꼴이다. 값의 출처가 꼬리에 서고(사람이 적었으면 빈칸), **키마다 낸다** —
+/// 한 키는 사용자 설정에서, 다른 키는 저장소에서 올 수 있다(`moai models` 화면과 같다).
+pub fn split(
+    split: &crate::user_config::Split,
+    path: Option<&std::path::Path>,
+    repo_path: Option<&std::path::Path>,
+    lang: Lang,
+) -> Vec<String> {
+    let mut out: Vec<String> = crate::user_config::SPLIT_DEFAULT
+        .iter()
+        .map(|&(key, _)| {
+            let mark = if split.written.iter().any(|k| k == key) {
+                ""
+            } else if split.repo.iter().any(|k| k == key) {
+                say(lang, "models.repo")
+            } else {
+                say(lang, "models.default")
+            };
+            let suffix = if mark.is_empty() { String::new() } else { format!("  {mark}") };
+            format!("{key}  {}{suffix}", split.values[key])
+        })
+        .collect();
+    let path = path
+        .map(|p| crate::text::one_line(&p.display().to_string()))
+        .unwrap_or_else(|| say(lang, "models.no_path").to_string());
+    out.push(fill(say(lang, "models.path"), &[("path", &path)]));
+    if let Some(repo) = repo_path {
+        out.push(fill(say(lang, "models.repo_path"), &[("path", &crate::text::one_line(&repo.display().to_string()))]));
+    }
+    out
+}
+
 /// `moai keys` 의 사람 화면(moai-so7w) — 파일의 자리 한 줄, 그리고 절마다 동작과 키. **바꾼 줄은 `*` 와 옛 키를 단다**
 /// — 색이 혼자 뜻을 지지 않는다. 키가 여럿이면 `·` 로 잇고 첫째가 바·메뉴의 이름이다.
 pub fn keys(
@@ -3761,6 +3882,78 @@ pub fn models(
         out.push(fill(say(lang, "models.repo_path"), &[("path", &crate::text::one_line(&repo.display().to_string()))]));
     }
     out
+}
+
+/// 분할 규칙이 `pstack` 일 때의 `moai models` 화면(`moai-x3nq`) — 역할마다 `[pstack.models]` 에 적는 꼴(`opus | xhigh`)
+/// 그대로 한 줄, 끝에 `codex`. 표는 [`models`] 와 같다: 사람(표 없음), 저장소(`repo`), pstack 의 기본값(`pstack`,
+/// 흐리게), `codex` 의 기본값(`default`, 흐리게).
+pub fn pstack_models(
+    table: &crate::user_config::PstackModels,
+    codex: &str,
+    written: &[String],
+    repo: &[String],
+    path: Option<&std::path::Path>,
+    repo_path: Option<&std::path::Path>,
+    lang: Lang,
+) -> Vec<String> {
+    let width = crate::user_config::PSTACK_ROLES.iter().map(|(key, _, _)| key.len()).max().unwrap_or(0);
+    let row = |key: &str, value: String, fallback: &str| {
+        let value = crate::text::one_line(&value);
+        let line = |mark: &str| {
+            let mark = if mark.is_empty() { String::new() } else { format!("  {mark}") };
+            format!("{key:width$}  {value}{mark}")
+        };
+        if written.iter().any(|k| k == key) {
+            line("")
+        } else if repo.iter().any(|k| k == key) {
+            line(say(lang, "models.repo"))
+        } else {
+            crate::style::paint(crate::style::DIM, &line(fallback))
+        }
+    };
+    let mut out: Vec<String> = crate::user_config::PSTACK_ROLES
+        .iter()
+        .map(|&(key, _, _)| {
+            let role = &table.roles[key];
+            row(key, format!("{} | {}", role.model, role.effort), say(lang, "models.pstack"))
+        })
+        .collect();
+    out.push(row("codex", codex.to_string(), say(lang, "models.default")));
+    let path = path
+        .map(|p| crate::text::one_line(&p.display().to_string()))
+        .unwrap_or_else(|| say(lang, "models.no_path").to_string());
+    out.push(fill(say(lang, "models.path"), &[("path", &path)]));
+    if let Some(repo) = repo_path {
+        out.push(fill(say(lang, "models.repo_path"), &[("path", &crate::text::one_line(&repo.display().to_string()))]));
+    }
+    out
+}
+
+/// `[pstack.models]` 의 탈 한 줄 — [`models_trouble`] 과 같은 말을 `pstack.models.<역할>` 로 댄다.
+pub fn pstack_trouble(lang: Lang, why: &crate::user_config::PstackTrouble) -> String {
+    use crate::user_config::{MODEL_LEVELS, PSTACK_MODELS, PstackTrouble};
+    let key_of = |key: &str| crate::text::one_line(&format!("{PSTACK_MODELS}.{key}"));
+    let want = |key: &str, wanted: &str, found: &str| {
+        fill(say(lang, "look.want"), &[("key", &key_of(key)), ("want", wanted), ("found", found)])
+    };
+    match why {
+        PstackTrouble::NotATable { found } => {
+            fill(say(lang, "look.not_a_table"), &[("key", PSTACK_MODELS), ("found", found)])
+        }
+        PstackTrouble::NotAWord { key, found } => want(key, say(lang, "look.want_word"), &crate::text::one_line(found)),
+        PstackTrouble::NotARole { key, raw } => {
+            want(key, say(lang, "models.want_role"), &crate::text::one_line(&format!("{raw:?}")))
+        }
+        PstackTrouble::NotAnEffort { key, raw } => {
+            let levels = fill(say(lang, "models.want_level"), &[("known", &MODEL_LEVELS.join("|"))]);
+            want(key, &levels, &crate::text::one_line(&format!("{raw:?}")))
+        }
+        PstackTrouble::UnknownKey { key } => fill(say(lang, "models.unknown_key"), &[("key", &key_of(key))]),
+        PstackTrouble::NotQuoted { key, raw, line } => fill(
+            say(lang, "config.not_quoted"),
+            &[("line", &line.to_string()), ("key", &key_of(key)), ("raw", &crate::text::one_line(&format!("{raw:?}")))],
+        ),
+    }
 }
 
 /// `moai update` 가 못 올리는 까닭 한 줄([`crate::update::Refusal`], moai-zsfr.2p9). **고칠 길을 함께 댄다** —

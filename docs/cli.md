@@ -55,6 +55,8 @@ Commands:
   config        Read this repository's settings, defaults filled in
   models        Read the model per role from your config and the repository's
   writing       Read how much agents should write
+  split         Read which rule agents split and carry work by
+  pstack        Read the pstack text this binary carries
   watch         Wait for a matching journal note; this command only reads
   supervise     Print a supervisor assignment
   keys          Show the explorer's keys and what your keys.toml changed
@@ -795,6 +797,14 @@ Options:
   owner theirs or unowned. Who you are comes from --user, MOAI_ACTOR or git
   config; when it is unknown nothing is set apart.
 
+  Under [split] rule = "pstack" (`moai split`), a row whose single blocker is
+  an issue someone picked up can start on that issue's branch. A row with two
+  blockers waits until both are done, even when one already is. It is still
+  blocked and stays out of the list; it stands apart below, and --json carries
+  it under stackable with on, the parent's id (an array, empty when none).
+  -n cuts it as it cuts the rows above. Under the default rule there is no
+  such key.
+
   With --worktree, work already picked up in another worktree drops out here
   and what you hold shows with its branch. For one id the row that moved
   column, or was deferred and picked back up, later wins - so editing only
@@ -964,6 +974,7 @@ moai add --from - <<'PLAN'
 # Storage layer @2026-10-25~2026-10-31
 - [p1] write atomically #bug @2026-10-26~2026-10-28
 - recover a truncated line @2026-10-29
+  after: 1
 - \[WIP] issue \#12
 PLAN
 
@@ -972,6 +983,9 @@ PLAN
   @YYYY-MM-DD~YYYY-MM-DD a start to a deadline, @YYYY-MM-DD~ a start only.
   --due and --start go on each epic the plan creates that carries no
   @date of its own.
+  An `after:` line right under an issue says what blocks it: the number of
+  an issue in the same epic (1 is the first) or an existing id, separated by
+  commas. It becomes blocked_by; `show <epic> --as-plan` writes it back.
   Put \ in front of a leading [, a trailing #word or @digit in a title.
   --dry-run keeps a heredoc typo from creating six wrong issues.
 
@@ -4208,6 +4222,11 @@ Options:
   planted and plants no new one, and a first install plants none. Naming a
   skill that is always planted, or one name in both, is refused.
 
+  When the repository's split rule is pstack (see `moai split`), an install
+  also plants moai-pstack, the entry (/moai-pstack) to pstack's playbook
+  router, for Claude Code only. Once planted it stays like an optional skill,
+  and --without moai-pstack removes it until the next install under that rule.
+
   The hooks are each agent's own: --agent codex plants `.codex/hooks.json`,
   --agent antigravity plants `.agents/hooks.json` - commit them too. Codex
   runs project hooks only once you trust them: open /hooks in a codex session
@@ -4608,7 +4627,8 @@ Options:
   surface drawing the board reads them here instead of parsing the file again.
   --json adds path, the file it read. A [models] table is left to
   `moai models`, which lays it under your user config. A [writing] table is
-  left to `moai writing`, and a [supervise] table to `moai supervise message`.
+  left to `moai writing`, a [split] table to `moai split`, and a [supervise]
+  table to `moai supervise message`.
 
   It only reads; edit the file by hand to change a setting.
 ```
@@ -4640,6 +4660,14 @@ Options:
   overrides it. A line says repo when its value came from there, default when
   nothing set it. A broken .moai/config.toml leaves the table as your user
   config gives it.
+
+  Under the pstack split rule (moai split), it shows pstack's roles instead:
+  feature-refactoring, bug-fix, perf-issue, hillclimb, judgment-prose and
+  swarm-workers, each a model and an effort, and codex. They come from
+  [pstack.models], a table only pstack reads, one quoted line per role as
+  <model> or <model> | <level>, the repository's table under yours. A role
+  nobody wrote says pstack and has pstack's default: opus at xhigh,
+  swarm-workers opus at high. [models] is not read then, except codex.
 
   Model names are strings. review_grade, effort, effort_complex and
   effort_plan accept low, medium, high, xhigh or max. review_raise accepts
@@ -4673,6 +4701,173 @@ Options:
   A repository may recommend a value in .moai/config.toml; your user config
   takes precedence. Invalid values warn and fall back. This command only reads;
   edit the files by hand.
+```
+
+## `moai split`
+
+```
+Read which rule agents split and carry work by
+
+Usage: moai split [OPTIONS]
+
+Options:
+      --json                 Machine-readable output. Every human line goes away
+      --no-color             Turn colour off (same as `--color never`)
+      --color <how>          auto|always|never (auto by default, off when piped)
+  -C, --dir <path>           Run in this directory (same as `git -C`)
+      --user <name (email)>  Who is doing this (from `git config` when absent)
+  -h, --help                 Print help
+
+  moai split           the rule and its source
+  moai split --json    value, sources and config paths
+
+  Reads [split] rule in your user config: default or pstack. default is an
+  epic with three to seven issues, one worktree per epic and one review at the
+  epic's end. pstack makes one issue one pull request: issues wait on each
+  other through blocked_by, each is verified by an agent that did not write
+  it, a child may stack on its parent's branch, and they land bottom-up.
+
+  Reads [split] forge too: local (default) or github. local means a pull
+  request is the unit's branch, merged with --no-ff. github means it is opened
+  with gh as a GitHub pull request. The binary does not branch on it; only the
+  skills do.
+
+  A repository may recommend a value in .moai/config.toml; your user config
+  takes precedence. Invalid values warn and are ignored: the next layer or the
+  default stands. This command only reads; the skills read it to pick their
+  steps. Edit the files by hand.
+```
+
+## `moai pstack`
+
+```
+Read the pstack text this binary carries
+
+Usage: moai pstack [OPTIONS] [COMMAND]
+
+Commands:
+  ls    List the files the table holds: path, bytes, where
+  show  Print one file byte for byte
+  path  Unpack the text into your cache and print where it is
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable output. Every human line goes away
+      --no-color             Turn colour off (same as `--color never`)
+      --color <how>          auto|always|never (auto by default, off when piped)
+  -C, --dir <path>           Run in this directory (same as `git -C`)
+      --user <name (email)>  Who is doing this (from `git config` when absent)
+  -h, --help                 Print help
+
+  moai pstack                   the pinned commit, source, licenses and sizes
+  moai pstack ls [head]         files, with bytes and where each lives
+  moai pstack show <name>       one file, byte for byte
+  moai pstack path [name]       unpack the text into your cache; print its path
+
+  moai carries upstream pstack (github.com/cursor/plugins, MIT) at one pinned
+  commit. A file is embed (inside the binary), overlay (moai's own addition,
+  inside the binary) or cache (too heavy to carry; fetched on first use). show
+  prints an embed or overlay file exactly as it is: no newline added, no
+  colour. Its sha256 is the one vendor/cursor-plugins/MANIFEST.tsv lists.
+
+  A name is looked up in this order and the first hit wins: the exact tree
+  path, pstack/<name>, pstack/skills/<name>/SKILL.md, the poteto-mode
+  playbooks (bug-fix), pstack/skills/poteto-mode/<name>.md (worker),
+  pstack/agents/<name>.md, pstack/docs/harness/<name>.md and
+  cursor-team-kit/skills/<name>/SKILL.md. A name is only looked up in that
+  table; it is never joined to a path on disk. A name not in it stops with the
+  code not_found and names a few close ones; a cache file stops with the code
+  unsupported.
+
+  ls takes a head, read as a path prefix or under pstack/, pstack/skills/,
+  pstack/skills/poteto-mode/ and pstack/docs/. A cache row also says fetched
+  or missing. --json gives one object for the status, an array of {path,
+  bytes, where} for ls (cache rows add fetched), and {path, bytes, sha256,
+  where, upstream, mode, text} for show. It needs no tracker, whatever
+  [split] rule says. status, ls and show write nothing.
+
+  path unpacks every embed and overlay file into
+  <cache>/moai/pstack/<pin>-<digest>/ and prints the absolute path of pstack/
+  there, or of the file or directory the name points at (same names as show,
+  and directories such as skills/poteto-mode). Upstream's text points at its
+  own tree (../<name>/SKILL.md, <path>/worker.md, <skill dir>/scripts/...);
+  this is that tree. <cache> is $XDG_CACHE_HOME when it is an absolute path,
+  else ~/.cache. A second call writes nothing and prints the same line; a
+  file that is gone or changed is written again alone, and nothing else in the
+  tree is touched. Two calls at once get the same path. A link where the key
+  directory belongs is refused, not followed.
+
+  A cache file (a statechart script, a guide picture, the logo) is fetched
+  when the name points at it or at a directory above it (skills/statechart,
+  docs/guide/images, assets): only the missing files, each from
+  https://raw.githubusercontent.com/cursor/plugins/<pin>/<upstream path>.
+  MOAI_PSTACK_URL replaces that base, for a mirror. A file whose sha256 is not
+  the manifest's, or that is longer than its bytes, is dropped and never
+  stands in the tree. A line on stderr says what is being fetched, and when
+  something could not be, one Skipped: line gives the first reason (and the
+  number of files when there are several); the exit is still 0 and the path
+  is still printed, so a run offline goes on. Call it again and only what is
+  missing is asked for. A path with no name fetches nothing. After a fetch,
+  show prints the file from the tree, checked against its sha256. --json
+  gives {root, pstack, path, commit, digest, wrote, written, fetched, skipped:
+  [{path, why}]}. Without a cache directory it stops with a reason.
+```
+
+## `moai pstack ls`
+
+```
+List the files the table holds: path, bytes, where
+
+Usage: moai pstack ls [OPTIONS] [HEAD]
+
+Arguments:
+  [HEAD]  A path prefix such as playbooks or agents; all files when left out
+
+Options:
+      --json                 Machine-readable output. Every human line goes away
+      --no-color             Turn colour off (same as `--color never`)
+      --color <how>          auto|always|never (auto by default, off when piped)
+  -C, --dir <path>           Run in this directory (same as `git -C`)
+      --user <name (email)>  Who is doing this (from `git config` when absent)
+  -h, --help                 Print help
+```
+
+## `moai pstack show`
+
+```
+Print one file byte for byte
+
+Usage: moai pstack show [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>  A tree path or a short name (poteto-mode, bug-fix, worker, deslop)
+
+Options:
+      --json                 Machine-readable output. Every human line goes away
+      --no-color             Turn colour off (same as `--color never`)
+      --color <how>          auto|always|never (auto by default, off when piped)
+  -C, --dir <path>           Run in this directory (same as `git -C`)
+      --user <name (email)>  Who is doing this (from `git config` when absent)
+  -h, --help                 Print help
+```
+
+## `moai pstack path`
+
+```
+Unpack the text into your cache and print where it is
+
+Usage: moai pstack path [OPTIONS] [NAME]
+
+Arguments:
+  [NAME]  A file or directory name, as show reads it; pstack/ when left out
+
+Options:
+      --json                 Machine-readable output. Every human line goes away
+      --no-color             Turn colour off (same as `--color never`)
+      --color <how>          auto|always|never (auto by default, off when piped)
+  -C, --dir <path>           Run in this directory (same as `git -C`)
+      --user <name (email)>  Who is doing this (from `git config` when absent)
+  -h, --help                 Print help
 ```
 
 ## `moai watch`

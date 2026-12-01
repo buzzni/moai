@@ -82,14 +82,20 @@ pub struct Optional {
     pub sign: fn(&str, &str) -> bool,
 }
 
-/// `name` 이 고를 수 있는 스킬인가([`OPTIONAL`]).
+/// **저장소의 규칙이 `pstack` 이면 심는 진입 스킬**(moai-usre.svc) — [`NAMES`] 도 [`OPTIONAL`] 도 아닌 셋째 갈래다.
+/// `/moai-pstack` 은 upstream 의 `/poteto-mode` 자리이고, 글은 `<pstack>` 을 풀어 라우터에 넘기기만 한다. [`OPTIONAL`] 밖인
+/// 까닭은 `init` 의 고르는 상자(`init_choice`)와 [`detected`] 를 안 건드리려는 것이다 — 표식이 아니라 `[split] rule` 이 심는다
+/// (`cmd::skill::ruled`). 한 번 심긴 뒤에는 선택 스킬처럼 남고 `--without` 으로만 걷는다.
+pub const ENTRY: &str = "moai-pstack";
+
+/// `name` 이 고를 수 있는 스킬인가([`OPTIONAL`]·[`ENTRY`]).
 pub fn is_optional(name: &str) -> bool {
-    OPTIONAL.iter().any(|o| o.name == name)
+    OPTIONAL.iter().any(|o| o.name == name) || name == ENTRY
 }
 
-/// 고를 수 있는 스킬의 이름 — [`OPTIONAL`] 의 차례로.
+/// 고를 수 있는 스킬의 이름 — [`OPTIONAL`] 의 차례로, 끝에 [`ENTRY`].
 pub fn optional_names() -> impl Iterator<Item = &'static str> {
-    OPTIONAL.iter().map(|o| o.name)
+    OPTIONAL.iter().map(|o| o.name).chain([ENTRY])
 }
 
 /// 환경 `vars` 가 쓰는 사람이라고 이르는 선택 스킬 — [`OPTIONAL`] 의 차례로. **환경을 받기만 한다** — 이 모듈은 글만
@@ -150,8 +156,8 @@ pub fn picked<'a>(all: &'a [Skill], optional: &[&str]) -> Vec<&'a Skill> {
 ///
 /// **이름은 지우지 않는다.** 스킬을 걷어도 줄은 남긴다 — 빼면 그 판이 심은 디렉터리를 다음 판이 못 알아본다. 지금 심는
 /// 스킬과 그 파일이 모두 여기 들었는지는 시험이 잰다(`cmd::skill::tests::every_planted_skill_is_on_the_list`).
-pub const EVER_PLANTED: [(&str, &[&str]); 9] = [
-    ("moai", &["SKILL.md", "references/commands.md"]),
+pub const EVER_PLANTED: [(&str, &[&str]); 10] = [
+    ("moai", &["SKILL.md", "references/commands.md", "references/split-pstack.md"]),
     (
         "moai-supervise",
         &[
@@ -169,6 +175,8 @@ pub const EVER_PLANTED: [(&str, &[&str]); 9] = [
             "references/worker-review.md",
             "references/worker-finish.md",
             "references/worker-tmux-tests.md",
+            "references/supervise-pstack.md",
+            "references/worker-pstack.md",
         ],
     ),
     ("moai-wiki", &["SKILL.md"]),
@@ -178,6 +186,7 @@ pub const EVER_PLANTED: [(&str, &[&str]); 9] = [
     ("moai-recover", &["SKILL.md"]),
     ("moai-work", &["SKILL.md"]),
     ("moai-plan", &["SKILL.md"]),
+    (ENTRY, &["SKILL.md"]),
 ];
 
 /// `name` 이 moai 가 심었던 스킬의 이름인가([`EVER_PLANTED`]).
@@ -214,7 +223,12 @@ pub fn skills() -> Vec<Skill> {
     vec![
         Skill {
             name: main,
-            files: vec![("SKILL.md", crate::guide::skill()), ("references/commands.md", crate::guide::reference())],
+            files: vec![
+                ("SKILL.md", crate::guide::skill()),
+                ("references/commands.md", crate::guide::reference()),
+                // 일 나누는 규칙이 pstack 일 때 갈래 3 이 보내는 곳(moai-bpz4.zuh). 세 벤더가 다 계획하므로 이 스킬에 선다.
+                ("references/split-pstack.md", crate::guide::split_pstack()),
+            ],
             claude_only: false,
         },
         // 감독 스킬은 따로 선다 — `moai` 스킬에 섞으면 감독의 낱말에 `moai` 가 불려 오고, 일꾼이 `moai` 를 부를 때마다
@@ -240,6 +254,9 @@ pub fn skills() -> Vec<Skill> {
                 // 드문 갈래는 곁 파일이다(moai-w25x.mgu) — 본 글이 절 이름으로 가리킨다.
                 ("references/worker-branches.md", crate::guide::worker_branches()),
                 ("references/worker-codex.md", crate::guide::worker_codex()),
+                // 일 나누는 규칙이 pstack 일 때의 바퀴와 일꾼 걸음(moai-bpz4.e4d) — 감독 본문의 "One round" 머리가 부른다.
+                ("references/supervise-pstack.md", crate::guide::supervise_pstack()),
+                ("references/worker-pstack.md", crate::guide::worker_pstack()),
             ],
             claude_only: true,
         },
@@ -269,6 +286,13 @@ pub fn skills() -> Vec<Skill> {
         // 까닭으로 따로 서고, Saycode 를 안 쓰는 감독은 `happy agent` 의 걸음을 읽지 않는다. 감독이 Claude Code 에만 서니
         // 이것도 Claude Code 에만 선다. 고른 사람에게만 심는다([`OPTIONAL`]).
         Skill { name: saycode, files: vec![("SKILL.md", crate::guide::saycode())], claude_only: true },
+        // pstack 규칙의 진입 스킬(moai-usre.svc) — 글은 upstream 을 옮기지 않고 `<pstack>` 을 풀어 라우터를 가리키기만 한다.
+        // Claude Code 에만 선다: 라우터가 `Agent` 의 `subagent_type`·`model`·`effort` 에 기대고 어댑터가 Claude Code 하나다.
+        Skill {
+            name: ENTRY,
+            files: vec![("SKILL.md", include_str!("pstack/entry.md").to_string())],
+            claude_only: true,
+        },
     ]
 }
 
@@ -1821,7 +1845,12 @@ mod tests {
         let every: Vec<&str> = NAMES.into_iter().chain(optional_names()).collect();
         assert_eq!(dirs(all.iter().collect()), every);
         assert_eq!(dirs(picked(&all, &[])), NAMES, "고르지 않은 선택 스킬을 심었다");
-        assert_eq!(dirs(picked(&all, &["moai-tmux", "moai-cmux", "moai-saycode"])), every);
+        let three = ["moai-tmux", "moai-cmux", "moai-saycode"];
+        assert_eq!(dirs(picked(&all, &[three[0], three[1], three[2], ENTRY])), every);
+        // 진입 스킬은 규칙이 심을 때만 선다(moai-usre.svc) — 선택 스킬 셋을 다 골라도 따라오지 않는다.
+        let without_entry: Vec<&str> = every.iter().copied().filter(|n| *n != ENTRY).collect();
+        assert_eq!(dirs(picked(&all, &three)), without_entry, "고르지 않은 pstack 진입 스킬을 심었다");
+        assert_eq!(dirs(picked(&all, &[ENTRY])), [&NAMES[..], &[ENTRY]].concat());
         assert_eq!(
             dirs(picked(&all, &["moai-cmux"])),
             [&NAMES[..], &["moai-cmux"]].concat(),
@@ -2000,12 +2029,14 @@ mod tests {
                     "skills/moai-saycode/",
                     "skills/moai-recover/",
                     "skills/moai-plan/",
+                    "skills/moai-pstack/",
                 ]
                 .iter()
                 .any(|d| p.starts_with(d))
             })
             .count();
-        assert_eq!(only_claude, 20, "감독 스킬과 일꾼 글, tmux helper 및 Claude 전용 스킬을 센다");
+        // pstack 의 감독 바퀴·일꾼 걸음 둘이 감독 스킬에 더해졌다(moai-bpz4.e4d).
+        assert_eq!(only_claude, 23, "감독 스킬과 일꾼 글, tmux helper 및 Claude 전용 스킬을 센다");
         assert_eq!(
             shared.len() + 3 + only_claude,
             claude.len(),

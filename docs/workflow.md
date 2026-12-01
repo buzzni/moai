@@ -145,6 +145,29 @@ A plan is markdown: `# Epic title` opens an epic and `- [p1] issue title #tag`
 puts an issue under it. Each issue gets an id under the epic's own,
 `<epic>.<body>`, so a [member](glossary.md#member) cannot leave its epic later.
 
+An `after:` line right under an issue says what blocks it — the number of an issue in
+the same epic (1 is the first) or an existing id, separated by commas. It becomes the
+issue's `blocked_by`, as `moai link` would write it, so `moai ready` holds the issue
+back until its blockers are done:
+
+    moai add --from - <<'PLAN'
+    # Snapshot recovery
+    - [p1] write the snapshot atomically
+    - [p1] recover a truncated last line
+      after: 1
+    - [p2] report recovered lines in status
+      after: 2, moai-ab12
+    PLAN
+
+A number may point forward as well as back, and an id may name a row `moai archive`
+moved. A missing number, an issue waiting on itself and a circle of waits are refused
+with the line number; an id that does not exist, a backlog item and an id that would
+close a loop — the issue's own epic or milestone, say — are refused by that id. All of
+it is refused before anything is written; `--dry-run` shows the graph.
+`moai show <epic> --as-plan` writes the same lines back. Which rule decides how to
+split the work — one epic of three to seven issues, or one pull request per issue —
+is the [split rule](agents.md#how-work-is-split).
+
 Ask the person when it is due in the same breath as the plan. A
 [deadline](glossary.md#deadline) is never required, but always asked about; with no
 answer, leave it empty rather than make one up. The answer goes at the end of the line
@@ -234,7 +257,11 @@ and wait on each other to merge.
   the same file in the held worktree; for a held row that has none yet, it says to make
   one or names the same file in the root checkout. A worktree carrying the pickup
   mark of a row this session surely picked up is also a place for that row's work
-  (moai-uwi9).
+  (moai-uwi9). Under the `pstack` [split rule](pstack.md), a file git ignores in the
+  root checkout (a `.gitignore`d `CLAUDE.md`, say) is let through: it has no copy in
+  the worktree and no merge brings one back, so the worktree could never be the place
+  to change it. A session holding nothing is still refused, and under the default rule
+  the refusal is as before (moai-lw7f.exl).
 - **Work a supervisor hands out inside a milestone branches from that
   milestone's branch**, `milestone/<milestone id>`, instead of the root branch,
   and merges back into it; the branch lives in its own worktree,

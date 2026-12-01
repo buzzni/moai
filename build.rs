@@ -9,15 +9,122 @@
 //
 // 가르는 것은 호스트가 아니라 **타깃**이다(CARGO_CFG_TARGET_*): 리눅스에서 윈도로 교차
 // 빌드해도 맞게 돌고, 유닉스 타깃에서는 아무것도 안 한다. 코드 서명은 여기 없다 — 따로 선다.
+//
+// **pstack 사본의 표도 여기서 짓는다**(moai-usre.2tn) — 윈도 갈래의 일찍 돌아가기 *앞*에서, 모든 타깃이
+// 같은 표를 품는다. 규칙은 `build/pstack.rs` 에 있다.
+#[path = "build/pstack.rs"]
+mod pstack;
 #[path = "build/versioninfo.rs"]
 mod versioninfo;
 
-use std::{env, fs, path::PathBuf};
+use std::{env, fs, path::Path, path::PathBuf};
+
+/// 표를 짓다 넘어지면 빌드가 선다 — 그 표가 거짓이면 `moai pstack show` 가 원문이라며 다른 바이트를 낸다.
+/// 사본을 다시 쓰는 길을 같이 댄다.
+fn stop(why: String) -> ! {
+    eprintln!("error: pstack table: {why}");
+    eprintln!("  vendor/cursor-plugins/ is written by `python3 scripts/sync-pstack.py`;");
+    eprintln!("  `python3 scripts/sync-pstack.py --check` says what differs from the pinned commit.");
+    std::process::exit(1);
+}
+
+/// `dir` 아래의 파일을 `/` 로 이은 상대 경로와 함께 낸다 — 이름 차례. `.gitkeep`·편집기 스왑·`.DS_Store` 같은
+/// 찌꺼기(`pstack::is_junk`)는 품지 않는다 — 품으면 사람의 편집기 상태가 표와 캐시 열쇠(digest)에 든다.
+fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
+    let mut names: Vec<_> = match fs::read_dir(dir) {
+        Ok(rd) => rd.filter_map(Result::ok).collect(),
+        Err(e) => stop(format!("{}: {e}", dir.display())),
+    };
+    names.sort_by_key(|e| e.file_name());
+    for e in names {
+        let Some(name) = e.file_name().to_str().map(str::to_owned) else {
+            stop(format!("{}: a name that is not UTF-8", e.path().display()));
+        };
+        let rel = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+        let kind = e.file_type().unwrap_or_else(|err| stop(format!("{}: {err}", e.path().display())));
+        if kind.is_dir() {
+            walk(&e.path(), &rel, out);
+        } else if !pstack::is_junk(&name) {
+            out.push((rel, e.path()));
+        }
+    }
+}
+
+/// `include_bytes!` 가 읽을 절대 경로. **`canonicalize` 를 안 쓴다** — 윈도에서는 `\\?\C:\…` 꼴을 내는데, 그것을
+/// `/` 로 바꾸면 verbatim 접두가 풀려 `//?/C:/…` 가 윈도에서 다른 뜻이 된다. 매니페스트 디렉터리(`C:\…`)에 상대 경로를
+/// 이으면 `/` 로 바꾼 뒤에도 윈도가 그대로 읽는다.
+fn abs(p: &Path) -> String {
+    let root = env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| stop("CARGO_MANIFEST_DIR is not set".into()));
+    Path::new(&root).join(p).display().to_string()
+}
+
+/// `vendor/cursor-plugins/MANIFEST.tsv` 의 embed 줄과 `src/pstack/overlay/**` 로 `include_bytes!` 표를 짓는다.
+fn pstack_table() {
+    let vendor = Path::new("vendor/cursor-plugins");
+    let overlay = Path::new("src/pstack/overlay");
+    println!("cargo:rerun-if-changed=build/pstack.rs");
+    println!("cargo:rerun-if-changed=vendor/cursor-plugins/MANIFEST.tsv");
+    println!("cargo:rerun-if-changed=vendor/cursor-plugins/PIN");
+    // 없는 경로에 건 `rerun-if-changed` 는 매 빌드 이 스크립트를 다시 돌려 크레이트를 다시 짓는다 — 덧붙임이 아직
+    // 없을 때(6 전)는 늘 있는 `src/pstack` 을 대신 건다. 그 안의 파일이 하나 생기면 다음 빌드부터 `overlay` 를 건다.
+    println!("cargo:rerun-if-changed={}", if overlay.is_dir() { "src/pstack/overlay" } else { "src/pstack" });
+    // 품은 파일은 하나씩도 건다 — 디렉터리의 mtime 만으로는 안의 파일을 고친 것을 못 본다.
+    let read = |p: &Path| fs::read_to_string(p).unwrap_or_else(|e| stop(format!("{}: {e}", p.display())));
+    let pin = pstack::parse_pin(&read(&vendor.join("PIN"))).unwrap_or_else(|e| stop(e));
+    let rows = pstack::parse_manifest(&read(&vendor.join("MANIFEST.tsv")))
+        .unwrap_or_else(|e| stop(format!("MANIFEST.tsv: {e}")));
+
+    let mut slots: Vec<pstack::Slot> = Vec::new();
+    for row in rows {
+        match row.kind {
+            pstack::Where::Cache => slots.push(pstack::Slot { row, source: None }),
+            _ => {
+                let file = vendor.join(&row.path);
+                println!("cargo:rerun-if-changed={}", file.display());
+                let bytes = fs::read(&file).unwrap_or_else(|e| stop(format!("{}: {e}", file.display())));
+                pstack::verify_bytes(&row, &bytes).unwrap_or_else(|e| stop(e));
+                let source = Some(abs(&file));
+                slots.push(pstack::Slot { row, source });
+            }
+        }
+    }
+    let mut found = Vec::new();
+    if overlay.is_dir() {
+        walk(overlay, "", &mut found);
+    }
+    for (rel, file) in found {
+        pstack::check_path(&rel).unwrap_or_else(|e| stop(format!("src/pstack/overlay/{rel}: {e}")));
+        if slots.iter().any(|s| s.row.path == rel) {
+            stop(format!(
+                "src/pstack/overlay/{rel} has the tree path of an upstream row — overlay adds files, it does not replace them"
+            ));
+        }
+        println!("cargo:rerun-if-changed={}", file.display());
+        let bytes = fs::read(&file).unwrap_or_else(|e| stop(format!("{}: {e}", file.display())));
+        let row = pstack::Row {
+            path: rel,
+            upstream: String::new(),
+            bytes: bytes.len() as u64,
+            sha256: pstack::sha256_hex(&bytes),
+            mode: 0o644,
+            kind: pstack::Where::Overlay,
+        };
+        slots.push(pstack::Slot { row, source: Some(abs(&file)) });
+    }
+    pstack::check_case_twins(slots.iter().map(|s| s.row.path.as_str())).unwrap_or_else(|e| stop(e));
+    let pairs: Vec<(&str, &str)> = slots.iter().map(|s| (s.row.path.as_str(), s.row.sha256.as_str())).collect();
+    let digest = pstack::digest(&pin.commit, &pairs);
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap_or_else(|_| stop("OUT_DIR is not set".into())))
+        .join("pstack_table.rs");
+    fs::write(&out, pstack::render_table(&pin, &slots, &digest))
+        .unwrap_or_else(|e| stop(format!("{}: {e}", out.display())));
+}
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=build/versioninfo.rs");
     println!("cargo:rerun-if-changed=LICENSE");
+    pstack_table();
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
         || env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc")
     {
