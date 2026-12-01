@@ -4222,6 +4222,11 @@ Options:
   planted and plants no new one, and a first install plants none. Naming a
   skill that is always planted, or one name in both, is refused.
 
+  When the repository's split rule is pstack (see `moai split`), an install
+  also plants moai-pstack, the entry (/moai-pstack) to pstack's playbook
+  router, for Claude Code only. Once planted it stays like an optional skill,
+  and --without moai-pstack removes it.
+
   The hooks are each agent's own: --agent codex plants `.codex/hooks.json`,
   --agent antigravity plants `.agents/hooks.json` - commit them too. Codex
   runs project hooks only once you trust them: open /hooks in a codex session

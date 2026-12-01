@@ -65,8 +65,10 @@ impl Pick {
     /// Claude 는 그 스킬을 그대로 읽는다. 그것을 심는 셈에서 빼던 판은 `plugin.json` 을 그것 없이 써 `skill status` 가
     /// 낡았다고 했고, `--json` 의 `planted` 는 `[]`, 사람의 줄은 "안 심겼다" 였으며, 다음 맨 `install` 이 도로 심었다.
     /// 그래서 **트리를 짓기 전에** 재어 심는 셈에 남기고, 옮길 파일은 한 줄로 댄다.
-    fn kept(&self, skills: &Path, root: &Path) -> (Vec<&'static str>, Vec<Held>) {
-        let (with, without) = self.names();
+    fn kept(&self, skills: &Path, root: &Path, ruled: &[&'static str]) -> (Vec<&'static str>, Vec<Held>) {
+        let (mut with, without) = self.names();
+        // 저장소의 규칙이 심으라는 스킬([`ruled`]) — `--with` 와 같은 길을 타고, `--without` 이 이긴다.
+        with.extend(ruled);
         let planted = optional_in(skills, root);
         let held: Vec<Held> =
             planted.iter().filter(|p| without.contains(p)).filter_map(|name| Held::of(skills, name, root)).collect();
@@ -94,8 +96,18 @@ impl Pick {
     }
 }
 
-fn place(ctx: &Ctx, pick: &Pick) -> R<Place> {
+/// 이 저장소의 규칙이 심으라고 이르는 스킬(moai-usre.svc) — `[split] rule` 이 `pstack` 으로 풀리면 진입 스킬이다. 규칙은 저장소마다
+/// 풀고(저장소가 권하고 사용자가 이긴다) 탈은 안 댄다([`super::split::rule`]). 기본 규칙에서는 비어 출력이 그대로다.
+fn ruled(ctx: &Ctx, repo: &crate::store::Repo) -> Vec<&'static str> {
+    match super::split::rule(ctx, repo) {
+        crate::user_config::SplitRule::Pstack => vec![skill::ENTRY],
+        crate::user_config::SplitRule::Default => Vec::new(),
+    }
+}
+
+fn place(ctx: &Ctx, pick: &Pick, plant_ruled: bool) -> R<Place> {
     let repo = super::open_repo(ctx)?;
+    let ruled = if plant_ruled { ruled(ctx, &repo) } else { Vec::new() };
     // **선 체크아웃에 심는다**(리뷰 moai-71ht.jlh) — 트래커만 루트로 옮겨 간다(`Repo::here`).
     // `repo.root` 로 심던 판은 워크트리에서 친 `skill install` 이 루트의 `.claude/` 를 고쳐,
     // 이 가지에서 고친 훅은 이 가지에서 한 번도 안 돌고 남의 체크아웃만 더럽혔다.
@@ -114,7 +126,7 @@ fn place(ctx: &Ctx, pick: &Pick) -> R<Place> {
     let prefix = repo.config.prefix.clone();
     // **누구인지 묻지 않는다.** 심는 것은 이력이 남는 일이 아니라 설정이다.
     let all = skill::skills();
-    let (kept, held) = pick.kept(&dir.join("skills"), &root);
+    let (kept, held) = pick.kept(&dir.join("skills"), &root, &ruled);
     let skills = skill::picked(&all, &kept);
     let files = skill::tree(&prefix, &root, &exe, skills.iter().copied());
     let optional = optional_of(&skills);
@@ -352,14 +364,14 @@ fn plant_trees(
 ) -> R<Vec<String>> {
     pick.check(ctx.lang())?;
     let chosen = Chosen::of(agents);
-    let place = place(ctx, pick)?;
+    let place = place(ctx, pick, !refresh)?;
     let root = place.root.clone();
     // 선택 스킬은 **트리마다** 그 트리에 지금 심긴 것으로 잰다(moai-3r7l) — Claude 의 트리에 심긴 것이 `.agents` 에 서는
     // 까닭이 아니다. 지금 선택 스킬은 다 Claude 에만 서지만, 아닌 것이 오면 같은 셈으로 선다.
     let shared_dir = root.join(skill::AGENTS_DIR);
     let (shared_kept, shared_held) = match chosen.shared.is_empty() {
         true => (Vec::new(), Vec::new()),
-        false => pick.kept(&shared_dir, &root),
+        false => pick.kept(&shared_dir, &root, &[]),
     };
     let shared_skills = skill::picked(&place.all, &shared_kept);
     // `.agents` 에 이번 실행 뒤 심겨 있을 선택 스킬 — 그 트리가 심는 것만이다. `shared_kept` 는 `--with` 와 그 자리의 머리를
@@ -793,7 +805,7 @@ fn claude_install(ctx: &Ctx, place: Place, reg: Reg, dry_run: bool) -> R<(serde_
 /// `moai status` 가 아무것도 막지 않는 것과 같은 까닭이다.
 pub fn status(ctx: &Ctx) -> R<Vec<String>> {
     let Place { root, dir, market, prefix, exe, on_path, files, all, selected, optional, written, .. } =
-        place(ctx, &Pick::default())?;
+        place(ctx, &Pick::default(), false)?;
     let market_file = dir.join(".claude-plugin").join(skill::MARKET_FILE);
     let market_missing = written && !market_file.is_file();
     let want = skill::version_in(&files).unwrap_or_default();
@@ -1325,7 +1337,7 @@ pub fn uninstall(ctx: &Ctx, agents: &[Agent], only: &[String], dry_run: bool) ->
         return plant_trees(ctx, None, true, agents, &pick, dry_run);
     }
     let chosen = Chosen::of(agents);
-    let place = place(ctx, &Pick::default())?;
+    let place = place(ctx, &Pick::default(), false)?;
     let shared = place.root.join(skill::AGENTS_DIR);
     // moai 가 심는 이름만 댄다 — 그 자리의 다른 스킬은 남의 것이다. **그 자리가 링크로 체크아웃 밖에 닿으면 아무것도
     // 안 댄다**([`outside`]) — moai 는 거기 심지 않으므로(`write_committed`) 거기 선 것은 남의 것이고, 낸 `rm -r` 은 그
