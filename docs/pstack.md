@@ -2,7 +2,7 @@
 
 pstack is a set of playbooks for coding agents, written by Lauren Tan and published in `cursor/plugins`. moai carries its text at one pinned commit and runs it on the tracker. This page covers what moai carries, how to use it, where moai's own rules differ, and how it is updated.
 
-You only meet pstack when your split rule is `pstack`. With the default rule nothing here changes: no command output, no skill, no file. The rule itself is in [Working with AI agents](agents.md#how-work-is-split).
+You only meet pstack when your split rule is `pstack`. With the default rule no skill is planted and the agents' steps do not change. `moai pstack` itself answers under any rule. The rule itself is in [Working with AI agents](agents.md#how-work-is-split).
 
 ## What moai carries
 
@@ -17,6 +17,7 @@ You only meet pstack when your split rule is `pstack`. With the default rule not
 $ moai pstack
 Pinned   837719080ab799afe01f1ed142f0feb64a6302bf  (2026-11-30T01:09:48-08:00)
 Source   https://github.com/cursor/plugins
+Digest   3ccaac873f17039869d362f65dd6c71e6a3589113d828afbc8d645bce21173b9
 In the binary   144 files, 622,598 bytes
 moai's additions   1 files, 28,390 bytes
 Fetched on first use   503 files, 5,986,359 bytes
@@ -54,14 +55,14 @@ It stands where `/poteto-mode` stands upstream. It reads the adapter, then the r
 
 Planning with `/moai-plan`, the supervisor and its workers follow the same playbooks when the rule is `pstack`: one issue is one pull request, planned in landing order, verified by an agent that did not write it, and landed bottom-up.
 
-The skill is for Claude Code only. Codex and Antigravity get no `moai-pstack`; asking for it with `--agent codex` prints a line saying so. They can still read any file with `moai pstack show`.
+The skill is for Claude Code only. Codex and Antigravity get no `moai-pstack`; asking for it with `--agent codex --with moai-pstack` prints a line saying so. They can still read any file with `moai pstack show`.
 
 ### Read the text yourself
 
 ```text
 $ moai pstack ls playbooks
 pstack/skills/poteto-mode/playbooks/authoring-a-skill.md   831  embed
-pstack/skills/poteto-mode/playbooks/autopilot-full.md     6832  embed
+pstack/skills/poteto-mode/playbooks/autonomous-run.md     1977  embed
 ...
 $ moai pstack show bug-fix
 ### Bug fix
@@ -128,7 +129,7 @@ Everything that is embedded still works. Only the cache steps (statechart's scri
 - **The fetch is still rough at the edges.** On a network that drops packets it can wait longer than it should, and an interrupted run can leave files you did not ask for. Delete the pin's folder and run `path` again if a tree looks wrong.
 - **A read outside the project may prompt.** The unpacked tree is in your cache, not in the repository. In Claude Code's default permission mode a `Read` of it can ask you first. Allow the folder, or let the agent print the file with `moai pstack show`.
 - **`moai skill status` does not tell you** that the rule is now `pstack` and `moai-pstack` is not planted. Run `moai skill install` after you change the rule.
-- **`--without moai-pstack` does not last.** It removes the skill, and the next `moai skill install` under the `pstack` rule plants it again. Change the rule to `default` to stop having it.
+- **`--without moai-pstack` does not last.** It removes the skill, and the next `moai skill install` under the `pstack` rule plants it again. To drop it for good, set the rule to `default` and run `moai skill install --without moai-pstack` once; a plain install under `default` keeps a skill that is already planted.
 - **Some upstream scripts need tools moai does not carry.** The statechart renderer and the PR watcher run on Node or Bun. Install them if you use those steps.
 
 ## Updating
