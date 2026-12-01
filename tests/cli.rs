@@ -36969,3 +36969,69 @@ fn web_says_an_svn_failure_in_svn_words() {
     let said = error["said"].as_str().unwrap();
     assert!(said != "version control unavailable" && !said.to_lowercase().contains("git"), "{said}");
 }
+
+/// **`/moai-pstack` is planted by the rule, not by a mark** (moai-usre.svc) — a repository whose effective `[split] rule` is
+/// `pstack` gets the entry skill from `skill install` and `init`; any other repository gets nothing, byte for byte. Once
+/// planted it stays like an optional skill (a bare `install` under another rule does not delete the directory), and only
+/// `--without moai-pstack` takes it away. It stands in Claude's tree only, and its head says `disable-model-invocation`.
+#[test]
+fn the_entry_skill_is_planted_by_the_pstack_rule_and_stays_until_it_is_taken_away() {
+    let s = init("pstack-entry");
+    let c = Claude::new("pstack-entry-home");
+    let dir = s.path().join(".claude/moai-plugin/skills/moai-pstack");
+    let skill = dir.join("SKILL.md");
+    let user = s.path().join("user.toml");
+    let run = |args: &[&str]| {
+        let out = c.command(Path::new(BIN), s.path(), args, true).env("MOAI_CONFIG", &user).output().unwrap();
+        assert!(out.status.success(), "{args:?}\n{}", text(&out));
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let repo = s.path().join(".moai/config.toml");
+    let base = std::fs::read_to_string(&repo).unwrap();
+    let recommend = |rule: &str| std::fs::write(&repo, format!("{base}\n[split]\nrule = \"{rule}\"\n")).unwrap();
+
+    // 규칙이 없으면 아무것도 안 심긴다.
+    run(&["skill", "install"]);
+    assert!(!dir.exists(), "기본 규칙에서 진입 스킬을 심었다");
+
+    // 저장소가 권하고 사용자 설정이 없다 — 심긴다. 머리는 이름과 `disable-model-invocation` 이다.
+    recommend("pstack");
+    let json = run(&["skill", "install", "--json"]);
+    assert!(list_in(&json, "files").unwrap().iter().any(|f| f == "skills/moai-pstack/SKILL.md"), "{json}");
+    let body = std::fs::read_to_string(&skill).unwrap();
+    assert!(body.starts_with("---\nname: moai-pstack\ndescription: "), "{body}");
+    assert!(body.split("\n---\n").next().unwrap().lines().any(|l| l == "disable-model-invocation: true"), "{body}");
+    assert!(body.contains("$ARGUMENTS") && body.contains("moai pstack path"), "{body}");
+    assert!(!s.path().join(".agents/skills/moai-pstack").exists(), ".agents 에 진입 스킬을 심었다");
+    run(&["skill", "install", "--agent", "codex"]);
+    assert!(!s.path().join(".agents/skills/moai-pstack").exists(), "Codex 의 자리에 진입 스킬을 심었다");
+
+    // 사람의 설정이 `default` 로 이기면 새로 심기지 않지만, 이미 심긴 것은 맨 `install` 이 지우지 않는다.
+    std::fs::write(&user, "[split]\nrule = \"default\"\n").unwrap();
+    run(&["skill", "install"]);
+    assert!(skill.is_file(), "규칙이 default 인 사람의 맨 install 이 심긴 디렉터리를 지웠다");
+    std::fs::remove_dir_all(&dir).unwrap();
+    run(&["skill", "install"]);
+    assert!(!dir.exists(), "사용자 설정이 default 로 이기는데 새로 심었다");
+
+    // `init` 도 같은 길이다 — 설치를 켜면 규칙이 권한 스킬이 선다.
+    std::fs::write(&user, "").unwrap();
+    run(&["init", "--skill"]);
+    assert!(skill.is_file(), "init 이 pstack 규칙의 진입 스킬을 안 심었다");
+
+    // `--without` 은 규칙을 이긴다 — 걷고, 그 뒤 맨 `install` 은 규칙대로 다시 심는다.
+    let json = run(&["skill", "install", "--without", "moai-pstack", "--json"]);
+    assert!(!dir.exists(), "--without 뒤에도 디렉터리가 남았다\n{json}");
+    run(&["skill", "install"]);
+    assert!(skill.is_file(), "규칙이 pstack 인데 맨 install 이 안 심었다");
+    // `uninstall --only` 는 걷는 명령이라 규칙이 새로 심지 않는다.
+    std::fs::remove_dir_all(&dir).unwrap();
+    run(&["skill", "uninstall", "--only", "moai-tmux"]);
+    assert!(!dir.exists(), "uninstall --only 가 규칙으로 심었다");
+    // 이름은 고를 수 있는 이름이다 — 모르는 이름의 거절문이 이것도 댄다.
+    let out = c.command(Path::new(BIN), s.path(), &["skill", "install", "--with", "nope"], true).output().unwrap();
+    assert!(!out.status.success() && text(&out).contains("moai-pstack"), "{}", text(&out));
+    // `init --with` hands names to the boxes only, so it refuses the entry rather than dropping it without a word.
+    let out = c.command(Path::new(BIN), s.path(), &["init", "--with", "moai-pstack"], true).output().unwrap();
+    assert!(!out.status.success() && !text(&out).contains("moai-pstack,"), "{}", text(&out));
+}

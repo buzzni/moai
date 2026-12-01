@@ -7006,6 +7006,18 @@ mod tests {
             recover().starts_with(&format!("---\nname: {recover_skill}\ndescription: ")),
             "되살리기 스킬의 머리가 없다"
         );
+        // pstack 진입 스킬(moai-usre.svc)은 사람이 칠 때만 돈다 — 머리가 `disable-model-invocation` 을 세워야 발동어가 세션마다
+        // 실리지 않는다. 원문 라우터(`poteto-mode`)와 같다.
+        let entry = crate::skill::skills().into_iter().find(|s| s.name == crate::skill::ENTRY).expect("진입 스킬");
+        let entry_text = &entry.files[0].1;
+        assert!(
+            entry_text.starts_with(&format!("---\nname: {}\ndescription: ", crate::skill::ENTRY)),
+            "pstack 진입 스킬의 머리가 없다"
+        );
+        assert!(
+            entry_text.split("\n---\n").next().is_some_and(|h| h.lines().any(|l| l == "disable-model-invocation: true")),
+            "pstack 진입 스킬이 발동어를 세션마다 싣는다"
+        );
         // 일꾼 글은 스킬이 아니라 감독 스킬의 참고 파일이다(moai-obxm) — 머리가 서면 그 글이 메시지 한가운데 YAML 로 선다.
         assert!(worker().starts_with("# Worker steps\n"), "일꾼 글이 제목으로 안 연다");
     }

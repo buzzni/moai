@@ -742,7 +742,7 @@ fn dispatch(ctx: &Ctx, cli: Cli) -> R<Vec<String>> {
             // 짝 플래그는 clap 이 서로 막는다 — 둘 다 오는 일은 없다.
             let pair = |on: bool, off: bool| if on { Some(true) } else { off.then_some(false) };
             // **`--with` 의 이름은 `skill install` 과 같은 자로 잰다**(moai-3r7l.ocn) — 무엇을 쓰기 전에, 같은 거절문으로.
-            skill::Pick { with: with.clone(), without: Vec::new() }.check(ctx.lang())?;
+            skill::Pick { with: with.clone(), without: Vec::new() }.check_boxes(ctx.lang())?;
             let optional =
                 std::array::from_fn(|i| with.iter().any(|w| w == crate::skill::OPTIONAL[i].name).then_some(true));
             // 플래그가 고른 것은 화면이 고른 것과 같은 꼴(`Choices`)이다 — 안 준 칸은 고르지 않은 것이다. `--with` 는
