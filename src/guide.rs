@@ -7574,7 +7574,10 @@ stop sending outside work while a release runs",
             assert!(worker.contains(mark), "worker.md 에 {mark:?} 가 없다 — 일꾼 걸음이 없는 자리를 가리킨다");
         }
         assert!(!worker.contains("pstack"), "기본 일꾼 브리프가 바뀌었다");
-        assert!(!steps.contains("The review brief"), "pstack 검증자가 기본 리뷰 브리프(`/code-review --fix`)로 돌아갔다");
+        assert!(
+            !steps.contains("The review brief"),
+            "pstack 검증자가 기본 리뷰 브리프(`/code-review --fix`)로 돌아갔다"
+        );
         // `gh repo view` 짐작은 걷혔다 — 착지는 forge 값으로만 가른다.
         assert!(!steps.contains("When the repository lands work through pull requests"), "gh repo view 짐작이 남았다");
         assert!(steps.contains("Never guess it from `gh repo view`"));
