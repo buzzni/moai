@@ -7500,6 +7500,17 @@ stop sending outside work while a release runs",
         for must in ["after:", "stackable", "landing order", "- [ ] unit", "- [ ] live", "- [ ] perf", "Review-gated"] {
             assert!(text.contains(must), "pstack 글에 {must} 가 없다");
         }
+        // 절차는 upstream 의 Multi-phase plan 이다(moai-usre.0n0) — 글은 원문을 가리키고 걸음 번호를 단다. 옮겨 적지 않는다.
+        for must in [
+            "playbooks/multi-phase-plan.md",
+            "moai pstack path",
+            "moai pstack show multi-phase-plan",
+            "Multi-phase plan steps 1 and 2",
+            "Multi-phase plan step 3",
+            "Multi-phase plan step 5 and Reply",
+        ] {
+            assert!(text.contains(must), "pstack 글이 원문을 가리키지 않는다: {must} 가 없다");
+        }
         // 예시 계획 — `plan.md` 뒤의 울타리 안 글을 계획으로 읽는다.
         let after_name = &text[text.find("with `plan.md`:").expect("예시 계획이 없다")..];
         let open = after_name.find("```\n").unwrap() + 4;
