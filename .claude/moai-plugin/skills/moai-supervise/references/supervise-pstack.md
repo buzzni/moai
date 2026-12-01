@@ -3,9 +3,19 @@
 Read this when `moai split --json` says `"rule": "pstack"`. The round in `SKILL.md`
 stands — reclaim, pick, raise, send, check — with these changes.
 
-- **The unit is a member issue, not an epic.** You send one worker per member. The epic
-  is the program and closes with its last member. Measure each member's role and model
-  alone in 2-1; a member is not lifted by its siblings.
+- **Resolve `<pstack>` once, at the head of the round.** Run `moai pstack path` and keep
+  the absolute folder it prints. Every `<pstack>` below is that path, written absolute in
+  each message: a subagent worker's Bash returns to the root on each call, so a relative
+  path would not resolve there. Upstream is the procedure — `moai pstack show <name>`
+  prints a playbook (`autopilot-stack`, `shipping`, `babysit`, `opening-a-pr`), and
+  `moai pstack show docs/harness/moai.md` is the adapter that maps its words to moai.
+  Where this file and upstream differ, upstream wins, except where the adapter's Divergences name moai's own rule: the landing flow and the verifier rules below.
+- **Read the forge.** `moai split --json` says `forge`: `local` or `github`. A missing
+  value means `local`. It is the repository's choice, so never guess it from `gh`.
+- **The unit is a member issue, not an epic** — Autopilot-stack's PR, one per owner (Autopilot-full step 2). You
+  send one worker per member. The epic is the program and closes with its last member.
+  Measure each member's role and model alone in 2-1; a member is not lifted by its
+  siblings.
 - **Unfold for pstack.** When you unfold a backlog (2-2), add two lines under `Writing:`
   in the unfolding brief — `Split: pstack` and `Read <split reference> and split by it.`,
   where `<split reference>` is the absolute path of the `moai` skill's
@@ -16,25 +26,44 @@ stands — reclaim, pick, raise, send, check — with these changes.
   `stackable` row waits on one picked-up parent: send it with the same `Base branch:`
   and `Stacked on: <on>` once the parent has a `Verified:` note — before that its
   branch holds nothing to build on. The child is then built while the parent waits to
-  land. A row that is in neither list is not sent.
+  land. A row that is in neither list is not sent. This is Autopilot-stack step 2: stack
+  a PR only when it builds on another PR — and, as moai's own rule, on exactly one parent. Any other unit runs off
+  the base branch (Autopilot-full step 3).
 - **Fan out across seams.** Units whose bodies name the same files do not run side by
   side; hold one back for the next round, as you do for backlog.
-- **The message** is message 3 with its first line replaced, and one line added right
-  after `Base branch:`:
+- **The message** is message 3 with its first line replaced by three lines, and one line
+  added right after `Base branch:`:
 
+      Read <pstack>/skills/poteto-mode/worker.md before anything else.
       You are handed issue <id> — <title> — under the pstack rule. Read <worker steps> and follow it.
+      Read <pstack>/docs/harness/moai.md.
       Stacked on: <parent id | none>
 
-  `<worker steps>` is the absolute path of `references/worker-pstack.md` beside this
-  file.
-- **Check the report** (5) against the unit: a `Verified:` note whose patch id matches
-  the head that landed, and either the merge on the base branch or an open pull request
-  with the unit in `review`. A `waiting: <parent>` report means the parent was not
-  verified, or had not landed, yet; send the unit again after the parent's worker
-  reports. A `waiting: review` report is a review-gated unit ready to land: show
-  the person `git diff <base branch>...worktree-<id>` and ask. On a yes, send it again
-  with `Reviewed by: <who said yes>` right after `Stacked on:`.
-- **Land bottom-up.** A child never lands before its parent. When a parent lands, tell
-  the worker holding its child to restack onto the base branch, or send the child again
-  if that worker has finished.
+  The first line is upstream's non-negotiable for any agent you start, word for word,
+  with `<pstack>` the absolute folder from the head of the round. The second line is
+  moai's: `<worker steps>` is the absolute path of `references/worker-pstack.md` beside
+  this file. The third names the adapter. The worker reads `forge` itself with
+  `moai split --json`; the message does not carry it. Any other agent you start under
+  this rule (an unfolding subagent, a reclaim check) opens with the same first line.
+- **Check the report** (5) against the unit — Shipping step 1: a verdict counts only
+  from an agent that did not write the code, and green CI is not one. The report must
+  carry a `Verified:` note whose patch id matches the head that landed (Shipping step 3),
+  and either the merge on the base branch or an open pull request with the unit in
+  `review`. A `waiting: <parent>` report means the parent was not verified, or had not
+  landed, yet; send the unit again after the parent's worker reports. A `waiting: review`
+  report is a review-gated unit ready to land: show the person
+  `git diff <base branch>...worktree-<id>` and ask. On a yes, send it again with
+  `Reviewed by: <who said yes>` right after `Stacked on:`.
+- **Land bottom-up** — Shipping steps 2–4: only the contiguous verified run from the
+  bottom lands, one unit at a time. A child never lands before its parent. When a parent
+  lands, tell the worker holding its child to restack onto the base branch, or send the
+  child again if that worker has finished. This flow sits between Autopilot-full (owners
+  merge, never stacked) and Autopilot-stack (stop at verified, do not merge): with forge
+  `local` the worker lands a verified unit after its parent has, and a review-gated unit
+  waits for the person; with `github` the PRs are opened ready and left for the person to
+  land. The adapter's Divergences names the same place.
+- **Babysit runs under forge `github` only.** The worker babysits its own PR — conflicts,
+  then threads, then CI, and it never rebases to resolve (`moai pstack show babysit`).
+  Under `local` there is no PR, so Babysit is skipped: the worker merges the base into its
+  worktree, resolves a conflict there and is verified again if the patch id changed.
 - **No epic-end review.** Each unit was verified by an agent that did not write it.
