@@ -9,10 +9,10 @@ stands — reclaim, pick, raise, send, check — with these changes.
   path would not resolve there. Upstream is the procedure — `moai pstack show <name>`
   prints a playbook (`autopilot-stack`, `shipping`, `babysit`, `opening-a-pr`), and
   `moai pstack show docs/harness/moai.md` is the adapter that maps its words to moai.
-  Where this file and upstream differ, upstream wins, except the landing flow below.
+  Where this file and upstream differ, upstream wins, except where the adapter's Divergences name moai's own rule: the landing flow and the verifier rules below.
 - **Read the forge.** `moai split --json` says `forge`: `local` or `github`. A missing
   value means `local`. It is the repository's choice, so never guess it from `gh`.
-- **The unit is a member issue, not an epic** — Autopilot-stack's one PR per owner. You
+- **The unit is a member issue, not an epic** — Autopilot-stack's PR, one per owner (Autopilot-full step 2). You
   send one worker per member. The epic is the program and closes with its last member.
   Measure each member's role and model alone in 2-1; a member is not lifted by its
   siblings.
@@ -27,7 +27,7 @@ stands — reclaim, pick, raise, send, check — with these changes.
   and `Stacked on: <on>` once the parent has a `Verified:` note — before that its
   branch holds nothing to build on. The child is then built while the parent waits to
   land. A row that is in neither list is not sent. This is Autopilot-stack step 2: stack
-  a PR only when it builds on another PR, on exactly one parent. Any other unit runs off
+  a PR only when it builds on another PR — and, as moai's own rule, on exactly one parent. Any other unit runs off
   the base branch (Autopilot-full step 3).
 - **Fan out across seams.** Units whose bodies name the same files do not run side by
   side; hold one back for the next round, as you do for backlog.
@@ -64,6 +64,6 @@ stands — reclaim, pick, raise, send, check — with these changes.
   land. The adapter's Divergences names the same place.
 - **Babysit runs under forge `github` only.** The worker babysits its own PR — conflicts,
   then threads, then CI, and it never rebases to resolve (`moai pstack show babysit`).
-  Under `local` there is no PR, so Babysit is skipped, and a conflict is the one blocker
-  a worker reports.
+  Under `local` there is no PR, so Babysit is skipped: the worker merges the base into its
+  worktree, resolves a conflict there and is verified again if the patch id changed.
 - **No epic-end review.** Each unit was verified by an agent that did not write it.

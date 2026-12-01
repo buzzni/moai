@@ -9,7 +9,8 @@ is that absolute folder. Your Bash returns to the root on each call, so write ev
 message is the whole bar, never call a tool that shows a person a question (choose what
 you can undo and leave a `Decided alone:` note, whatever the `Person:` line says), and
 stop only for what cannot be undone. Where this file and upstream differ, upstream wins,
-except the landing flow in step 7, which says where it differs. Then read
+except where the adapter's Divergences name moai's own rule: the landing flow in step 7 and
+the verifier rules in steps 5–6. Then read
 `references/worker.md` beside this file: its rules hold unless a step below
 replaces them — "Stay in the root", the tracker you edit is the root's (4-1), tmux tests
 (4-2), files the work beside you holds (4-3), the model line (9-1), `Next:` (11) and
@@ -125,22 +126,24 @@ review` and go on from step 6.
      `gh pr view <pr> --json state,mergedAt,baseRefName` — a landed PR reads merged with
      the base branch as its base.
    - **`local`** — the member's branch is the PR; skip CI, `gh` and Bugbot with
-     `Skipped in moai: <step>. forge is local.` Merge the base branch into the unit's
-     worktree first (`git -C "<root>/.worktrees/<unit>" merge <base branch>`), run the
-     repository's own test command there, and take the patch id again: the same id keeps
-     the verdict, a different one (a conflict resolution) needs one new verifier (5).
-     Write the title once as a note, `PR: type(scope): subject`. Then merge it from the
-     root into the base branch with `--no-ff`, as `references/worker.md` step 8 does,
-     with the subject `type(scope): subject (<unit>)` unless the repository states its
-     own, then remove the worktree and branch as its step 9 does. A stacked unit first
-     checks that its parent landed:
-     `moai -C "<root>" show <parent> --json` says `done`. Until then its branch carries
-     the parent's commits, and merging it would land them unverified — move the unit
-     to `review`, note `Next: land after <parent>`, report `waiting: <parent>` and stop.
-     A review-gated unit lands only after the person reviewed it, and the message says
-     so with a `Reviewed by:` line. Without it, move the unit to `review`, note
-     `Next: land after the person reviews worktree-<unit>`, report `waiting: review`
-     and stop.
+     `Skipped in moai: <step>. forge is local.` Check first, before any merge. A stacked
+     unit checks that its parent landed: `moai -C "<root>" show <parent> --json` says
+     `done`. Until then its branch carries the parent's commits, and merging it would land
+     them unverified — move the unit to `review`, note `Next: land after <parent>`, report
+     `waiting: <parent>` and stop. A review-gated unit lands only after the person
+     reviewed it, and the message says so with a `Reviewed by:` line. Without it, move the
+     unit to `review`, note `Next: land after the person reviews worktree-<unit>`, report
+     `waiting: review` and stop. Then, once it may land: write the title and body once as
+     one note, `PR: type(scope): subject` and under it the `##` headings of Opening a PR,
+     40 lines at most. Merge the base branch into the unit's worktree
+     (`git -C "<root>/.worktrees/<unit>" merge <base branch>`), resolve a conflict there,
+     run the repository's own test command there, and take the patch id again: the same id
+     keeps the verdict, a different one (a conflict resolution) needs one new verifier (5).
+     A stacked unit whose parent landed is restacked by 6 instead, and the merge is then a
+     no-op. Last, merge it from the root into the base branch with `--no-ff`, as
+     `references/worker.md` step 8 does, with the subject `type(scope): subject (<unit>)`
+     unless the repository states its own, then remove the worktree and branch as its
+     step 9 does.
 8. Close only what landed on the base branch — `moai -C "<root>" mv <unit> done` — never
    a unit whose pull request is still open. Then write the model line (9-1 — a subagent
    worker skips it and names its model in the report) and `Next:` (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull
