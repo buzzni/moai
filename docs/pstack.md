@@ -112,8 +112,8 @@ judgment-prose      = "opus | high"
 
 - A line is `"<model>"` or `"<model> | <level>"`. A model alone keeps the role's default level. Levels are `low`, `medium`, `high`, `xhigh` and `max`.
 - A role you leave out runs on upstream pstack's default. `moai models` marks it `pstack`.
-- A line moai cannot read prints one warning, and that role keeps its default.
-- A repository may recommend lines in its own `.moai/config.toml` under `[pstack.models]`. Your table wins.
+- A line moai cannot read prints one warning, and that role falls to the repository's line, else to pstack's default.
+- A repository may recommend lines in its own `.moai/config.toml` under a `[pstack.models]` header (not an inline table). Your table wins.
 - `[models]` is not read under pstack, except `codex`.
 - Agents still raise or lower the level for the job, as pstack does: one step up for the hardest work, one step down for judgment, two or more down for routine work.
 - The group steps (`arena`, `interrogate`) keep pstack's default models.
