@@ -278,12 +278,26 @@ impl Default for Split {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SplitTrouble {
-    NotATable { found: String },
-    NotAWord { key: String, found: String },
+    NotATable {
+        found: String,
+    },
+    NotAWord {
+        key: String,
+        found: String,
+    },
     /// 키는 알지만 값이 그 키의 낱말([`split_words`])이 아니다.
-    NotAValue { key: String, raw: String },
-    UnknownKey { key: String },
-    NotQuoted { key: String, raw: String, line: usize },
+    NotAValue {
+        key: String,
+        raw: String,
+    },
+    UnknownKey {
+        key: String,
+    },
+    NotQuoted {
+        key: String,
+        raw: String,
+        line: usize,
+    },
 }
 impl Split {
     pub fn rule(&self) -> SplitRule {
@@ -316,7 +330,8 @@ impl Split {
             return Err(SplitTrouble::NotAValue { key: key.into(), raw: word.into() });
         }
         // `values` 의 키가 `&'static str` 이라 `SPLIT_DEFAULT` 쪽 철자를 쓴다 — 둘이 같은 키를 든다는 약속은 시험이 지킨다.
-        let key = SPLIT_DEFAULT.iter().map(|&(k, _)| k).find(|&k| k == key).expect("split_words knows only default keys");
+        let key =
+            SPLIT_DEFAULT.iter().map(|&(k, _)| k).find(|&k| k == key).expect("split_words knows only default keys");
         self.values.insert(key, word.into());
         Ok(key)
     }
@@ -4625,7 +4640,10 @@ mod tests {
         let (mine, _) = parse("[split]\nrule = \"pstack\"\n");
         let (layered, _) = mine.with_repo(&repo("[split]\nforge = \"github\"\n"));
         assert_eq!((layered.rule(), layered.forge()), (SplitRule::Pstack, Forge::Github));
-        assert_eq!((layered.written.as_slice(), layered.repo.as_slice()), (["rule".to_string()].as_slice(), ["forge".to_string()].as_slice()));
+        assert_eq!(
+            (layered.written.as_slice(), layered.repo.as_slice()),
+            (["rule".to_string()].as_slice(), ["forge".to_string()].as_slice())
+        );
         // 저장소의 따옴표 없는 값은 한 줄로 알리고 기본으로 돈다.
         let (layered, problems) = Split::default().with_repo(&repo("[split]\nforge = github\n"));
         assert_eq!(layered.forge(), Forge::Local);

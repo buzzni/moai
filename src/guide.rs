@@ -7015,7 +7015,10 @@ mod tests {
             "pstack 진입 스킬의 머리가 없다"
         );
         assert!(
-            entry_text.split("\n---\n").next().is_some_and(|h| h.lines().any(|l| l == "disable-model-invocation: true")),
+            entry_text
+                .split("\n---\n")
+                .next()
+                .is_some_and(|h| h.lines().any(|l| l == "disable-model-invocation: true")),
             "pstack 진입 스킬이 발동어를 세션마다 싣는다"
         );
         // 일꾼 글은 스킬이 아니라 감독 스킬의 참고 파일이다(moai-obxm) — 머리가 서면 그 글이 메시지 한가운데 YAML 로 선다.

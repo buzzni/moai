@@ -505,20 +505,19 @@ fn check_roles(tree: &Tree, out: &mut Vec<String>) {
 }
 
 /// (Divergences 의 첫 칸, 그 글이 선 upstream 파일, 글). 파일을 대는 것은 같은 글이 다른 파일에 있어도 속지 않으려는 것이다.
-const UNQUOTED_DIVERGENCES: &[(&str, &str, &str)] =
-    &[
-        ("Autopilot-stack, step 1", "pstack/skills/poteto-mode/playbooks/autopilot-stack.md", "do not merge"),
-        (
-            "Stop list for actions outside the repository",
-            "pstack/skills/poteto-mode/worker.md",
-            "Stop only for a deploy, deleted data, a force-push to a shared branch, or a message to someone outside the run",
-        ),
-        (
-            "Stop list for actions outside the repository",
-            "pstack/skills/poteto-mode/SKILL.md",
-            "external actions (team chat, ticket updates, kicking off evals) proceed without asking",
-        ),
-    ];
+const UNQUOTED_DIVERGENCES: &[(&str, &str, &str)] = &[
+    ("Autopilot-stack, step 1", "pstack/skills/poteto-mode/playbooks/autopilot-stack.md", "do not merge"),
+    (
+        "Stop list for actions outside the repository",
+        "pstack/skills/poteto-mode/worker.md",
+        "Stop only for a deploy, deleted data, a force-push to a shared branch, or a message to someone outside the run",
+    ),
+    (
+        "Stop list for actions outside the repository",
+        "pstack/skills/poteto-mode/SKILL.md",
+        "external actions (team chat, ticket updates, kicking off evals) proceed without asking",
+    ),
+];
 
 fn squash(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
