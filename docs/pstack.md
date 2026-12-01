@@ -90,6 +90,30 @@ pstack was written for Cursor. moai adds one file, the adapter, that says what e
 - The table of differences lives in that file. It is not copied here, so it cannot go stale.
 - The adapter changes none of upstream's text. A test fails when upstream's text uses a Cursor word the adapter does not answer.
 
+## Models under pstack
+
+Under the `pstack` rule, a `[models]` key that neither you nor the repository set takes pstack's own default, not moai's. `moai models` marks such a line `pstack`.
+
+| Key | moai default | pstack default |
+|---|---|---|
+| `plan` | `fable` | `opus` |
+| `develop` | `sonnet` | `opus` |
+| `complex` | `opus` | `opus` |
+| `review` | `opus` | `opus` |
+| `docs` | `sonnet` | `opus` |
+| `bulk` | `haiku` | `opus` |
+| `effort` | `medium` | `xhigh` |
+| `effort_complex` | `high` | `xhigh` |
+| `effort_plan` | `xhigh` | `xhigh` |
+| `review_grade` | `xhigh` | `high` |
+
+- `codex` and `review_raise` keep moai's defaults.
+- `bulk` shares `effort` with `develop` and `docs`; agents run it one step lower, at upstream's `high`.
+- `review_grade` is `high` because upstream lowers judgment one step and runs its verifier on `opus` at `high`.
+- `plan` is `opus` because upstream runs Fable only when you name it. Write `plan = "fable"` to name it.
+- A key you write wins, then the repository's table, then pstack's default. To spend less, write the keys you want lower, for example `develop = "sonnet"` and `effort = "medium"`.
+- Your user config is read by every repository. A key you write there for pstack also changes repositories on the default rule.
+
 ## Landing work
 
 `[split] forge` decides what "a pull request" is:

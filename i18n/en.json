@@ -1569,6 +1569,7 @@
   "pstack.skipped_one": "Skipped: {path} — {why}",
   "models.unknown_key": "`{key}` is not a known model key — ignored",
   "models.default": "default",
+  "models.pstack": "pstack",
   "models.path": "Config  {path}",
   "models.no_path": "unknown",
   "models.repo": "repo",

@@ -15,7 +15,9 @@ stands — reclaim, pick, raise, send, check — with these changes.
 - **The unit is a member issue, not an epic** — Autopilot-stack's PR, one per owner (Autopilot-full step 2). You
   send one worker per member. The epic is the program and closes with its last member.
   Measure each member's role and model alone in 2-1; a member is not lifted by its
-  siblings.
+  siblings. Take every model and level from `moai models --json`, not from the defaults
+  line in SKILL.md: under pstack a key the person left out takes pstack's own default,
+  marked `pstack` there.
 - **Unfold for pstack.** When you unfold a backlog (2-2), add two lines under `Writing:`
   in the unfolding brief — `Split: pstack` and `Read <split reference> and split by it.`,
   where `<split reference>` is the absolute path of the `moai` skill's

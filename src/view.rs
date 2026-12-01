@@ -3840,7 +3840,8 @@ pub fn keys(
 /// **줄마다 그 줄의 값 하나만 표한다**(moai-w25x.yrm, 리뷰 moai-9tqo.jdi 14번). 역할 줄 꼬리에 effort 값을 싣던 판은
 /// `default` 를 그 역할의 모델 키 하나로 달아, effort 만 적은 사람이 `develop  sonnet  (high)  default` 를 보고 줄 전체를
 /// 기본값으로 읽었다. 이제 짝은 등급 줄이 거꾸로 댄다(`effort  medium  default  develop · docs · bulk`) — 값과 표가
-/// 한 키의 것이다. 값이 온 자리는 셋이다: 사람(표 없음), 저장소(`repo`, moai-w25x.jud), 기본값(`default`, 흐리게).
+/// 한 키의 것이다. 값이 온 자리는 넷이다: 사람(표 없음), 저장소(`repo`, moai-w25x.jud), pstack 의 기본값(`pstack`, 흐리게,
+/// `moai-8s7d`), 기본값(`default`, 흐리게).
 pub fn models(
     models: &crate::user_config::Models,
     path: Option<&std::path::Path>,
@@ -3870,6 +3871,8 @@ pub fn models(
             line("")
         } else if models.repo.iter().any(|k| k == key) {
             line(say(lang, "models.repo"))
+        } else if models.pstack.iter().any(|k| k == key) {
+            crate::style::paint(crate::style::DIM, &line(say(lang, "models.pstack")))
         } else {
             crate::style::paint(crate::style::DIM, &line(say(lang, "models.default")))
         });
