@@ -622,6 +622,24 @@ release matrix, a line in one installer's platform table, and a
 `install.ps1` stays ASCII-only, because Windows PowerShell 5.1 reads a script
 without a BOM in the system code page.
 
+## Updating pstack
+
+moai carries upstream pstack (`github.com/cursor/plugins`, MIT) under `vendor/cursor-plugins/` at the commit `PIN` names. Moving the pin is by hand: nothing runs on a timer, and `cargo test` never fetches. The script needs `python3`, `git` and the network.
+
+```sh
+python3 scripts/sync-pstack.py --check            # does the copy still match PIN and MANIFEST.tsv? writes nothing
+python3 scripts/sync-pstack.py --check --offline  # the same against the disk alone, no network
+python3 scripts/sync-pstack.py <commit>           # copy that upstream commit (--latest takes the head of main)
+cargo test                                        # the drift tests say what the adapter must answer
+```
+
+- `--check` exits 1 when something differs. Exit 2 means the run stopped (a bad path, the size budget, a missing piece, a git failure). `--self-test` runs the script's own checks and needs no network.
+- The script rewrites the whole directory: `PIN`, `MANIFEST.tsv` and every embedded file, byte for byte. A hand edit does not survive. Do not touch the files by hand.
+- After a sync, `cargo test` goes red where upstream's text moved under the adapter: a Cursor word the adapter does not answer, a quoted phrase in its table of differences that is gone upstream, a role or command it names that no longer exists. Fix each in the adapter, `src/pstack/overlay/pstack/docs/harness/moai.md`, never in the carried text. A test cannot judge reworded prose, so read the `vendor/` diff of the sync too.
+- Measure the size again. The text is part of the binary and the release stays under 30 MiB (31,457,280 bytes): build release and `ls -l target/release/moai`, and say the number in the commit. The Windows build is larger than Linux's; CI's `size-budget` gives that number.
+- Commit the sync (`vendor/`) and the adapter fix as separate commits, so the sync is a pure copy.
+- The script is for contributors. It is not in `CHANGELOG.md`; a change a user sees (a new playbook, a new command in the text) is.
+
 ## When something breaks
 
 `docs/recovery.md` covers the tracker files: a stuck lock, a conflicted
