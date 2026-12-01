@@ -10,7 +10,7 @@ This is `/poteto-mode` on moai. The router, the playbooks and the principles are
 
 1. Run `moai pstack path`. It prints `<pstack>`, an absolute folder. Write every `<pstack>` path below in full. Follow any `Skipped:` line it prints.
 2. Read `<pstack>/docs/harness/claude-code.md`, then `<pstack>/docs/harness/moai.md`. Where the two differ, `moai.md` wins.
-3. Read `<pstack>/skills/poteto-mode/SKILL.md` in full, and follow it for the request below as if it had been invoked as `/poteto-mode`. Where it asks for this file's absolute path, give `<pstack>/skills/poteto-mode/SKILL.md`. Where it names another pstack skill, read it with `moai pstack show <name>` or from `<pstack>/skills/<name>/SKILL.md`.
+3. Read `<pstack>/skills/poteto-mode/SKILL.md` in full, and follow it for the request below as if it had been invoked as `/poteto-mode`. Its folder is `<pstack>/skills/poteto-mode`: where it asks for this skill's folder or this file's absolute path, give that folder or `<pstack>/skills/poteto-mode/SKILL.md`, never this skill's own. Where it names another pstack skill, read it with `moai pstack show <name>` or from `<pstack>/skills/<name>/SKILL.md`.
 
 The request:
 
