@@ -40,7 +40,7 @@ pstack's role names below are the left column. Each is a line in the rule `setup
 | `arena runners` | moai has no such role. Keep pstack's default, mapped as `claude-code.md` maps it: `fable` at `high`, `opus` at `high`, and no `model` for the Gemini seat, saying so. |
 | `arena cross-judge pool` | moai has no such role. Keep pstack's default, mapped the same way. |
 | `interrogate reviewers` | moai has no such role. Keep pstack's default, mapped the same way. |
-| Verification | Role `review` at `review_grade`, not `swarm workers`. The verifier must not have written the code. |
+| Verification | Role `review` at `review_grade`, not `swarm workers`. The verifier must not have written the code, and writes none. |
 
 - A `[models]` value of `fable` counts as the person naming Fable, so the Fable exception in poteto-mode is met.
 - pstack's raise or lower for the job still applies on top of the level `[models]` gives: one step up for the hardest work, one step down for judgment, two or more steps down for routine work. It stays within `low` to `xhigh`. It does not apply to `review`: `review_grade` is used as `[models]` gives it, and `review_raise` alone may raise it. `max` runs only where `[models]` says it. If the `Agent` tool rejects `max`, use `xhigh` and say so.
@@ -90,7 +90,7 @@ State lives in moai. Hold an issue before you change the repository (hook rule 2
 | The plan file (Multi-phase plan) | An epic, and under it one member per PR in landing order with `after:` lines for the dependency graph. `/moai-plan` writes it, and the `moai` skill's `references/split-pstack.md` says how to cut it. "The plan path" is the epic id. |
 | A PR, a PR id, a PR number | A member issue stands for the PR, and its code is the branch `worktree-<id>`, placed at `.worktrees/<id>`. "PR id" is the member id, and a "unit" is the same member. Landing it is the Forge section. |
 | The decision log: the TSV, `scripts/log.sh`, `decisions.tsv` | A note on the issue you hold, one per row, in this shape. |
-| A verdict `PASS`, `PASS+NOTES`, or `FAIL` posted on the PR | A note on the unit, `Verified: <verdict> <head sha> patch-id <id>`. The verifier is a fresh subagent on the `review` model that did not write the code. See `references/worker-pstack.md` of the supervise skill. |
+| A verdict `PASS`, `PASS+NOTES`, or `FAIL` posted on the PR | A note on the unit, `Verified: <verdict> <head sha> patch-id <id>`. The verifier is a fresh subagent on the `review` model that did not write the code. It runs the change at the head as a user would and writes no code. See `references/worker-pstack.md` of the supervise skill. |
 | "The root agent's store", "assume the VM dies", and the resume note of Pause safely | Notes on the issue, and `Next: <what comes next>` for the first action on resume. Do not write `/tmp/<slug>-resume.md`. |
 | Session pickup's prior trail, a local transcript under `agent-transcripts/`, a cloud-agent URL, or a pushed branch | Read the issue first: its notes (`Playbook:`, `Decision:`, `Verified:`, `Next:`), its `Place`, and its commits. Then the transcript, the branch, or the URL as before. |
 | The operator | The person. |
@@ -153,7 +153,7 @@ Every place moai differs from pstack, and why. The first column says where, the 
 | Steps and checklists | A todolist | A `Playbook:` note | Person's decision: todolist becomes issue notes; repository rule: `AGENTS.md` bans `TodoWrite` |
 | Multi-phase plan | A plan file; then it stops | An epic with members and `after:`; shown and confirmed before it is created | Person's decision: the plan file becomes an epic; repository rule: `AGENTS.md` fork 3 asks before an epic is made |
 | Decision log | A TSV at `decisions.tsv`, with `ts` | A `Decision:` note, no `ts` | Person's decision: the decision log becomes notes; the journal stamps the time |
-| Verifier | A Cursor cloud agent on the `swarm workers` model | A fresh subagent on the `review` model, behind a review issue | Person's decision: `[models]` wins; hook rule 3 |
+| Verifier | A Cursor cloud agent on the `swarm workers` model | A fresh subagent on the `review` model, behind a review issue. It runs the change as Shipping step 1 says and writes no code; it is not the epic-end `/code-review --fix` | Person's decision: `[models]` wins; hook rule 3 |
 | PR | A GitHub PR | Forge `local`: a branch merged with `--no-ff`; `github`: as upstream | Person's decision: forge is a setting |
 | Autopilot-full, step 3 | Owners run "never stacked" | A unit that builds on exactly one parent stacks on its branch; any other unit runs off the base branch | moai has no cloud agents; the supervise skill's flow, dependencies drawn with `after:` |
 | Autopilot-stack, step 1 | Stop at verified; do not merge | With forge `local`, the worker lands a verified unit after its parent has landed, bottom-up, unless it is review-gated, which waits for the person. With `github`, PRs are opened ready and left for the person to land. | moai sits between Autopilot-full and Autopilot-stack here; the supervise skill's flow. |

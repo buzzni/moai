@@ -94,20 +94,33 @@ leave the unit and name it in the report.
        moai -C "<root>" add 'review — <unit>' -t review --parent <unit> -b '<angle>'
        moai -C "<root>" mv <review id> in_progress --from todo
 
-   Fill "The review brief" in `references/worker.md` for this unit's diff alone —
-   `git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD` — and raise it as a fresh
-   subagent on the `review` model at `review_grade` from `moai models --json`, its kickoff
-   opening with upstream's first line. Its answer must start with
-   `Model ran:` and its real model name, and end in a verdict: `PASS`, `PASS+NOTES` or
-   `FAIL`. Record the verdict on the unit with the head
-   it covers and that head's patch id:
+   Raise a fresh subagent on the `review` model at `review_grade` from `moai models --json`
+   with this kickoff, every slot filled. It is Shipping step 1's verifier: it runs the
+   change the way a user would and writes no code — not a code review that fixes what it
+   finds.
+
+       Read <pstack>/skills/poteto-mode/worker.md before anything else.
+       You verify <unit> — <title> — under the pstack rule. You did not write it: change no file, commit nothing, and leave the worktree and its branch as you found them.
+       Worktree: <root>/.worktrees/<unit>, head <head sha>, parent <branch>
+       Bar: the Verification section of moai -C "<root>" show <unit>
+       Review issue: <review id>, picked up already
+       1. Run the repository's own tests at the head.
+       2. Run the change the way a user would, at the head, through the live scenario and its pass predicate. Where the predicate is a change from before, show the parent's side too, from a detached worktree of your own (git -C "<root>" worktree add --detach <scratchpad>/<unit>-parent <branch>), and remove it after.
+       3. Take the perf box's metric at the head against the parent's value, or check its n/a.
+       4. Read the diff (git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD) for a bug a user would hit or a doc line it made wrong.
+       Hold only for a failing run at this head or a bug a user would hit. A problem the parent already has is one line, not a hold.
+       Answer with the first line Model ran: anthropic/<your real model name>, then what 1-4 showed, and last one verdict: PASS, PASS+NOTES or FAIL.
+
+   Leave its answer on the review issue as its own words. Record the verdict on the unit
+   with the head it covers and that head's patch id:
 
        git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD | git patch-id --verbatim
        moai -C "<root>" note <unit> 'Verified: <verdict> <head sha> patch-id <patch id>'
 
    `--verbatim` keeps whitespace, so a whitespace-only fix changes the id (git older than
-   2.39 lacks it: use `--stable` and say so in the note). On `FAIL`, fix it in a separate
-   `fix:` commit and verify again with a new subagent.
+   2.39 lacks it: use `--stable` and say so in the note). On `FAIL`, fix it yourself in a
+   separate `fix:` commit — the verifier writes no code — and have the new head verified
+   by a new subagent.
    A problem the base already has does not block: note it in one line and go on.
    Close the review issue with your decision, as hook rule 3 says.
 6. Restack when the parent moves. If `Stacked on:` names a parent whose head changed

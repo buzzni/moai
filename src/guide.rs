@@ -7496,7 +7496,7 @@ stop sending outside work while a release runs",
             "**Sent again.**",
             // 연습의 고침 다섯이 살아 있다: 쌓을 줄은 적힌 막음 하나(608bf672), 부모 검증 뒤에 보낸다(e2fc6916),
             // 다시 받은 줄의 재개 걸음(c134bc24), 검증자의 실명(32e7aca1).
-            "`Model ran:` and its real model name",
+            "the first line Model ran: anthropic/<your real model name>",
             "go on from step 6",
             // 다시 받은 일꾼은 이어 가기 전에 제 집기를 한 줄로 적는다(moai-2x7i) — 남은 집기는 감독이나 끝난 세션의 것이다.
             "record your own pick on a line of its own, never after `&&`",
@@ -7522,6 +7522,11 @@ stop sending outside work while a release runs",
             "**Carrying a verdict**",
             "carried from <verified head sha> — wording only: <files>",
             "new verifier at the new head (5) before the unit lands",
+            // 검증자는 upstream Shipping 1 의 것 — head 에서 사용자처럼 돌리고 코드를 안 쓴다(moai-tr3o.kz5). 기본 흐름의
+            // 리뷰 브리프(`/code-review --fix`)를 빌려 쓰던 판은 검증자가 고침을 남기고 live 를 안 돌렸다.
+            "You did not write it: change no file, commit nothing",
+            "through the live scenario and its pass predicate",
+            "the verifier writes no code",
         ] {
             assert!(steps.contains(must), "일꾼 걸음에 {must} 가 없다");
         }
@@ -7535,13 +7540,13 @@ stop sending outside work while a release runs",
             ("9-1", "\n9-1. "),
             ("(11)", "\n11. "),
             ("(12)", "\n12. "),
-            ("\"The review brief\"", "## The review brief"),
             ("\"Stay in the root\"", "## Stay in the root"),
         ] {
             assert!(steps.contains(cited), "일꾼 걸음이 {cited} 를 안 댄다");
             assert!(worker.contains(mark), "worker.md 에 {mark:?} 가 없다 — 일꾼 걸음이 없는 자리를 가리킨다");
         }
         assert!(!worker.contains("pstack"), "기본 일꾼 브리프가 바뀌었다");
+        assert!(!steps.contains("The review brief"), "pstack 검증자가 기본 리뷰 브리프(`/code-review --fix`)로 돌아갔다");
         // `gh repo view` 짐작은 걷혔다 — 착지는 forge 값으로만 가른다.
         assert!(!steps.contains("When the repository lands work through pull requests"), "gh repo view 짐작이 남았다");
         assert!(steps.contains("Never guess it from `gh repo view`"));
