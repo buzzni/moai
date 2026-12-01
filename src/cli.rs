@@ -1267,6 +1267,11 @@ Examples:
   nothing set it. A broken .moai/config.toml leaves the table as your user
   config gives it.
 
+  Under the pstack split rule (moai split), a key that neither your config nor
+  the repository set takes pstack's own default instead, and its line says
+  pstack; --json then lists those keys in pstack. Invalid values fall back to
+  that default.
+
   Model names are strings. review_grade, effort, effort_complex and
   effort_plan accept low, medium, high, xhigh or max. review_raise accepts
   never (default) or write-path. Invalid values fall back

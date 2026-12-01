@@ -100,15 +100,19 @@ Under the `pstack` rule, a `[models]` key that neither you nor the repository se
 | `develop` | `sonnet` | `opus` |
 | `complex` | `opus` | `opus` |
 | `review` | `opus` | `opus` |
+| `docs` | `sonnet` | `opus` |
+| `bulk` | `haiku` | `opus` |
 | `effort` | `medium` | `xhigh` |
 | `effort_complex` | `high` | `xhigh` |
 | `effort_plan` | `xhigh` | `xhigh` |
 | `review_grade` | `xhigh` | `high` |
 
-- `docs`, `bulk`, `codex` and `review_raise` keep moai's defaults. `docs` and `bulk` share `effort`, so they take its level too.
+- `codex` and `review_raise` keep moai's defaults.
+- `bulk` shares `effort` with `develop` and `docs`; agents run it one step lower, at upstream's `high`.
 - `review_grade` is `high` because upstream lowers judgment one step and runs its verifier on `opus` at `high`.
 - `plan` is `opus` because upstream runs Fable only when you name it. Write `plan = "fable"` to name it.
 - A key you write wins, then the repository's table, then pstack's default. To spend less, write the keys you want lower, for example `develop = "sonnet"` and `effort = "medium"`.
+- Your user config is read by every repository. A key you write there for pstack also changes repositories on the default rule.
 
 ## Landing work
 

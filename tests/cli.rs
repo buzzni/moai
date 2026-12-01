@@ -33875,17 +33875,17 @@ fn under_pstack_the_unwritten_model_keys_take_pstack_defaults() {
         json(&cfg),
         serde_json::json!({
             "plan": "opus", "develop": "opus", "complex": "opus", "review": "opus",
-            "docs": "sonnet", "bulk": "haiku", "codex": "gpt-6.1-sol",
+            "docs": "opus", "bulk": "opus", "codex": "gpt-6.1-sol",
             "review_grade": "high", "review_raise": "never", "effort": "xhigh", "effort_complex": "xhigh", "effort_plan": "xhigh",
             "written": [], "repo": [],
-            "pstack": ["plan", "develop", "complex", "review", "review_grade", "effort", "effort_complex", "effort_plan"],
+            "pstack": ["plan", "develop", "complex", "review", "docs", "bulk", "review_grade", "effort", "effort_complex", "effort_plan"],
             "path": cfg, "repo_path": null,
         })
     );
     let human = ok_with(s.path(), &cfg, &["models"]);
     let line = |out: &str, key: &str| out.lines().find(|l| l.starts_with(&format!("{key} "))).unwrap().to_string();
     assert!(line(&human, "plan").contains("  opus  pstack") && !line(&human, "plan").contains("default"), "{human}");
-    assert!(line(&human, "docs").contains("sonnet") && line(&human, "docs").contains("default"), "{human}");
+    assert!(line(&human, "codex").contains("gpt-6.1-sol") && line(&human, "codex").contains("default"), "{human}");
 
     // 사람이 적은 값이 이기고, 틀린 값은 moai 기본이 아니라 pstack 기본에 선다.
     std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n[models]\nreview_grade = \"medium\"\neffort_plan = \"ultra\"\n")
@@ -33898,6 +33898,13 @@ fn under_pstack_the_unwritten_model_keys_take_pstack_defaults() {
     assert_eq!(got["written"], serde_json::json!(["review_grade"]));
     let marked = got["pstack"].as_array().unwrap();
     assert!(!marked.contains(&serde_json::json!("review_grade")) && marked.contains(&serde_json::json!("effort_plan")));
+    let human = ok_with(s.path(), &cfg, &["models"]);
+    assert!(!line(&human, "review_grade").contains("pstack") && !line(&human, "review_grade").contains("default"));
+    // 열 키를 다 적으면 pstack 이 댈 것이 없다 — 규칙이 pstack 이어도 키가 안 선다.
+    let all = "plan = \"a\"\ndevelop = \"a\"\ncomplex = \"a\"\nreview = \"a\"\ndocs = \"a\"\nbulk = \"a\"\n\
+               review_grade = \"low\"\neffort = \"low\"\neffort_complex = \"low\"\neffort_plan = \"low\"\n";
+    std::fs::write(&cfg, format!("[split]\nrule = \"pstack\"\n[models]\n{all}")).unwrap();
+    assert!(json(&cfg).get("pstack").is_none());
 
     // 저장소의 표는 pstack 기본을 덮고, 저장소가 권한 규칙도 pstack 을 켠다.
     git(s.path(), &["init", "-q"]);
@@ -33911,6 +33918,17 @@ fn under_pstack_the_unwritten_model_keys_take_pstack_defaults() {
     assert_eq!(got["repo"], serde_json::json!(["develop"]));
     assert_eq!(got["complex"], "opus");
     assert!(!got["pstack"].as_array().unwrap().contains(&serde_json::json!("develop")), "{got}");
+    // 저장소의 틀린 값은 pstack 기본에 선다.
+    std::fs::write(&repo_cfg, format!("{src}effort = \"bogus\"\n")).unwrap();
+    let out = moai_with(s.path(), &none, &["models", "--json"]);
+    let got: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(got["effort"], "xhigh", "{got}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("models.effort"));
+    // 사람이 규칙을 `pstack` 으로 적으면 저장소가 권한 `default` 를 이긴다.
+    std::fs::write(&repo_cfg, src.replace("rule = \"pstack\"", "rule = \"default\"")).unwrap();
+    std::fs::write(&cfg, "[split]\nrule = \"pstack\"\n").unwrap();
+    assert_eq!(json(&cfg)["plan"], "opus");
+    std::fs::write(&repo_cfg, &src).unwrap();
     // 사람이 규칙을 `default` 로 적으면 저장소의 권함을 이긴다.
     std::fs::write(&cfg, "[split]\nrule = \"default\"\n").unwrap();
     let got = json(&cfg);

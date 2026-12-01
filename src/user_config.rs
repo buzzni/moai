@@ -65,13 +65,16 @@ pub const MODELS_DEFAULT: &[(&str, &str)] = &[
 /// **분할 규칙이 `pstack` 이면 사람이 안 적은 키의 바탕은 upstream pstack 의 기본값이다**(2026-12-02 사용자 결정,
 /// `moai-8s7d`). `poteto-mode/SKILL.md` 의 "Defaults for every `Task` call" 이 코드·글·판단을 opus xhigh 로, 검증을
 /// opus high 로 둔다 — 판단은 한 칸 내리니 `review_grade` 가 `high` 다. `plan` 이 opus 인 것은 Fable 을 사람이 이름 댈
-/// 때만 쓰는 예외 때문이다. 이 표에 없는 키(`docs`·`bulk`·`codex`·`review_raise`)는 [`MODELS_DEFAULT`] 그대로다 —
-/// `docs`·`bulk` 는 사람이 moai 기본을 골랐다. 저장소의 표와 사람의 설정은 이 위에 선다([`Models::under_pstack`]).
+/// 때만 쓰는 예외 때문이다. `docs`(글)와 `bulk`(`swarm workers`, 기계적 고침)도 upstream 대로 opus 다 — 목표는 원본을
+/// 충실히 따르는 것이다(같은 날 사람의 말). 이 표에 없는 `codex`·`review_raise` 는 upstream 에 짝이 없어
+/// [`MODELS_DEFAULT`] 그대로다. 저장소의 표와 사람의 설정은 이 위에 선다([`Models::under_pstack`]).
 pub const MODELS_PSTACK: &[(&str, &str)] = &[
     ("plan", "opus"),
     ("develop", "opus"),
     ("complex", "opus"),
     ("review", "opus"),
+    ("docs", "opus"),
+    ("bulk", "opus"),
     ("review_grade", "high"),
     ("effort", "xhigh"),
     ("effort_complex", "xhigh"),
