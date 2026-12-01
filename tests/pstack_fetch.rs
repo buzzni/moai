@@ -32,10 +32,14 @@ struct Bare(PathBuf);
 
 impl Bare {
     fn new(name: &str) -> Bare {
+        // 시각만으로는 겹친다 — macOS 의 `SystemTime` 은 마이크로초 단위라, 같은 이름을 쓰는 시험이 나란히 같은 순간에
+        // 부르면 한 자리가 된다(PR #93 의 macOS CI, moai-33db). 프로세스 안 번호를 함께 단다.
+        static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "moai-pstack-fetch-{}-{}-{name}",
+            "moai-pstack-fetch-{}-{}-{}-{name}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos(),
+            SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         std::fs::create_dir(&dir).unwrap();
         Bare(dir)
