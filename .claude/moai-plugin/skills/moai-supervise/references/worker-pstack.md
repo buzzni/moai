@@ -72,7 +72,8 @@ leave the unit and name it in the report.
        - [ ] <step>'
 
    Never `TodoWrite`. Build by those steps in small commits that each pass the
-   repository's tests, with `<unit>` in every subject. Deliver in the order that proves
+   repository's tests, with `<unit>` in every subject — unless the repository states its
+   own subject form, and then a `Refs: <unit>` trailer carries it. Deliver in the order that proves
    it — the failing test first, then the fix; for a bug that is Bug fix 5, the failing
    repro commit before the fix commit. A playbook step that starts a subagent takes its
    role from the adapter's Models table and the message's `Subagents:` line, and that
@@ -94,20 +95,33 @@ leave the unit and name it in the report.
        moai -C "<root>" add 'review — <unit>' -t review --parent <unit> -b '<angle>'
        moai -C "<root>" mv <review id> in_progress --from todo
 
-   Fill "The review brief" in `references/worker.md` for this unit's diff alone —
-   `git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD` — and raise it as a fresh
-   subagent on the `review` model at `review_grade` from `moai models --json`, its kickoff
-   opening with upstream's first line. Its answer must start with
-   `Model ran:` and its real model name, and end in a verdict: `PASS`, `PASS+NOTES` or
-   `FAIL`. Record the verdict on the unit with the head
-   it covers and that head's patch id:
+   Raise a fresh subagent on the `review` model at `review_grade` from `moai models --json`
+   with this kickoff, every slot filled. It is Shipping step 1's verifier: it runs the
+   change the way a user would and writes no code — not a code review that fixes what it
+   finds.
+
+       Read <pstack>/skills/poteto-mode/worker.md before anything else.
+       You verify <unit> — <title> — under the pstack rule. You did not write it: change no file, commit nothing, and leave the worktree and its branch as you found them.
+       Worktree: <root>/.worktrees/<unit>, head <head sha>, parent <branch>
+       Bar: the Verification section of moai -C "<root>" show <unit>
+       Review issue: <review id>, picked up already
+       1. Run the repository's own tests at the head.
+       2. Run the change the way a user would, at the head, through the live scenario and its pass predicate. Where the predicate is a change from before, show the parent's side too, from a detached worktree of your own (git -C "<root>" worktree add --detach <scratchpad>/<unit>-parent <branch>), and remove it after.
+       3. Take the perf box's metric at the head against the parent's value, or check its n/a.
+       4. Read the diff (git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD) for a bug a user would hit or a doc line it made wrong.
+       Hold only for a failing run at this head or a bug a user would hit. A problem the parent already has is one line, not a hold.
+       Answer with the first line Model ran: anthropic/<your real model name>, then what 1-4 showed, and last one verdict: PASS, PASS+NOTES or FAIL.
+
+   Leave its answer on the review issue as its own words. Record the verdict on the unit
+   with the head it covers and that head's patch id:
 
        git -C "<root>/.worktrees/<unit>" diff <branch>...HEAD | git patch-id --verbatim
        moai -C "<root>" note <unit> 'Verified: <verdict> <head sha> patch-id <patch id>'
 
    `--verbatim` keeps whitespace, so a whitespace-only fix changes the id (git older than
-   2.39 lacks it: use `--stable` and say so in the note). On `FAIL`, fix it in a separate
-   `fix:` commit and verify again with a new subagent.
+   2.39 lacks it: use `--stable` and say so in the note). On `FAIL`, fix it yourself in a
+   separate `fix:` commit — the verifier writes no code — and have the new head verified
+   by a new subagent.
    A problem the base already has does not block: note it in one line and go on.
    Close the review issue with your decision, as hook rule 3 says.
 6. Restack when the parent moves. If `Stacked on:` names a parent whose head changed
@@ -115,8 +129,20 @@ leave the unit and name it in the report.
 
        git -C "<root>/.worktrees/<unit>" rebase --onto worktree-<parent> <old parent head>
 
-   Take the patch id again. The same id keeps the verdict; a different id needs one new
-   verifier (5) before the unit lands.
+   Then carry the verdict as below.
+
+   **Carrying a verdict** — Shipping step 3 and Autopilot-full step 4. A verdict covers a
+   patch, not a commit. Each time the head moves after a `Verified:` note — a fix, a
+   restack, the base merged in — take the patch id again and hold it against the note's:
+   - The same id keeps the verdict. Write nothing.
+   - A different id whose change since the verified head is wording only — comments, docs,
+     message text — keeps the verdict without a verifier. Write it again for the new head
+     and name the files, so a reader can check the call:
+
+         moai -C "<root>" note <unit> 'Verified: <verdict> <new head sha> patch-id <new patch id> carried from <verified head sha> — wording only: <files>'
+
+   - Anything else — code or tests changed, a conflict resolved, a minor fix — needs one
+     new verifier at the new head (5) before the unit lands.
 7. Land bottom-up — Shipping steps 2–4. A stacked unit lands only after its parent has
    landed on the base branch; then restack it onto the base branch (6, with the base
    branch in place of the parent) and land it. The forge decides how:
@@ -150,14 +176,16 @@ leave the unit and name it in the report.
      report `waiting: review` and stop. Then, once it may land: write the title and body once as
      one note, `PR: type(scope): subject` and under it the `##` headings of Opening a PR,
      40 lines at most. Merge the base branch into the unit's worktree
-     (`git -C "<root>/.worktrees/<unit>" merge <base branch>`), resolve a conflict there,
-     run the repository's own test command there, and take the patch id again: the same id
-     keeps the verdict, a different one (a conflict resolution) needs one new verifier (5).
+     (`git -C "<root>/.worktrees/<unit>" merge <base branch> -m "<subject>"`), resolve a conflict there,
+     run the repository's own test command there, and carry the verdict (6): a clean merge
+     keeps the id, and a conflict resolution needs one new verifier (5).
      A stacked unit whose parent landed is restacked by 6 instead, and the merge is then a
      no-op. Last, merge it from the root into the base branch with `--no-ff`, as
      `references/worker.md` step 8 does, with the subject `type(scope): subject (<unit>)`
      unless the repository states its own, then remove the worktree and branch as its
-     step 9 does.
+     step 9 does. Both merges take a subject you give: git's own names the branch, and
+     with it `<unit>`. The base merge's is the repository's form, else
+     `merge: take in <base branch> (<unit>)`.
 8. Close only what landed on the base branch — `moai -C "<root>" mv <unit> done` — never
    a unit whose pull request is still open. Then write the model line (9-1 — a subagent
    worker skips it and names its model in the report) and `Next:` (11), and report (12): the unit, its `Verified:` line, and the merge hash or the pull
