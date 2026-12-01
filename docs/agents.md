@@ -497,6 +497,12 @@ to `references/supervise-pstack.md` and its workers to `references/worker-pstack
 Run `moai skill install` after an upgrade to plant them. Under `default` none of them
 is read, and `moai ready` prints exactly what it printed before.
 
+Under `pstack` two more settings matter. `[split] forge` is `local` (default: a pull request
+is the member's branch, merged with `--no-ff`) or `github` (a real pull request, opened and
+merged with `gh`); `moai split` prints it beside the rule. And `moai-pstack` is planted, the
+entry skill that runs pstack's own playbook router. The text, the adapter, the cache and
+the update are on [pstack on moai](pstack.md).
+
 ### One round
 
 1. **Make the supervisor — one per repository.** In one Claude Code session in

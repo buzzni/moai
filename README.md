@@ -664,3 +664,12 @@ eventually needs.
 ## License
 
 MIT. See `LICENSE`.
+
+### Third-party text
+
+moai carries upstream pstack for `moai pstack` and the `/moai-pstack` skill ([docs](docs/pstack.md)). That text is not moai's and keeps its own license, MIT:
+
+- pstack: Copyright (c) 2026 Lauren Tan
+- cursor-team-kit: Copyright (c) 2026 Cursor
+
+The license files and the text are in `vendor/cursor-plugins/` and inside the binary. `moai pstack` prints both copyright lines.
