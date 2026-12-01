@@ -266,6 +266,8 @@ impl Drop for Cleanup<'_> {
 /// 세웠다(그쪽 트리를 쓴다 — 부르는 쪽이 [`repair`] 로 견준다).
 fn build(base: &Path, root: &Path, name: &str) -> io::Result<Option<usize>> {
     let temp = base.join(temp_name(&format!("tmp-{name}")));
+    // `mut` 은 unix 의 권한(0700)을 다는 데만 쓰인다 — 윈도에서는 안 쓰여 `-D warnings` 의 clippy 가 붉었다.
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
