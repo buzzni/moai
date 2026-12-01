@@ -10482,8 +10482,14 @@ stop sending outside work while a release runs",
         ] {
             assert!(head.contains(part), "감독의 길잡이가 herdr 안의 claude-teams 를 herdr 몫으로 안 읽는다: {part}");
         }
-        assert!(herdr.contains("a `cmux claude-teams`\nsupervisor inside herdr is yours"), "moai-herdr 가 claude-teams 를 안 집는다");
-        assert!(tmux.contains("or `moai-herdr`'s when `HERDR_ENV` is `1`"), "moai-tmux 가 가짜 TMUX 의 herdr 갈래를 안 댄다");
+        assert!(
+            herdr.contains("a `cmux claude-teams`\nsupervisor inside herdr is yours"),
+            "moai-herdr 가 claude-teams 를 안 집는다"
+        );
+        assert!(
+            tmux.contains("or `moai-herdr`'s when `HERDR_ENV` is `1`"),
+            "moai-tmux 가 가짜 TMUX 의 herdr 갈래를 안 댄다"
+        );
         assert!(
             tmux.contains("or, inside cmux or herdr, through `moai-cmux` or `moai-herdr`"),
             "moai-tmux 의 `$TMUX` 없는 문장이 herdr 를 안 댄다"
@@ -10549,7 +10555,8 @@ stop sending outside work while a release runs",
                 .replace(['|', ';', '`', ')'], " ; ")
                 .replace("$(", " ; ");
             let words: Vec<&str> = cut.split_whitespace().collect();
-            let is_herdr = |w: &str| w.trim_matches(|c| "\"'(*{".contains(c)).rsplit(['/', '\\']).next() == Some("herdr");
+            let is_herdr =
+                |w: &str| w.trim_matches(|c| "\"'(*{".contains(c)).rsplit(['/', '\\']).next() == Some("herdr");
             for at in (0..words.len()).filter(|&at| is_herdr(words[at])) {
                 let sub: Vec<&str> = words[at + 1..].iter().copied().take_while(|w| *w != ";").collect();
                 // `herdr answers …` 같은 글은 낱말 둘째가 하위 명령이 아니라 거른다.
@@ -10560,7 +10567,8 @@ stop sending outside work while a release runs",
                 calls += 1;
                 assert!(allowed.iter().any(|a| sub.starts_with(a)), "허용 목록에 없는 herdr 줄 — {line}");
                 let list = sub == ["agent", "list"] || sub == ["pane", "list"];
-                let named = sub.iter().any(|w| matches!(*w, "<pane>" | "<new-pane>" | "\"$HERDR_PANE_ID\"" | "--current"));
+                let named =
+                    sub.iter().any(|w| matches!(*w, "<pane>" | "<new-pane>" | "\"$HERDR_PANE_ID\"" | "--current"));
                 assert!(list || sub == ["--version"] || named, "칸을 안 겨눈 herdr 줄 — {line}");
                 // 이름표·치기는 일꾼 칸(`<pane>`)에만 간다 — 감독 칸(`"$HERDR_PANE_ID"`)은 읽고 쪼개는 데만 쓴다. `--current` 는
                 // 사람 앞의 칸이라 여기서는 칸을 댄 것으로 안 센다(리뷰 moai-hjy0.hyp.g5h).
@@ -10660,7 +10668,8 @@ stop sending outside work while a release runs",
         assert!(cmux().contains("`HERDR_ENV` is `1` in its shell"), "moai-cmux 가 herdr 안에서 물러서지 않는다");
         // 머리의 description 도 몸과 같은 말을 한다 — `cmux claude-teams` 의 가짜 `$TMUX` 라도 `HERDR_ENV` 가 `1` 이면 herdr 의 몫이다.
         let head = cmux();
-        let description = head.lines().find(|l| l.starts_with("description: ")).expect("moai-cmux 의 description 이 없다");
+        let description =
+            head.lines().find(|l| l.starts_with("description: ")).expect("moai-cmux 의 description 이 없다");
         assert!(
             description.contains("HERDR_ENV is not 1, and $TMUX is not set or is the /tmp/cmux- stand-in"),
             "moai-cmux 의 description 이 herdr 안의 claude-teams 를 cmux 의 몫으로 읽는다"
@@ -10712,15 +10721,21 @@ stop sending outside work while a release runs",
         assert!(!open.contains("jq '.result.layout.area"), "방향을 탭 전체의 area 로 고른다");
         // 줄이 아무것도 안 찍으면 짐작하지 않고 `down` 으로 가며 사람에게 말한다.
         assert!(
-            open.contains("If it prints\n   nothing") && open.contains("use `down`") && open.contains("that you could not read your pane's size"),
+            open.contains("If it prints\n   nothing")
+                && open.contains("use `down`")
+                && open.contains("that you could not read your pane's size"),
             "방향 줄이 빈손일 때의 길이 없다"
         );
         // `$HERDR_PANE_ID` 가 비면 칸을 안 댄 쪼갬이 사람 앞의 칸에 가니, 아무것도 안 열고 사람에게 말한다(리뷰 moai-hjy0.hyp.gkv).
         assert!(
-            open.contains("**If `$HERDR_PANE_ID` is unset, open nothing**") && open.contains("there is no pane of yours to split"),
+            open.contains("**If `$HERDR_PANE_ID` is unset, open nothing**")
+                && open.contains("there is no pane of yours to split"),
             "`$HERDR_PANE_ID` 가 비었을 때 칸을 안 열고 말하는 길이 없다"
         );
-        assert!(open.contains("`rect` is your pane's size") && open.contains("not `result.layout.area`"), "탭 전체의 area 로 고른다");
+        assert!(
+            open.contains("`rect` is your pane's size") && open.contains("not `result.layout.area`"),
+            "탭 전체의 area 로 고른다"
+        );
         assert!(open.contains("`right` when `width` is at least twice `height`"), "방향의 잣대가 없다");
         assert!(open.contains("`.result.pane.pane_id`"), "새 칸의 id 를 어디서 읽는지 없다");
         // `claude` 를 띄우는 줄은 하나고, `--` 뒤의 깃발은 모델 하나다.
@@ -10742,7 +10757,10 @@ stop sending outside work while a release runs",
         assert!(open.contains("**If herdr refuses**") && open.contains("open no more"), "거절된 뒤에도 연다");
         assert!(open.contains("do not\ntry the same pane again"), "거절된 칸에 또 시도한다");
         assert!(open.contains("Close nothing:") && open.contains("is theirs to close"), "연 칸을 닫는다");
-        assert!(open.contains("is theirs to answer: tell them which pane it is"), "새 칸에 선 물음을 사람에게 안 넘긴다");
+        assert!(
+            open.contains("is theirs to answer: tell them which pane it is"),
+            "새 칸에 선 물음을 사람에게 안 넘긴다"
+        );
         // 새 줄은 다른 일꾼과 같다.
         assert!(open.contains("a worker like any other (the\nsupervisor's 2)"), "새 일꾼을 보통 일꾼으로 안 본다");
         // **감독 글이 대는 절은 이 스킬에 서 있다**, 그리고 감독 글에 herdr 명령은 없다.
@@ -10755,14 +10773,18 @@ stop sending outside work while a release runs",
                 let (heading, tail) = after.split_once('"').expect("닫는 따옴표가 없다");
                 let heading = heading.replace('\n', " ");
                 named += 1;
-                assert!(text.contains(&format!("\n## {heading}\n")), "감독 글이 herdr 스킬에 없는 절 \"{heading}\" 을 댄다");
+                assert!(
+                    text.contains(&format!("\n## {heading}\n")),
+                    "감독 글이 herdr 스킬에 없는 절 \"{heading}\" 을 댄다"
+                );
                 rest = tail.strip_prefix(" and ").unwrap_or("");
             }
         }
         // 감독의 2·3(둘)·4·5 가 이 스킬의 절을 댄다 — 다섯 자리다(tmux·cmux 와 같은 수).
         assert!(named >= 5, "감독 글이 herdr 스킬의 절을 다 안 댄다 — {named}");
         assert!(
-            supervise.contains("inside herdr, whether to open new worker panes\n  (`moai-herdr`, \"No idle worker left\")"),
+            supervise
+                .contains("inside herdr, whether to open new worker panes\n  (`moai-herdr`, \"No idle worker left\")"),
             "감독 글의 2 에 herdr 갈래가 없다"
         );
         assert!(
@@ -10790,10 +10812,41 @@ stop sending outside work while a release runs",
         let words: Vec<&str> = flat.split_whitespace().collect();
         let strip = |w: &str| w.trim_matches(|c: char| "`\"'(*{.,;:)".contains(c)).to_string();
         let subs = [
-            "rename", "get", "read", "split", "layout", "process-info", "current", "list", "start", "prompt", "close", "send-keys",
-            "send-text", "run", "focus", "stop", "delete", "create", "move", "swap", "zoom", "resize", "wait", "attach", "explain",
-            "neighbor", "edges", "wait-output", "report-agent", "report-agent-session", "release-agent", "report-metadata",
-            "install", "uninstall", "reload-config",
+            "rename",
+            "get",
+            "read",
+            "split",
+            "layout",
+            "process-info",
+            "current",
+            "list",
+            "start",
+            "prompt",
+            "close",
+            "send-keys",
+            "send-text",
+            "run",
+            "focus",
+            "stop",
+            "delete",
+            "create",
+            "move",
+            "swap",
+            "zoom",
+            "resize",
+            "wait",
+            "attach",
+            "explain",
+            "neighbor",
+            "edges",
+            "wait-output",
+            "report-agent",
+            "report-agent-session",
+            "release-agent",
+            "report-metadata",
+            "install",
+            "uninstall",
+            "reload-config",
         ];
         for (at, word) in words.iter().enumerate() {
             let w = strip(word);
@@ -10833,11 +10886,21 @@ stop sending outside work while a release runs",
             label.contains("Set it only when `pane get` answered and that prints nothing"),
             "이름이 선 칸에 달거나 `pane get` 이 실패한 것을 빈 칸으로 읽는다"
         );
-        assert!(label.contains("that is no answer:\nset no label and take none off"), "`pane get` 가 실패한 것을 빈 칸으로 읽는다");
-        assert!(label.contains("a label of an earlier send, which you\nreplace"), "앞 일의 낡은 이름표가 새 이름표를 막는다");
+        assert!(
+            label.contains("that is no answer:\nset no label and take none off"),
+            "`pane get` 가 실패한 것을 빈 칸으로 읽는다"
+        );
+        assert!(
+            label.contains("a label of an earlier send, which you\nreplace"),
+            "앞 일의 낡은 이름표가 새 이름표를 막는다"
+        );
         assert!(label.contains("Take it off only\nwhile it still reads a label"), "이름표 꼴이 아닌 `label` 도 걷는다");
         assert!(label.contains("`--clear`\nwould erase it"), "걷기가 지울 사람의 이름을 안 알린다");
-        assert!(!text.contains("herdr tab rename") && !text.contains("herdr workspace rename") && !text.contains("herdr agent rename"));
+        assert!(
+            !text.contains("herdr tab rename")
+                && !text.contains("herdr workspace rename")
+                && !text.contains("herdr agent rename")
+        );
         // 비우기 — 셋이 다 서야 하고, 한 번 치고 한 번 본다. 짝이 새 id 로 이어졌는지 본다.
         let clear = section(&text, "## Clear a worker's window");
         assert!(clear.contains("**Its input box is empty**"), "비우기 전에 입력 칸을 안 본다");
@@ -10854,7 +10917,10 @@ stop sending outside work while a release runs",
         assert!(clear.contains("Then send with `SendMessage`"), "비운 뒤의 길(SendMessage)이 없다");
         // 짝만 잃은 칸은 비우기가 된 것이다 — `SendMessage` 로만 닿는다. 되풀이해 치라는 말과 안 부딪친다.
         assert!(clear.contains("reach that worker with `SendMessage` alone"), "짝을 잃은 일꾼에게 닿는 길이 없다");
-        assert!(clear.contains("    herdr agent get <pane>\n") && clear.contains("`agent_session.value`"), "짝이 이어졌는지 안 본다");
+        assert!(
+            clear.contains("    herdr agent get <pane>\n") && clear.contains("`agent_session.value`"),
+            "짝이 이어졌는지 안 본다"
+        );
         assert!(clear.contains("lost to this skill"), "짝을 잃은 칸을 사람에게 안 말한다");
         assert!(clear.contains("do not type again"), "안 보이면 또 친다");
         assert!(clear.contains("`/clear` may stand typed in that pane's box"), "남았을지 모를 `/clear` 를 안 알린다");
@@ -10867,7 +10933,10 @@ stop sending outside work while a release runs",
                 || paste.contains("**A message held for the person's approval is not one that failed:**"),
             "허락을 기다리는 메시지를 붙인다"
         );
-        assert!(paste.contains("`from: <your ListAgents name>`") && paste.contains("**last** line"), "붙인 메시지가 보낸 이를 안 댄다");
+        assert!(
+            paste.contains("`from: <your ListAgents name>`") && paste.contains("**last** line"),
+            "붙인 메시지가 보낸 이를 안 댄다"
+        );
         assert!(paste.contains("    herdr agent prompt <pane> \"$(cat <file>)\"\n"), "한 덩이로 안 넣는다");
         assert_eq!(paste.matches("herdr agent prompt").count(), 1, "넣는 줄이 하나가 아니다");
         // 치기 직전에 입력 칸을 다시 본다 — `agent prompt` 는 초안이 선 칸을 거절하지 않는다(리뷰 moai-hjy0.hyp.tsp).
@@ -10891,7 +10960,10 @@ stop sending outside work while a release runs",
             paste.contains("herdr pane read <pane> --source visible --format ansi --lines 30"),
             "붙인 뒤의 화면을 자리글을 가르는 꼴로 안 읽는다"
         );
-        assert!(paste.contains("holds your call open until the pane reads idle, done or blocked"), "--wait 를 안 쓰는 까닭이 틀렸다");
+        assert!(
+            paste.contains("holds your call open until the pane reads idle, done or blocked"),
+            "--wait 를 안 쓰는 까닭이 틀렸다"
+        );
         assert!(clear.contains("--format ansi"), "비운 뒤 화면을 자리글을 가르는 꼴로 안 읽는다");
         assert!(clear.contains("look once more after your next step"), "늦게 오는 새 세션 id 를 안 기다린다");
         assert!(paste.contains("**Put no `--` before it**"), "`--` 를 글 앞에 둔다(0.8.0 은 그것을 깃발로 읽는다)");
@@ -10899,7 +10971,10 @@ stop sending outside work while a release runs",
         assert!(paste.contains("If herdr refuses or errors, do not try again"), "거절·오류에 또 친다");
         assert!(paste.contains("may stand in that pane's box unsent"), "남았을지 모를 글을 안 알린다");
         // 알림은 들어간 것이 보이든 안 보이든 선다 — 따로 선 걸음이다(리뷰 moai-hjy0.hyp.gkv).
-        assert!(paste.contains("\n4. **Tell the person** you did, and into which pane"), "붙인 것을 늘 사람에게 안 알린다");
+        assert!(
+            paste.contains("\n4. **Tell the person** you did, and into which pane"),
+            "붙인 것을 늘 사람에게 안 알린다"
+        );
         // 한 번 본다 — 짧은 일은 벌써 `done` 이라 `working` 만 기다리면 들어간 것을 못 본다(0.8.0 실기, haiku).
         assert!(
             paste.contains("reads `working`") && paste.contains("already reads `done` or `idle`"),
@@ -10907,11 +10982,18 @@ stop sending outside work while a release runs",
         );
         // 어느 줄에도 `agent prompt` 의 글 앞에 `--` 가 서거나 `--wait` 가 붙지 않는다.
         for line in text.lines().filter(|l| l.contains("herdr agent prompt")) {
-            assert!(!line.contains("--wait") && !line.contains(" -- "), "agent prompt 줄에 --wait 나 -- 가 선다 — {line}");
+            assert!(
+                !line.contains("--wait") && !line.contains(" -- "),
+                "agent prompt 줄에 --wait 나 -- 가 선다 — {line}"
+            );
         }
         // 이 스킬의 `agent prompt` 는 이 셋뿐이다 — 칸을 안 본 채 치는 줄이 따로 서면 붉다. 셋째는 Codex 일꾼에게 과제를 붙이는
         // 줄이고, 그 절이 칸을 다시 본다(`the_herdr_skill_runs_codex_workers_with_the_shared_checks`).
-        assert_eq!(text.matches("herdr agent prompt").count(), 3, "agent prompt 가 비우기·못 간 메시지·Codex 붙이기 밖에도 선다");
+        assert_eq!(
+            text.matches("herdr agent prompt").count(),
+            3,
+            "agent prompt 가 비우기·못 간 메시지·Codex 붙이기 밖에도 선다"
+        );
         // 앞 절이 입력 칸 잣대를 먼저 댄다 — 그 잣대가 없으면 치는 절이 선다.
         assert!(text.contains(HERDR_EMPTY_BOX), "빈 입력 칸의 잣대가 없다");
         let at = |h: &str| text.find(h).unwrap_or_else(|| panic!("{h} 절이 없다"));
@@ -10924,10 +11006,16 @@ stop sending outside work while a release runs",
             "절의 차례가 어긋났다 — 빈 칸 잣대가 치는 절보다 먼저 서야 한다"
         );
         // 다른 표면이 이 스킬을 안다 — 일꾼 글은 herdr 로 붙은 메시지에 `from` 이 없다는 것을, 참고 글은 herdr 의 손을, 감독 글은 이름표 걷기를.
-        assert!(worker().contains("(`moai-tmux`, `moai-cmux` or `moai-herdr`)"), "일꾼 글이 herdr 로 붙은 메시지를 모른다");
+        assert!(
+            worker().contains("(`moai-tmux`, `moai-cmux` or `moai-herdr`)"),
+            "일꾼 글이 herdr 로 붙은 메시지를 모른다"
+        );
         let reference = reference();
         let team = &reference[reference.find("## The supervisor and its workers").expect("감독 절이 없다")..];
-        assert!(team.contains("`moai-herdr`") && team.contains("`--with moai-herdr`"), "참고 글이 herdr 의 손을 안 말한다");
+        assert!(
+            team.contains("`moai-herdr`") && team.contains("`--with moai-herdr`"),
+            "참고 글이 herdr 의 손을 안 말한다"
+        );
         assert!(
             reference.contains("tmux, cmux or herdr, may clear a worker's pane"),
             "참고 글의 한 문장이 herdr 를 빼고 말한다"
@@ -10952,19 +11040,33 @@ stop sending outside work while a release runs",
         let stall = section(&text, "## When a worker stalls");
         let flat = stall.replace('\n', " ");
         // 한 번 보기 — 칸의 상태와 화면, 그리고 사람에게 어느 칸이 무엇에 섰는지.
-        assert!(stall.contains("    herdr agent get <pane>\n    herdr pane read <pane> --source visible --lines 40\n"), "멈춘 칸을 안 읽는다");
-        assert!(flat.contains("**Tell the person**") && flat.contains("which pane it is"), "멈춘 칸을 사람에게 안 말한다");
+        assert!(
+            stall.contains("    herdr agent get <pane>\n    herdr pane read <pane> --source visible --lines 40\n"),
+            "멈춘 칸을 안 읽는다"
+        );
+        assert!(
+            flat.contains("**Tell the person**") && flat.contains("which pane it is"),
+            "멈춘 칸을 사람에게 안 말한다"
+        );
         assert!(flat.contains("Do not answer the prompt, do not press a key"), "멈춘 칸에 대신 답한다");
         assert!(flat.contains("do not look again in a loop"), "멈춘 칸을 되풀이해 본다");
         assert!(stall.contains("`moai-recover`"), "죽은 세션을 되살리기로 안 보낸다");
         // 기다림 — 줄 하나, 시간 한도, 배경, `working` 을 먼저 본다.
         let waits: Vec<&str> = text.lines().filter(|l| l.contains("herdr agent wait")).collect();
-        assert_eq!(waits, ["    herdr agent wait <pane> --until blocked --timeout 3600000"], "기다리는 줄이 하나가 아니다");
-        assert!(flat.contains("`run_in_background`") && flat.contains("`timeout` of 3660000"), "기다림이 배경이 아니거나 Bash 시간 한도가 없다");
+        assert_eq!(
+            waits,
+            ["    herdr agent wait <pane> --until blocked --timeout 3600000"],
+            "기다리는 줄이 하나가 아니다"
+        );
+        assert!(
+            flat.contains("`run_in_background`") && flat.contains("`timeout` of 3660000"),
+            "기다림이 배경이 아니거나 Bash 시간 한도가 없다"
+        );
         assert!(flat.contains("Only when it reads `working`"), "`working` 을 안 보고 기다림을 건다");
         // 보낸 직후의 첫 `agent get` 은 일이 들기 전의 상태(`idle`·`done`)를 읽을 수 있다 — 0.8.0 실기(haiku): 첫 줄 `idle`, 다음 줄 `working`.
         assert!(
-            flat.contains("If it reads `blocked`, the worker already waits on the person") && flat.contains("start no wait"),
+            flat.contains("If it reads `blocked`, the worker already waits on the person")
+                && flat.contains("start no wait"),
             "보낸 뒤의 look 이 `blocked` 일 때 갈 길이 없다 — 보고도 idle 알림도 안 온다"
         );
         assert!(flat.contains("or under its last box"), "죽은 프로세스가 마지막 입력 칸 밑에 남은 꼴을 못 읽는다");
@@ -10974,7 +11076,10 @@ stop sending outside work while a release runs",
         );
         assert!(flat.contains("`--timeout` is always there"), "시간 한도 없는 기다림이 설 수 있다");
         assert!(flat.contains("Only `--until blocked`"), "차례가 끝난 것까지 기다린다");
-        assert!(flat.contains("Never on a pane that reads `idle`, `done` or `blocked`"), "이미 끝난·허락을 기다리는 칸에 기다림을 건다");
+        assert!(
+            flat.contains("Never on a pane that reads `idle`, `done` or `blocked`"),
+            "이미 끝난·허락을 기다리는 칸에 기다림을 건다"
+        );
         assert!(!flat.contains("and that is the notice"), "이미 `blocked` 인 칸의 기다림을 알림으로 읽는다");
         // 사람이 답한 뒤 같은 줄로 다시 건다 — 같은 일의 둘째 물음도 알아채야 한다(리뷰 moai-hjy0.iv2.w6s 1). 하나씩, 앞의 것이 끝난 뒤에만.
         assert!(
@@ -10984,7 +11089,10 @@ stop sending outside work while a release runs",
                 && flat.contains("started only after the earlier one ended, and never a loop"),
             "사람이 답한 뒤 기다림을 다시 거는 길이 없거나 루프다"
         );
-        assert!(flat.contains("One wait per worker") && flat.contains("`TaskStop`"), "기다림이 쌓이거나 보고 뒤에도 돈다");
+        assert!(
+            flat.contains("One wait per worker") && flat.contains("`TaskStop`"),
+            "기다림이 쌓이거나 보고 뒤에도 돈다"
+        );
         assert!(flat.contains("never a loop or a `sleep`"), "기다림이 루프나 sleep 이다");
         // 이 절은 칸에 아무것도 안 친다.
         for gone in ["herdr agent prompt", "send-keys", "send-text"] {
@@ -11001,7 +11109,10 @@ stop sending outside work while a release runs",
         let text = herdr();
         let codex = section(&text, "## Codex workers");
         // 공용 글 — 셋이 한 상수를 싣는다.
-        assert!(codex.contains(CODEX_EMPTY_BOX) && codex.contains(REPORT_WATCH), "공용 입력 칸 잣대·보고 기다리기와 다르다");
+        assert!(
+            codex.contains(CODEX_EMPTY_BOX) && codex.contains(REPORT_WATCH),
+            "공용 입력 칸 잣대·보고 기다리기와 다르다"
+        );
         assert!(codex.contains(CODEX_WORKER_RULES), "Codex 모델·리뷰 규약이 공용 글과 다르다");
         assert!(CODEX_EMPTY_BOX.contains("herdr's `pane process-info`"), "공용 프로세스 문장이 herdr 를 안 댄다");
         for part in [
@@ -11018,38 +11129,59 @@ stop sending outside work while a release runs",
                 "Codex herdr 걸음에 없다 — {part}"
             );
         }
-        assert!(crate::guide::herdr().contains("codex-workers.md"), "심기는 herdr 스킬이 공용 Codex 규약 파일을 안 댄다");
+        assert!(
+            crate::guide::herdr().contains("codex-workers.md"),
+            "심기는 herdr 스킬이 공용 Codex 규약 파일을 안 댄다"
+        );
         assert!(super::codex_worker_reference().contains("`moai-herdr`"), "Codex 곁 파일의 머리가 herdr 를 안 댄다");
         assert!(!codex.contains(SESSIONS), "Codex 를 Claude 세션 짝에 넣었다");
         assert!(!codex.contains("/new"));
         // 찾기 — 후보는 칸 목록, 판정은 `process-info` 의 실행 파일 basename 과 cwd. herdr 의 `agent` 는 힌트일 뿐이다.
-        assert!(codex.contains("herdr pane list |") && codex.contains("git -C \"<root>\" worktree list --porcelain"), "후보를 못 거른다");
-        assert!(codex.contains("herdr pane process-info --pane <pane> |"), "앞 프로세스를 안 잰다");
-        assert!(codex.contains("**exactly one** foreground process") && codex.contains("basename is `codex`"), "basename 을 안 잰다");
-        assert!(codex.contains("`cwd` is the root or\na worktree"), "프로세스의 cwd 를 안 잰다");
-        assert!(codex.contains("`codex-code-mode-host`") && codex.contains("`node …/bin/codex`"), "자식·npm 띄우개를 가리지 않는다");
         assert!(
-            codex.contains("it never makes a pane a Codex pane"),
-            "herdr 의 `agent` 값만으로 Codex 칸을 정한다"
+            codex.contains("herdr pane list |") && codex.contains("git -C \"<root>\" worktree list --porcelain"),
+            "후보를 못 거른다"
         );
+        assert!(codex.contains("herdr pane process-info --pane <pane> |"), "앞 프로세스를 안 잰다");
+        assert!(
+            codex.contains("**exactly one** foreground process") && codex.contains("basename is `codex`"),
+            "basename 을 안 잰다"
+        );
+        assert!(codex.contains("`cwd` is the root or\na worktree"), "프로세스의 cwd 를 안 잰다");
+        assert!(
+            codex.contains("`codex-code-mode-host`") && codex.contains("`node …/bin/codex`"),
+            "자식·npm 띄우개를 가리지 않는다"
+        );
+        assert!(codex.contains("it never makes a pane a Codex pane"), "herdr 의 `agent` 값만으로 Codex 칸을 정한다");
         assert!(codex.contains("never trust a tab title or an earlier pid"), "낡은 pid·제목을 믿는다");
         // 치는 걸음마다 프로세스·cwd·빈 칸을 다시 읽는다 — 찾을 때 읽은 것을 믿고 치지 않는다.
         assert!(
-            codex.replace('\n', " ").contains("Before each input the step that types reads the pane's process, its cwd and its box again"),
+            codex
+                .replace('\n', " ")
+                .contains("Before each input the step that types reads the pane's process, its cwd and its box again"),
             "치는 걸음이 칸의 프로세스·cwd·빈 칸을 다시 안 읽는다"
         );
         assert!(codex.contains("your own pane is never one"), "감독 제 칸이 후보다");
         // 열기 — 묻고, 줄 하나, `--model <codex>` 밖의 깃발이 없다.
         let starts: Vec<&str> = codex.lines().filter(|l| l.contains("herdr agent start")).collect();
-        assert_eq!(starts, ["    herdr agent start <name> --kind codex --pane <new-pane> -- --model <codex>"], "Codex 띄우는 줄이 다르다");
+        assert_eq!(
+            starts,
+            ["    herdr agent start <name> --kind codex --pane <new-pane> -- --model <codex>"],
+            "Codex 띄우는 줄이 다르다"
+        );
         assert_eq!(text.matches("herdr agent start").count(), 2, "agent start 줄이 Claude·Codex 둘 밖에도 선다");
-        assert!(codex.contains("Ask once before opening a pane") && codex.contains("only on\ntheir yes"), "묻지 않고 연다");
+        assert!(
+            codex.contains("Ask once before opening a pane") && codex.contains("only on\ntheir yes"),
+            "묻지 않고 연다"
+        );
         assert!(codex.contains("**Nothing else after\n`--`.**"), "`--` 뒤에 다른 깃발을 허락한다");
         assert!(codex.contains("open no more, close nothing and tell the person"), "거절된 뒤에도 연다");
         assert!(codex.contains("are the person's to answer"), "신뢰·허락 창을 사람에게 안 넘긴다");
         // 빈 칸 — 화면 읽기 다음에 공용 잣대, herdr 의 상태는 Codex 의 빈 칸 판정이 아니다.
         assert!(codex.contains("    herdr pane read <pane> --source visible --lines 40\n"), "화면을 안 읽는다");
-        assert!(codex.contains("herdr's `agent_status` is not the Codex idle test"), "herdr 상태를 Codex 빈 칸 판정으로 쓴다");
+        assert!(
+            codex.contains("herdr's `agent_status` is not the Codex idle test"),
+            "herdr 상태를 Codex 빈 칸 판정으로 쓴다"
+        );
         assert!(codex.contains("`scroll.offset_from_bottom` `0`"), "스크롤한 칸을 안 가린다");
         // 비우기 — 치기·읽기·Enter 따로·읽기, 네 줄이 이 차례로.
         let clear = [
@@ -11062,9 +11194,14 @@ stop sending outside work while a release runs",
         assert!(codex.contains(&clear), "비우기가 치기·읽기·Enter·읽기의 차례가 아니다");
         assert!(!codex.contains("/clear\\n") && !codex.contains("'/clear\n'"), "`/clear` 와 Enter 를 한 번에 친다");
         assert_eq!(codex.matches("send-keys").count(), 1, "Enter 한 자리 밖에 키를 누른다");
-        assert!(codex.contains("**Only after `Report-checked:`") || codex.contains("Only after `Report-checked:`"), "보고 확인 전에 비운다");
         assert!(
-            codex.replace('\n', " ").contains("the composer holds `/clear` and nothing else — if it does not, stop and tell the person"),
+            codex.contains("**Only after `Report-checked:`") || codex.contains("Only after `Report-checked:`"),
+            "보고 확인 전에 비운다"
+        );
+        assert!(
+            codex
+                .replace('\n', " ")
+                .contains("the composer holds `/clear` and nothing else — if it does not, stop and tell the person"),
             "Enter 앞의 검사가 없다"
         );
         assert!(codex.contains("Never guess an Enter count"), "Enter 를 셈한다");
@@ -11078,9 +11215,13 @@ stop sending outside work while a release runs",
             "친 직후의 낡은 화면을 `/clear` 가 안 들어간 것으로 읽고 또 친다"
         );
         assert!(codex.contains("Do not resend the command or paste the work over it"), "남은 명령 위에 또 친다");
-        assert!(codex.contains("take the label off first,\nbefore you read anything below"), "이름표를 입력 칸 읽기 앞에서 안 걷는다");
         assert!(
-            codex.find("take the label off first").unwrap() < codex.find("read the live Codex process and an empty box").unwrap(),
+            codex.contains("take the label off first,\nbefore you read anything below"),
+            "이름표를 입력 칸 읽기 앞에서 안 걷는다"
+        );
+        assert!(
+            codex.find("take the label off first").unwrap()
+                < codex.find("read the live Codex process and an empty box").unwrap(),
             "이름표를 입력 칸 읽기 뒤에 걷는다 — 읽은 뒤에 사람이 칠 틈이 생긴다"
         );
         assert_eq!(codex.matches("herdr pane send-text").count(), 1, "send-text 가 비우기 밖에도 선다");
@@ -11094,24 +11235,38 @@ stop sending outside work while a release runs",
         assert!(codex.contains("with no `--` before it and no `--wait`"), "붙이기에 `--` 나 --wait 가 선다");
         assert!(codex.contains("If herdr\nrefuses or errors, do not try again"), "실패에 또 붙인다");
         assert!(codex.contains("do not\npaste again"), "들어간 글 위에 또 붙인다");
-        assert!(codex.contains("Label the pane") && codex.contains("agent name in herdr as `<worker>`"), "이름표 규칙을 안 잇는다");
+        assert!(
+            codex.contains("Label the pane") && codex.contains("agent name in herdr as `<worker>`"),
+            "이름표 규칙을 안 잇는다"
+        );
         // 순서 — Codex 절은 치기 잣대가 선 뒤, 열기 절 뒤에 선다.
         let at = |h: &str| text.find(h).unwrap_or_else(|| panic!("{h} 절이 없다"));
         assert!(at("## No idle worker left") < at("## Codex workers"), "Codex 절이 새 칸 열기보다 앞에 선다");
-        assert!(at("## Codex workers") < at("### Find the Codex pane") && at("### Find the Codex pane") < at("### Paste the assignment"));
+        assert!(
+            at("## Codex workers") < at("### Find the Codex pane")
+                && at("### Find the Codex pane") < at("### Paste the assignment")
+        );
         // 감독 글은 Codex 일꾼의 자리로 herdr 를 댄다, 명령은 안 든다.
         let supervise = supervise_full();
         assert!(
-            supervise.contains("a cmux, tmux or herdr pane: `moai-cmux` /\n`moai-tmux`/`moai-herdr`, section \"Codex workers\""),
+            supervise.contains(
+                "a cmux, tmux or herdr pane: `moai-cmux` /\n`moai-tmux`/`moai-herdr`, section \"Codex workers\""
+            ),
             "감독 글이 Codex 일꾼의 자리로 herdr 를 안 댄다"
         );
         assert!(supervise.contains("(`moai-tmux`, `moai-cmux`, `moai-herdr`)"), "extra_lines 문장이 herdr 를 안 댄다");
-        assert!(super::supervise().contains("`moai-tmux`/`moai-herdr`, section \"Codex workers\""), "줄여 쓴 감독 글이 Codex 일꾼의 자리로 herdr 를 안 댄다");
+        assert!(
+            super::supervise().contains("`moai-tmux`/`moai-herdr`, section \"Codex workers\""),
+            "줄여 쓴 감독 글이 Codex 일꾼의 자리로 herdr 를 안 댄다"
+        );
         // 심어 두는 세 스킬이 한 상수를 싣는다 — herdr 문장이 tmux·cmux 사본에도 선다.
         for text in [tmux(), cmux()] {
             assert!(text.contains(CODEX_EMPTY_BOX) || text.contains("codex-workers.md"));
         }
-        assert!(cmux().contains("or herdr's `pane process-info`") && tmux().contains("or herdr's `pane process-info`"), "tmux·cmux 사본의 문장이 안 바뀌었다");
+        assert!(
+            cmux().contains("or herdr's `pane process-info`") && tmux().contains("or herdr's `pane process-info`"),
+            "tmux·cmux 사본의 문장이 안 바뀌었다"
+        );
     }
 
     /// 글이 가르치는 `cmux` 줄을 세며 하나하나 잰다 — 셋 중 하나다: surface 를 `--surface` 로 겨누거나, `rpc` 의 JSON 이
@@ -11800,13 +11955,20 @@ stop sending outside work while a release runs",
         }
         assert!(never.contains("`.result.pane.pane_id`"), "herdr 에서 친 칸을 split 이 낸 id 로만 댄다고 안 적었다");
         assert!(
-            never.split_whitespace().collect::<Vec<_>>().join(" ").contains("`$HERDR_PANE_ID`, is named in one place, to read its layout and split it"),
+            never
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains("`$HERDR_PANE_ID`, is named in one place, to read its layout and split it"),
             "제 칸 $HERDR_PANE_ID 를 레이아웃 읽기와 쪼개기 한 자리에만 댄다고 안 적었다"
         );
         assert!(!text.contains("`moai-herdr`"), "되살리기가 심기지 않았을 수 있는 moai-herdr 를 댄다");
         let rule = &text[text.find("\n## Is the input box empty\n").expect("빈 입력 칸의 절이 없다")..];
         let rule = &rule[..rule.find("\n## 1. Find the dead").unwrap()];
-        assert!(rule.contains("Inside herdr:") && rule.contains(HERDR_EMPTY_BOX), "herdr 의 빈 입력 칸 잣대를 제 글에 안 싣는다");
+        assert!(
+            rule.contains("Inside herdr:") && rule.contains(HERDR_EMPTY_BOX),
+            "herdr 의 빈 입력 칸 잣대를 제 글에 안 싣는다"
+        );
         assert!(rule.contains("its `pane` column reads `-`"), "herdr 안에서 지도의 pane 칸을 읽는다");
 
         let herdr = section(&text, "## 7. Inside herdr — open a pane each");
@@ -11822,7 +11984,10 @@ stop sending outside work while a release runs",
         ] {
             assert!(herdr.contains(gate), "herdr 절의 조건에 {gate:?} 가 없다");
         }
-        assert!(herdr.contains("tell the person that this way needs herdr 0.8.0, and go to 8"), "옛 판에서 8 로 안 간다");
+        assert!(
+            herdr.contains("tell the person that this way needs herdr 0.8.0, and go to 8"),
+            "옛 판에서 8 로 안 간다"
+        );
         // 쪼개고 띄우는 줄은 하나씩이고 깃발이 정해져 있다.
         let lines: Vec<&str> = herdr.lines().filter(|l| l.starts_with("    herdr ")).collect();
         assert_eq!(
@@ -11839,7 +12004,10 @@ stop sending outside work while a release runs",
             ],
             "herdr 절의 줄이 정한 여덟이 아니다"
         );
-        assert!(herdr.contains("**Nothing after `--` but `--resume <sessionId>`**, as in 5 and 6."), "`--` 뒤에 다른 깃발을 허락한다");
+        assert!(
+            herdr.contains("**Nothing after `--` but `--resume <sessionId>`**, as in 5 and 6."),
+            "`--` 뒤에 다른 깃발을 허락한다"
+        );
         // 쪼갤 때마다 제 칸이 좁아진다 — 방향은 칸의 크기로 고르고, 못 읽으면 `down` 이다(`moai-herdr` 와 같은 규칙).
         assert!(
             herdr.contains("`right` when `width` is at least twice `height`, and `down` otherwise")
@@ -11849,7 +12017,9 @@ stop sending outside work while a release runs",
         // 시간이 다한 `agent start` 도 Claude 를 띄웠을 수 있다 — 8 의 줄을 내기 전에 그 칸을 한 번 본다.
         let flat = herdr.replace('\n', " ");
         assert!(
-            flat.contains("When the split made a new pane, look once at it as its own call before that session is handed any line"),
+            flat.contains(
+                "When the split made a new pane, look once at it as its own call before that session is handed any line"
+            ),
             "시간이 다한 시작이 띄운 세션에 8 의 줄을 또 낸다"
         );
         // 열린 판정(칸이 만들어졌으면 `agent` 가 `claude` 이고 그 `sessionId` 일 때)과 그 look 은 8 의 줄보다 앞선다.
@@ -11895,13 +12065,19 @@ stop sending outside work while a release runs",
         // 붙이기: 칸을 따로 한 번 본 뒤에, 한 줄로, `--` 없이 `--wait` 없이.
         let look = herdr.find("Then, as a separate call per pane, look once").expect("붙이기 앞에 칸을 안 본다");
         let paste = herdr.find("    herdr agent prompt <pane> \"$(cat <file>)\"").expect("붙이는 줄이 없다");
-        assert!(look < paste && herdr[look..paste].contains("(\"Is the input box empty\"\nabove"), "붙이기 앞에 빈 입력 칸을 안 본다");
+        assert!(
+            look < paste && herdr[look..paste].contains("(\"Is the input box empty\"\nabove"),
+            "붙이기 앞에 빈 입력 칸을 안 본다"
+        );
         assert!(herdr[look..paste].contains("the session map reads the resumed session `alive`"), "죽은 칸에 붙인다");
         assert_eq!(herdr.matches("herdr agent prompt").count(), 1, "붙이는 줄이 하나가 아니다");
         for part in ["**Put no `--` before it**", "**do not add `--wait`**", "do not try again"] {
             assert!(herdr.contains(part), "붙이기에 {part:?} 가 없다");
         }
-        assert!(herdr.contains("A question in the pane (trusting the\nfolder, say) is the person's to answer"), "칸의 물음에 대신 답한다");
+        assert!(
+            herdr.contains("A question in the pane (trusting the\nfolder, say) is the person's to answer"),
+            "칸의 물음에 대신 답한다"
+        );
         // herdr 명령은 이 절 말고는 잣대 상수에만 선다 — 칸을 안 대는 줄이 없어야 한다.
         let elsewhere = text.replace(herdr, "").replace(HERDR_EMPTY_BOX, "").replace(SESSIONS, "");
         assert!(
@@ -11919,7 +12095,10 @@ stop sending outside work while a release runs",
         );
         // 발동어도 herdr 칸을 대고, 허락을 다시 묻지 않는다고 적는다.
         assert!(text.contains("tmux pane, cmux tab or herdr pane, or prints the command to type"));
-        assert!(text.contains("inside tmux, cmux or herdr you open the panes without asking"), "herdr 안에서 다시 묻는다");
+        assert!(
+            text.contains("inside tmux, cmux or herdr you open the panes without asking"),
+            "herdr 안에서 다시 묻는다"
+        );
     }
 
     /// **절을 하나씩 밀면 글 안의 번호가 같이 밀린다**(moai-hjy0.8ih) — 하나라도 남으면 사람이 엉뚱한 절로 간다. 절 제목은 1~9
@@ -11927,7 +12106,8 @@ stop sending outside work while a release runs",
     #[test]
     fn the_recover_skill_points_at_the_section_it_means() {
         let text = recover();
-        let headings: Vec<&str> = text.lines().filter(|l| l.starts_with("## ") && l.as_bytes()[3].is_ascii_digit()).collect();
+        let headings: Vec<&str> =
+            text.lines().filter(|l| l.starts_with("## ") && l.as_bytes()[3].is_ascii_digit()).collect();
         let titles = [
             "## 1. Find the dead",
             "## 2. Draw the state each was in",
@@ -11942,11 +12122,16 @@ stop sending outside work while a release runs",
         assert_eq!(headings, titles, "절 번호가 1~9 로 차례대로 안 선다");
         // "go to" 와 "gets the line of" 는 예외 없이 한 절만 가리킨다. "the lines of" 만 짝(1)을 가리키는 "the lines of 1 below" 를 예외로 둔다.
         for (prefix, allowed) in [("go to ", "8"), ("the lines of ", "8"), ("gets the line of ", "9")] {
-            let rests: Vec<&str> = text.split(prefix).skip(1).filter(|r| r.starts_with(|c: char| c.is_ascii_digit())).collect();
+            let rests: Vec<&str> =
+                text.split(prefix).skip(1).filter(|r| r.starts_with(|c: char| c.is_ascii_digit())).collect();
             assert!(!rests.is_empty(), "{prefix:?} 참조를 못 찾았다");
             for rest in rests {
                 let ok = rest.starts_with(allowed) || (prefix == "the lines of " && rest.starts_with("1 below"));
-                assert!(ok, "{prefix:?} 가 {:?} 를 가리킨다 — {allowed} 절(짝은 \"1 below\")이어야 한다", &rest[..rest.len().min(10)]);
+                assert!(
+                    ok,
+                    "{prefix:?} 가 {:?} 를 가리킨다 — {allowed} 절(짝은 \"1 below\")이어야 한다",
+                    &rest[..rest.len().min(10)]
+                );
             }
         }
         // 8 의 줄을 받는 자리는 셋이다 — cmux 의 거절, herdr 의 거절(그 세션과 남은 세션).
@@ -11961,7 +12146,11 @@ stop sending outside work while a release runs",
                 (n.is_ascii_digit() && close == ')').then_some(n)
             })
             .collect();
-        assert_eq!(parens.iter().filter(|&&n| n == '9').count(), 6, "Saycode 절(9)을 가리키는 참조가 여섯(1 둘·4·5·6·7)이 아니다 — {parens:?}");
+        assert_eq!(
+            parens.iter().filter(|&&n| n == '9').count(),
+            6,
+            "Saycode 절(9)을 가리키는 참조가 여섯(1 둘·4·5·6·7)이 아니다 — {parens:?}"
+        );
         assert!(parens.iter().all(|n| ['1', '2', '9'].contains(n)), "옛 번호의 괄호 참조가 남았다 — {parens:?}");
         assert!(!text.contains("in 7 or 8"), "cwd 가 안 드는 Saycode 의 줄까지 거둔다");
         // 밖 절(8)로 가는 길은 다섯이다 — cmux 의 옛 판·오류, herdr 의 옛 판·오류·칸 없는 셸. 하나가 빠지면 사람이 갈 곳이 없다.
