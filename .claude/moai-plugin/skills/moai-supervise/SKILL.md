@@ -18,8 +18,8 @@ windows**, or **the work goes to Codex**. Those are "Workers in sessions", below
 stays as it was. The moai binary never launches or drives an agent, and nothing here runs
 headless: `Agent` is Claude Code's tool, and this skill is what calls it.
 
-**A Codex worker is never a subagent — it lives in a cmux tab or a tmux pane: `moai-cmux` /
-`moai-tmux`, section "Codex workers".**
+**A Codex worker is never a subagent — it lives in a cmux, tmux or herdr pane: `moai-cmux` /
+`moai-tmux`/`moai-herdr`, section "Codex workers".**
 
 **The models are the person's, read once a round.** Which model each role runs on is the
 person's own choice, kept in their user config (`[models]`), so it is not written into this
@@ -396,6 +396,8 @@ it into the pane — `moai-tmux`, "Label the pane" and "When a message does not 
 Inside cmux, label the worker's tab as you send, once the person said yes to labels this round,
 and if the message does not arrive, deliver it into the tab —
 `moai-cmux`, "Label the tab" and "When a message does not arrive".
+Inside herdr, do the same with the worker's pane (the label only on the person's yes this round) —
+`moai-herdr`, "Label the pane" and "When a message does not arrive".
 Inside Saycode, a worker Saycode lists gets the message as a prompt instead of `SendMessage` —
 `moai-saycode`, "Send work".
 Fill every message slot: `<id>`, `<title>`, `<steps file>`, `<root branch>`, `<base branch>`, `<milestone>`, `<due>`, `<model>`, `<difficulty>`, `<why>`, `<effort>`, `<worker kind>`, `<subagent ladder>`, `<writing>`, `<other work>`, `<root>`, `<person>`, and `<subdir>` only for a subdirectory project — with no `subdir` line in 2, leave the `Subdir:` line out. Use the root dir from 2, the branches decided before the round, and this round's `moai writing --json` detail.
@@ -540,17 +542,17 @@ Then send the next backlog to a worker. **A subagent needs no clearing** — it 
 hand-back. Raise a new one for the next backlog rather than waking a finished one with new
 work: its record is the old epic's.
 
-A session worker's window is different. **Outside tmux and cmux, clearing a window is
+A session worker's window is different. **Outside tmux, cmux and herdr, clearing a window is
 the person's** — the supervisor never types into a window. The report ends with the worker
 telling its person when its window can be cleared, so a message you send to that same window
 right away can be erased by a clear that comes after it, and that backlog then waits for a
 report that never comes. Send to that window once the person has cleared it or said they will
 not — a clear does not show from here, so ask the person — or send to another idle worker.
-**Inside tmux or cmux you may clear it yourself** — only after the report is checked and the note
+**Inside tmux, cmux or herdr you may clear it yourself** — only after the report is checked and the note
 above is written, only while `ListAgents` and its session record read `idle`, and only when its
 input box is empty (`moai-tmux`, "Clear a worker's window"; `moai-cmux`, "Clear a worker's
-window"). If any of these fails, do as the paragraph above says. Remove that pane's label once the report is checked (`moai-tmux`), or
-that tab's (`moai-cmux`).
+window"; `moai-herdr`, "Clear a worker's window"). If any of these fails, do as the paragraph
+above says. Take off a label once the report is checked (the label section of that skill).
 Inside Saycode, a worker Saycode lists is cleared through it, on the same report check
 (`moai-saycode`, "Clear a worker").
 

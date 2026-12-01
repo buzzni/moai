@@ -7,9 +7,9 @@ description: Use in Claude Code together with moai-supervise when the supervisor
 
 This is the supervisor's (`moai-supervise`) companion **when it runs inside tmux** — `$TMUX`
 is set in its shell. Without `$TMUX` none of this applies: the supervisor works through
-messages and the person — or, inside cmux, through `moai-cmux`. Nor does it apply when `$TMUX`
+messages and the person — or, inside cmux or herdr, through `moai-cmux` or `moai-herdr`. Nor does it apply when `$TMUX`
 starts with `/tmp/cmux-`: that is cmux's own stand-in (`cmux claude-teams` sets it), and its
-`tmux` is cmux in disguise — that is `moai-cmux`'s. The tmux server here is **the
+`tmux` is cmux in disguise — that is `moai-cmux`'s, or `moai-herdr`'s when `HERDR_ENV` is `1`. The tmux server here is **the
 person's own**: every session they have lives on it, and every pane you touch is one they are
 looking at.
 
@@ -251,8 +251,8 @@ menu or work directory menu is visible. A cropped or contradictory screen is the
 do not type; tell them which tab or pane and what could not be read.
 
 Codex is absent from the Claude session map. Just before typing, re-read the process list
-and check a live Codex PID: use cmux top's `cmux_process_pids`, or tmux's `pane_pid` and
-its process tree, with `ps -p <pid> -o args=`. Check the first executable's basename is
+and check a live Codex PID: use cmux top's `cmux_process_pids`, tmux's `pane_pid` and
+its process tree, or herdr's `pane process-info` (its `argv`), with `ps -p <pid> -o args=`. Check the first executable's basename is
 `codex`; a truncated `comm` or a child such as `codex-code-mode-host` is not that proof, nor
 is an npm install's `node …/bin/codex` launcher — the native `codex` it starts is.
 Require that PID, a clear empty composer and the completed report checked by the supervisor

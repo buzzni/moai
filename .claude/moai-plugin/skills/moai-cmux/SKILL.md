@@ -1,6 +1,6 @@
 ---
 name: moai-cmux
-description: Use in Claude Code together with moai-supervise when the supervisor runs inside cmux (CMUX_SURFACE_ID is set and $TMUX is not, or is the /tmp/cmux- stand-in that cmux claude-teams sets) — to find a worker's surface from its ListAgents name, label its tab, clear a reported worker's window, deliver a message SendMessage could not, read why a worker stalled, and open new worker splits once the person says yes. Triggers on "worker surface", "worker tab", "open a worker", "clear the worker", "일꾼 탭", "일꾼 창 열어", "탭 비워".
+description: Use in Claude Code together with moai-supervise when the supervisor runs inside cmux (CMUX_SURFACE_ID is set, HERDR_ENV is not 1, and $TMUX is not set or is the /tmp/cmux- stand-in that cmux claude-teams sets) — to find a worker's surface from its ListAgents name, label its tab, clear a reported worker's window, deliver a message SendMessage could not, read why a worker stalled, and open new worker splits once the person says yes. Triggers on "worker surface", "worker tab", "open a worker", "clear the worker", "일꾼 탭", "일꾼 창 열어", "탭 비워".
 ---
 
 # moai-cmux — the supervisor's hands on the workers' surfaces
@@ -11,7 +11,10 @@ This is the supervisor's (`moai-supervise`) companion **when it runs inside cmux
 Claude Code's agent teams, and the `tmux` on that `PATH` is cmux in disguise — it passes
 `set-option` by and refuses `load-buffer`. Inside a real tmux — one running in a cmux tab
 included — what you type goes to tmux: that is `moai-tmux`, and none of this applies.
-Outside both tmux and cmux none of this applies either: the supervisor works through messages
+**Inside herdr** — `HERDR_ENV` is `1` in its shell and `$TMUX` is not set or is that stand-in, a herdr
+run in a cmux tab included — what you type goes to herdr:
+that is `moai-herdr`, and none of this applies either. A real tmux inside herdr (any other `$TMUX`) is `moai-tmux`'s.
+Outside tmux, herdr and cmux none of this applies: the supervisor works through messages
 and the person alone. The cmux app here is **the person's own**: every workspace they have lives
 in it, and every surface you touch is a tab they are looking at.
 
@@ -340,8 +343,8 @@ menu or work directory menu is visible. A cropped or contradictory screen is the
 do not type; tell them which tab or pane and what could not be read.
 
 Codex is absent from the Claude session map. Just before typing, re-read the process list
-and check a live Codex PID: use cmux top's `cmux_process_pids`, or tmux's `pane_pid` and
-its process tree, with `ps -p <pid> -o args=`. Check the first executable's basename is
+and check a live Codex PID: use cmux top's `cmux_process_pids`, tmux's `pane_pid` and
+its process tree, or herdr's `pane process-info` (its `argv`), with `ps -p <pid> -o args=`. Check the first executable's basename is
 `codex`; a truncated `comm` or a child such as `codex-code-mode-host` is not that proof, nor
 is an npm install's `node …/bin/codex` launcher — the native `codex` it starts is.
 Require that PID, a clear empty composer and the completed report checked by the supervisor

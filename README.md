@@ -380,7 +380,7 @@ moai init --check          # writes nothing, says current / stale / missing
 ```
 
 `moai skill install` plants the skills for the agents you name — the tracker's
-rules and the wiki for each of them, and the supervisor (with its tmux and cmux
+rules and the wiki for each of them, and the supervisor (with its tmux, cmux and herdr
 companions and the recovery of sessions that died) for Claude Code only.
 Claude Code gets a plugin in
 `.claude/moai-plugin/`, with the hooks, registered with `claude`. Codex and
@@ -408,12 +408,14 @@ moai carries no messaging between agents. In Claude Code, one session that calls
 repository it sees in `ListAgents`, through Claude Code's own `SendMessage`, and
 takes their reports back the same way. Inside tmux the supervisor can also clear,
 paste into and — once the person says yes — open worker panes (`moai-tmux`),
-inside cmux 0.65.0 or later the same with tabs (`moai-cmux`), and inside a
+inside cmux 0.65.0 or later the same with tabs (`moai-cmux`), inside herdr 0.8.0 or
+later the same with panes (`moai-herdr`, which finds a worker's pane through herdr's
+Claude Code integration, and runs Codex workers too), and inside a
 Saycode session the same through Saycode's sessions (`moai-saycode`), which comes
 first.
 When the sessions die together — a restart, an OOM kill — and the person asks to
 bring them back, `moai-recover` finds them, says what each was doing and resumes
-each one (`claude --resume`, in a new tmux pane or cmux tab, or as a line to type).
+each one (`claude --resume`, in a new tmux pane, cmux tab or herdr pane, or as a line to type).
 Codex and Antigravity have no supervisor.
 What each agent needs first — Codex's trust in `/hooks`, and its sandbox on a
 machine where that cannot stand — is in

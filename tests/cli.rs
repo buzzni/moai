@@ -765,6 +765,8 @@ fn isolated(program: impl AsRef<std::ffi::OsStr>) -> Command {
         .env_remove("SAYCODE_AGENT_ENV")
         // cmux 가 제 탭의 셸에 세우는 표식(moai-p5sz) — 새면 cmux 탭 안에서 돌린 `init` 화면이 `moai-cmux` 칸을 켜 둔다.
         .env_remove("CMUX_SURFACE_ID")
+        // herdr 가 제 칸의 셸에 세우는 표식(moai-hjy0) — 새면 herdr 칸 안에서 돌린 `init` 화면이 `moai-herdr` 칸을 켜 둔다.
+        .env_remove("HERDR_ENV")
         // claude-teams 가 세우는 shim 의 자리(moai-qrja.o3l) — 새면 훅이 모든 맨 `tmux` 를 shim 으로 읽어, claude-teams
         // 안에서 돌린 규칙 4 의 시험이 제 서버를 가리킨 줄까지 막는다(리뷰 moai-qrja.pwh).
         .env_remove("CMUX_CLAUDE_TEAMS_TMUX_SHIM")
@@ -23280,6 +23282,20 @@ fn skill_install_plants_one_text_for_every_agent() {
         !s.path().join(".claude/moai-plugin/skills/moai-saycode").exists(),
         "--without 이 Saycode 스킬을 안 걷었다"
     );
+    // herdr 스킬(moai-hjy0)도 같다 — 고르지 않으면 안 서고, 골라도 Claude 의 트리에만 서고, 걷으면 걷힌다.
+    assert!(
+        !s.path().join(".claude/moai-plugin/skills/moai-herdr").exists(),
+        "고르지 않은 herdr 스킬을 Claude 의 트리에 심었다"
+    );
+    let mut with_herdr = args.to_vec();
+    with_herdr.extend(["--with", "moai-herdr"]);
+    assert!(c.run(s.path(), &with_herdr, true).status.success());
+    assert!(s.path().join(".claude/moai-plugin/skills/moai-herdr/SKILL.md").is_file(), "고른 herdr 스킬이 없다");
+    assert!(!s.path().join(".agents/skills/moai-herdr").exists(), ".agents 에 herdr 스킬을 심었다");
+    let mut without_herdr = args.to_vec();
+    without_herdr.extend(["--without", "moai-herdr"]);
+    assert!(c.run(s.path(), &without_herdr, true).status.success());
+    assert!(!s.path().join(".claude/moai-plugin/skills/moai-herdr").exists(), "--without 이 herdr 스킬을 안 걷었다");
     let mut with = args.to_vec();
     with.extend(["--with", "moai-tmux"]);
     assert!(c.run(s.path(), &with, true).status.success());
@@ -30598,6 +30614,8 @@ fn init_screen_defaults_install_the_hooks_and_skills() {
         .env("MOAI_CONFIG", c.home.path().join("config.toml"))
         .env("TMUX", "/tmp/tmux-1000/default,1,0")
         .env("SAYCODE_AGENT_ENV", "1")
+        // herdr 칸의 셸이다(moai-hjy0) — 넷째 `moai-herdr` 칸도 켜진다.
+        .env("HERDR_ENV", "1")
         .stdin(slave.try_clone().unwrap())
         .stdout(slave.try_clone().unwrap())
         .stderr(slave);
@@ -30659,6 +30677,10 @@ fn init_screen_defaults_install_the_hooks_and_skills() {
         s.path().join(".claude/moai-plugin/skills/moai-saycode/SKILL.md").is_file(),
         "SAYCODE_AGENT_ENV 가 선 화면이 moai-saycode 를 켜 두지 않았다\n{shown}"
     );
+    assert!(
+        s.path().join(".claude/moai-plugin/skills/moai-herdr/SKILL.md").is_file(),
+        "HERDR_ENV 가 선 화면이 moai-herdr 를 켜 두지 않았다\n{shown}"
+    );
     let plugin: serde_json::Value =
         serde_json::from_str(&read(&s.path().join(".claude/moai-plugin/.claude-plugin/plugin.json"))).unwrap();
     assert!(plugin["hooks"]["PreToolUse"].is_array(), "훅을 안 심었다\n{shown}");
@@ -30691,13 +30713,20 @@ fn init_plants_only_the_optional_skills_it_is_given_where_nothing_is_asked() {
     let git_bin = git(s.path(), &["--exec-path"]);
     std::os::unix::fs::symlink(Path::new(git_bin.trim()).join("git"), c.bin.join("git")).unwrap();
     let tmux = s.path().join(".claude/moai-plugin/skills/moai-tmux/SKILL.md");
-    let run =
-        |args: &[&str]| c.command(Path::new(BIN), s.path(), args, true).env("TMUX", "/tmp/t,1,0").output().unwrap();
+    let run = |args: &[&str]| {
+        c.command(Path::new(BIN), s.path(), args, true)
+            .env("TMUX", "/tmp/t,1,0")
+            .env("HERDR_ENV", "1")
+            .output()
+            .unwrap()
+    };
+    let herdr = s.path().join(".claude/moai-plugin/skills/moai-herdr/SKILL.md");
 
     let out = run(&["init", "argos", "--skill", "--json"]);
     assert!(out.status.success(), "{}", text(&out));
     assert!(s.path().join(".claude/moai-plugin/skills/moai/SKILL.md").is_file(), "{}", text(&out));
     assert!(!tmux.exists(), "사람이 안 보는 init 이 $TMUX 로 moai-tmux 를 심었다");
+    assert!(!herdr.exists(), "사람이 안 보는 init 이 HERDR_ENV 로 moai-herdr 를 심었다");
 
     let out = run(&["init", "--with", "moai-tmux"]);
     assert!(out.status.success(), "{}", text(&out));

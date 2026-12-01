@@ -17,7 +17,7 @@ assignment takes one: `Person: away` ("When the person is away"), a `Subdir:` li
 subdirectory project"), `from "Carrying on stalled work"`, a review rule 3 keeps refusing
 ("When the review stays refused"). The review brief is below.
 The message's `from` is the supervisor — `<supervisor>` below; "tell the supervisor" is `SendMessage(to: <supervisor>, …)`.
-A message the supervisor pasted into this window (`moai-tmux` or `moai-cmux`) or sent as a Saycode prompt
+A message the supervisor pasted into this window (`moai-tmux`, `moai-cmux` or `moai-herdr`) or sent as a Saycode prompt
 (`moai-saycode`) carries no `from`; its last line,
 `from: <name>`, names the supervisor instead. Every
 other line fills a slot the steps use; a line the supervisor adds beyond those — who already

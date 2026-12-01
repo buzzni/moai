@@ -10,16 +10,16 @@ workers talk with Claude Code's own tools:
   subscribes
 - A reply comes in as a cross-session message. Answer it by copying its `from` as `to`
 
-**Every session here is an interactive one the person can see.** Outside tmux, cmux and Saycode
-the supervisor launches no session; inside one of them it may open a worker pane or
-session, only after the person says yes (`moai-tmux`, `moai-cmux` or `moai-saycode`, below).
+**Every session here is an interactive one the person can see.** Outside tmux, cmux, herdr and
+Saycode the supervisor launches no session; inside one of them it may open a worker pane or
+session, only after the person says yes (`moai-tmux`, `moai-cmux`, `moai-herdr` or `moai-saycode`, below).
 **A worker is every idle session of this
 repository in `ListAgents`, except you** — a row whose name starts with the root
 directory's slug and a `-` (2). Nobody registers and nobody is asked which windows count.
 The message you send is the whole assignment, and it names the file of the worker's steps,
 which the worker reads (3). A Codex worker's assignment also carries the repository's
 optional `[supervise] extra_lines` just before `from:` — `moai supervise message` inserts them
-(`moai-tmux`, `moai-cmux`).
+(`moai-tmux`, `moai-cmux`, `moai-herdr`).
 
 Five things about the messaging, one line each:
 
@@ -40,30 +40,41 @@ pane you send to and deliver a message `SendMessage` could not (3), read a stall
 pane (4), and clear a reported worker's window before its next work (5). It finds each
 worker's pane from its `ListAgents` name, and never types into a box that holds anything.
 **Without `$TMUX` nothing of it applies** — every step below goes through messages and the
-person, as written, unless you are inside cmux (the next paragraph). `moai-tmux` is an optional
+person, as written, unless you are inside cmux or herdr (the paragraphs below). `moai-tmux` is an optional
 skill: it stands only where it was chosen (`moai skill install --with moai-tmux`, or its row in `moai
 init`). Inside tmux without it, tell the person that one line plants it, and carry on as if
 outside tmux.
 
-**Inside cmux, load `moai-cmux` instead.** When `CMUX_SURFACE_ID` is set in your shell and
-`$TMUX` is not, `moai-cmux` gives you the same hands on the workers' cmux tabs, at the same
+**Inside cmux, load `moai-cmux` instead.** When `CMUX_SURFACE_ID` is set in your shell,
+`HERDR_ENV` is not `1` and `$TMUX` is not, `moai-cmux` gives you the same hands on the workers' cmux tabs, at the same
 five points, and reads the same session map. It needs cmux 0.65.0 or later and says so itself.
 **A `$TMUX` that starts with `/tmp/cmux-` is cmux's own stand-in**, not a tmux server —
 `cmux claude-teams` sets it for Claude Code's agent teams, and the `tmux` on its `PATH` is cmux
-in disguise — so with it you are inside cmux: `moai-cmux`. When both are set otherwise you run in
+in disguise — so with it you are inside cmux: `moai-cmux`, unless `HERDR_ENV` is `1`, and then it
+is `moai-herdr`. When both are set otherwise you run in
 tmux inside a cmux tab — what you type goes to tmux, so it is
-`moai-tmux`. **With neither, nothing of either applies.** `moai-cmux` is optional the same
+`moai-tmux`. When `HERDR_ENV` is `1` and `$TMUX` is not set or is that stand-in, you run in herdr, a
+cmux tab or a `cmux claude-teams` session included — `moai-herdr`, below. **With neither, nothing of either applies.** `moai-cmux` is optional the same
 way (`moai skill install --with moai-cmux`); inside cmux without it, tell the person that one
 line plants it, and carry on as if outside cmux.
+
+**Inside herdr, load `moai-herdr`.** When `HERDR_ENV` is `1` in your shell and `$TMUX` is not set or is cmux's stand-in
+(`/tmp/cmux-…`), `moai-herdr` gives you the same hands on the workers' herdr panes, at the same five points: it finds a
+worker's pane from its session, opens new worker panes (2) once the person says yes, labels a pane as
+you send and delivers a message `SendMessage` could not (3), notices a worker that waits on the person (4), and clears a reported window (5).
+It also runs a Codex worker in a herdr pane. It needs herdr 0.8.0 or later and says so itself. Inside herdr in a cmux tab you are in herdr,
+not cmux. `moai-herdr` is optional the same way (`moai skill install --with moai-herdr`); without it,
+tell the person that one line plants it, and carry on as if outside herdr.
 
 **Inside Saycode, load `moai-saycode` too — it comes first.** When `SAYCODE_AGENT_ENV` is `1`
 in your shell and Saycode's `whoami` answers ok, the skill `moai-saycode` drives every worker
 Saycode lists at the same five points, through Saycode instead of a pane: it opens new worker
 sessions (2), sends the work as a prompt and is told when the turn ends (3), reads a stalled
-worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux
-or cmux as well; then `moai-tmux` or `moai-cmux` is only for a worker Saycode does not list,
-and for the pane labels (the person's decision). **When several stand, Saycode comes first,
-then tmux, then cmux** (tmux in a cmux tab is tmux, above). `moai-saycode`
+worker's state (4), and clears a reported worker (5). A Saycode session often runs inside tmux, or
+inside herdr or cmux; then `moai-tmux`, `moai-herdr` or `moai-cmux` is only for a worker Saycode
+does not list, and `moai-tmux`, `moai-herdr` or `moai-cmux` for the pane labels (the person's decision). **When several stand, Saycode comes first,
+then tmux, then herdr, then cmux** (a real tmux in a herdr or cmux pane is tmux, above; and a shell in a cmux
+tab or a `cmux claude-teams` session with `HERDR_ENV` set is herdr). `moai-saycode`
 is optional the same way (`moai skill install --with moai-saycode`); inside Saycode without
 it, tell the person that one line plants it.
 
@@ -101,7 +112,8 @@ worker, and the message is the whole assignment.
   session of another repository. Inside Saycode, ask the person first whether to open new
   worker sessions (`moai-saycode`, "No idle worker left"). Otherwise, inside
   tmux, ask the person first whether to open new worker panes
-  (`moai-tmux`, "No idle worker left"); inside cmux, whether to open new worker tabs
+  (`moai-tmux`, "No idle worker left"); inside herdr, whether to open new worker panes
+  (`moai-herdr`, "No idle worker left"); inside cmux, whether to open new worker tabs
   (`moai-cmux`, "No idle worker left"). On a no, stop
 - **A worker that refused the work comes out of the candidates and is not sent to
   again.** Some sessions take work only from their own person
@@ -116,7 +128,10 @@ it waits on its person's answer, say — and one that asked its person something
 until it is answered. **Do not poll `ListAgents`** — the report comes to you. Inside tmux, an
 idle notice with no report is the moment to read that worker's pane once (`moai-tmux`, "When a
 worker stalls") and tell the person what it shows — inside cmux, its tab (`moai-cmux`, "When a
-worker stalls"). Inside Saycode, that moment is the wait ending with no report —
+worker stalls"), inside herdr, its pane (`moai-herdr`, "When a worker stalls"). Inside herdr that
+moment also comes without any idle notice: a worker at a permission prompt or a question has not
+ended its turn, so the background wait that skill starts after each send wakes you when the pane
+reads `blocked`. Inside Saycode, that moment is the wait ending with no report —
 `moai-saycode`, "Take the report" and "When a worker stalls".
 
 
