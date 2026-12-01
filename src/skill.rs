@@ -288,7 +288,11 @@ pub fn skills() -> Vec<Skill> {
         Skill { name: saycode, files: vec![("SKILL.md", crate::guide::saycode())], claude_only: true },
         // pstack 규칙의 진입 스킬(moai-usre.svc) — 글은 upstream 을 옮기지 않고 `<pstack>` 을 풀어 라우터를 가리키기만 한다.
         // Claude Code 에만 선다: 라우터가 `Agent` 의 `subagent_type`·`model`·`effort` 에 기대고 어댑터가 Claude Code 하나다.
-        Skill { name: ENTRY, files: vec![("SKILL.md", include_str!("pstack/entry.md").to_string())], claude_only: true },
+        Skill {
+            name: ENTRY,
+            files: vec![("SKILL.md", include_str!("pstack/entry.md").to_string())],
+            claude_only: true,
+        },
     ]
 }
 

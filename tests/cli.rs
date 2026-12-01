@@ -35618,7 +35618,10 @@ fn split_forge_is_read_per_key_with_its_own_source() {
         std::fs::write(&cfg, cfg_text).unwrap();
         let out = moai_with(s.path(), &cfg, &["split", "--json"]);
         assert!(out.status.success());
-        (serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap(), String::from_utf8_lossy(&out.stderr).into_owned())
+        (
+            serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
     };
     let human = |cfg_text: &str| {
         std::fs::write(&cfg, cfg_text).unwrap();
