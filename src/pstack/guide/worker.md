@@ -10,7 +10,7 @@ message is the whole bar, never call a tool that shows a person a question (choo
 you can undo and leave a `Decided alone:` note, whatever the `Person:` line says), and
 stop only for what cannot be undone. Where this file and upstream differ, upstream wins,
 except where the adapter's Divergences name moai's own rule: the landing flow in step 7 and
-the verifier's model and review issue in step 5. Then read
+the verifier's review issue in step 5. Then read
 `references/worker.md` beside this file: its rules hold unless a step below
 replaces them — "Stay in the root", the tracker you edit is the root's (4-1), tmux tests
 (4-2), files the work beside you holds (4-3), the model line (9-1), `Next:` (11) and
@@ -76,8 +76,8 @@ leave the unit and name it in the report.
    own subject form, and then a `Refs: <unit>` trailer carries it. Deliver in the order that proves
    it — the failing test first, then the fix; for a bug that is Bug fix 5, the failing
    repro commit before the fix commit. A playbook step that starts a subagent takes its
-   role from the adapter's Models table and the message's `Subagents:` line, and that
-   subagent's kickoff opens with upstream's first line too. The playbook's last step,
+   role's `model` and `effort` from `moai models --json`, as the adapter's Models section maps
+   the role, and that subagent's kickoff opens with upstream's first line too. The playbook's last step,
    Opening a PR, is step 7 here. With `Person: away` or a long run, keep the adapter's
    `Decision:` notes. The playbook's **Reply:** line is what your report's summary holds.
 4. Tick the boxes yourself, with evidence, one note each:
@@ -95,7 +95,7 @@ leave the unit and name it in the report.
        moai -C "<root>" add 'review — <unit>' -t review --parent <unit> -b '<angle>'
        moai -C "<root>" mv <review id> in_progress --from todo
 
-   Raise a fresh subagent on the `review` model at `review_grade` from `moai models --json`
+   Raise a fresh subagent on the `swarm-workers` role's `model` and `effort` from `moai models --json`
    with this kickoff, every slot filled. It is Shipping step 1's verifier: it runs the
    change the way a user would and writes no code — not a code review that fixes what it
    finds. `<parent sha>` is the commit the head's patch sits on,
@@ -121,7 +121,7 @@ leave the unit and name it in the report.
    step 10 says — and one line naming the model it ran on, `<model it ran>` being the name
    after `anthropic/` on its first line:
 
-       moai -C "<root>" note <review id> 'model: anthropic/<model it ran> (<grade> — pstack verifier)'
+       moai -C "<root>" note <review id> 'model: anthropic/<model it ran> (<effort> — pstack verifier)'
 
    Record the verdict on the unit with the head it covers and that head's patch id:
 

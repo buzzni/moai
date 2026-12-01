@@ -9,15 +9,26 @@ stands — reclaim, pick, raise, send, check — with these changes.
   path would not resolve there. Upstream is the procedure — `moai pstack show <name>`
   prints a playbook (`autopilot-stack`, `shipping`, `babysit`, `opening-a-pr`), and
   `moai pstack show docs/harness/moai.md` is the adapter that maps its words to moai.
-  Where this file and upstream differ, upstream wins, except where the adapter's Divergences name moai's own rule: the landing flow and the verifier's model and review issue below.
+  Where this file and upstream differ, upstream wins, except where the adapter's Divergences name moai's own rule: the landing flow and the verifier's review issue below.
 - **Read the forge.** `moai split --json` says `forge`: `local` or `github`. A missing
   value means `local`. It is the repository's choice, so never guess it from `gh`.
 - **The unit is a member issue, not an epic** — Autopilot-stack's PR, one per owner (Autopilot-full step 2). You
   send one worker per member. The epic is the program and closes with its last member.
-  Measure each member's role and model alone in 2-1; a member is not lifted by its
-  siblings. Take every model and level from `moai models --json`, not from the defaults
-  line in SKILL.md: under pstack a key the person left out takes pstack's own default,
-  marked `pstack` there.
+  Measure each member alone; a member is not lifted by its siblings.
+- **Models are pstack's roles.** Under pstack `moai models --json` gives pstack's roles, each
+  with a `model` and an `effort`, not 2-1's roles, and the defaults line in SKILL.md does not
+  stand. In 2-1 raise each worker on the role of the playbook its unit will run: `bug-fix`
+  for a bug, `perf-issue` for a performance problem, `hillclimb` for a metric to climb, else
+  `feature-refactoring`. A member that only touches the wiki or the CHANGELOG, and the
+  planner in 2-2, take `judgment-prose`. Raise one effort step, up to `xhigh`, for the hardest
+  or subtlest unit, as pstack does for the hardest work. A `Model: raise to complex` answer
+  gets a new worker on the same role one effort step up; at `xhigh` or above the effort
+  stays, so send it again only with a stronger `model` the person has written, else let the
+  worker carry on and say so. The message's `Subagents:` line
+  names `swarm-workers` for mechanical pieces and the verifier, `judgment-prose` for judgment
+  and prose, and the unit's own role for code. Send no Codex worker under pstack: its steps
+  have no pstack verifier and read `review_grade`, which pstack's table does not have. Send
+  that unit to a subagent or session worker.
 - **Unfold for pstack.** When you unfold a backlog (2-2), add two lines under `Writing:`
   in the unfolding brief — `Split: pstack` and `Read <split reference> and split by it.`,
   where `<split reference>` is the absolute path of the `moai` skill's

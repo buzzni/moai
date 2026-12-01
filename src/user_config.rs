@@ -62,24 +62,6 @@ pub const MODELS_DEFAULT: &[(&str, &str)] = &[
     ("effort_complex", "high"),
     ("effort_plan", "xhigh"),
 ];
-/// **분할 규칙이 `pstack` 이면 사람이 안 적은 키의 바탕은 upstream pstack 의 기본값이다**(2026-12-02 사용자 결정,
-/// `moai-8s7d`). `poteto-mode/SKILL.md` 의 "Defaults for every `Task` call" 이 코드·글·판단을 opus xhigh 로, 검증을
-/// opus high 로 둔다 — 판단은 한 칸 내리니 `review_grade` 가 `high` 다. `plan` 이 opus 인 것은 Fable 을 사람이 이름 댈
-/// 때만 쓰는 예외 때문이다. `docs`(글)와 `bulk`(`swarm workers`, 기계적 고침)도 upstream 대로 opus 다 — 목표는 원본을
-/// 충실히 따르는 것이다(같은 날 사람의 말). 이 표에 없는 `codex`·`review_raise` 는 upstream 에 짝이 없어
-/// [`MODELS_DEFAULT`] 그대로다. 저장소의 표와 사람의 설정은 이 위에 선다([`Models::under_pstack`]).
-pub const MODELS_PSTACK: &[(&str, &str)] = &[
-    ("plan", "opus"),
-    ("develop", "opus"),
-    ("complex", "opus"),
-    ("review", "opus"),
-    ("docs", "opus"),
-    ("bulk", "opus"),
-    ("review_grade", "high"),
-    ("effort", "xhigh"),
-    ("effort_complex", "xhigh"),
-    ("effort_plan", "xhigh"),
-];
 pub const MODELS: &str = "models";
 pub const MODEL_LEVELS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 /// `review_raise` 의 낱말 — 에픽 끝 리뷰를 한 칸 올릴지(moai-p9dh.lyc). 기본은 첫째다.
@@ -93,10 +75,6 @@ pub struct Models {
     pub written: Vec<String>,
     /// 값이 **저장소의 표**에서 온 키 — 사용자 설정이 덮은 키는 안 든다(moai-w25x.jud). 늘 싣는다.
     pub repo: Vec<String>,
-    /// 값이 [`MODELS_PSTACK`] 에서 온 키 — 분할 규칙이 `pstack` 일 때만 찬다(`moai-8s7d`). **비면 `--json` 에 안
-    /// 선다** — pstack 이 아닌 사람의 출력이 바이트째 그대로여야 한다.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub pstack: Vec<String>,
 }
 
 impl Default for Models {
@@ -105,25 +83,11 @@ impl Default for Models {
             values: MODELS_DEFAULT.iter().map(|&(key, value)| (key, value.to_string())).collect(),
             written: Vec::new(),
             repo: Vec::new(),
-            pstack: Vec::new(),
         }
     }
 }
 
 impl Models {
-    /// 분할 규칙이 `pstack` 일 때의 표 — 사람도 저장소도 안 댄 키를 [`MODELS_PSTACK`] 으로 바꾼다(`moai-8s7d`). 차례는
-    /// moai 기본 < pstack 기본 < 저장소의 표 < 사람의 설정이다. 틀린 값은 `written`·`repo` 에 안 드니 pstack 기본에 선다.
-    pub fn under_pstack(mut self) -> Self {
-        for &(key, value) in MODELS_PSTACK {
-            if self.written.iter().any(|k| k == key) || self.repo.iter().any(|k| k == key) {
-                continue;
-            }
-            self.values.insert(key, value.to_string());
-            self.pstack.push(key.to_string());
-        }
-        self
-    }
-
     /// 키 하나를 얹는다 — **사용자 설정과 저장소의 표가 같은 자로 잰다.** 등급·effort 는 닫힌 낱말이고 모델 이름은
     /// moai 가 모른다. `word` 는 글로 읽힌 값(아니면 `None`), `shown` 은 탈을 댈 때 쓸 적힌 그대로다. 받으면 그 키를 낸다.
     pub fn put(
@@ -183,6 +147,143 @@ pub enum ModelsTrouble {
     UnknownKey { key: String },
     // 저장소의 `.moai/config.toml` 에서만 — 아는 키의 값이 큰따옴표 글이 아니다(그 줄의 번호와 적힌 그대로).
     NotQuoted { key: String, raw: String, line: usize },
+}
+
+/// **pstack 전용 모델 표 `[pstack.models]`**(2026-12-02 사용자 결정, `moai-x3nq`). 키는 upstream pstack 이
+/// `setup-pstack` 으로 쓰는 규칙 파일의 역할이고(쉼표·띄어쓰기만 `-` 로), 값은 `"<model>"` 이나 `"<model> | <effort>"`
+/// 다 — upstream 의 한 줄이 모델과 effort 를 함께 쥐는 꼴이다. 분할 규칙이 `pstack` 일 때만 읽히고, 그때 `[models]`
+/// 는 `codex` 말고는 안 읽힌다 — `[models]` 는 모든 저장소가 읽어, pstack 을 위해 낮춘 값이 기본 규칙 저장소까지 바꿨다
+/// (리뷰 `moai-8s7d.hau` 2번). 기본값은 upstream 의 것이다(`poteto-mode/SKILL.md` "Defaults for every `Task` call"):
+/// 코드·글·판단은 opus xhigh, 기계적 고침과 검증(`swarm workers`)은 opus high. 모델 목록을 쓰는 패널 역할(arena·
+/// interrogate)은 넣지 않았다 — moai 는 gemini 를 띄울 수 없어 반쪽이 된다. 차례는 이 표 < 저장소의 표 < 사람의 표다.
+pub const PSTACK_MODELS: &str = "pstack.models";
+pub const PSTACK_ROLES: &[(&str, &str, &str)] = &[
+    ("feature-refactoring", "opus", "xhigh"),
+    ("bug-fix", "opus", "xhigh"),
+    ("perf-issue", "opus", "xhigh"),
+    ("hillclimb", "opus", "xhigh"),
+    ("judgment-prose", "opus", "xhigh"),
+    ("swarm-workers", "opus", "high"),
+];
+
+/// pstack 역할 하나의 모델과 effort.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct PstackRole {
+    pub model: String,
+    pub effort: String,
+}
+
+/// 쌓은 `[pstack.models]` — `written` 은 사람의 표가, `repo` 는 저장소의 표가 댄 역할이다([`Models`] 와 같은 뜻).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PstackModels {
+    pub roles: BTreeMap<&'static str, PstackRole>,
+    pub written: Vec<String>,
+    pub repo: Vec<String>,
+}
+
+impl Default for PstackModels {
+    fn default() -> Self {
+        Self {
+            roles: PSTACK_ROLES
+                .iter()
+                .map(|&(key, model, effort)| (key, PstackRole { model: model.into(), effort: effort.into() }))
+                .collect(),
+            written: Vec::new(),
+            repo: Vec::new(),
+        }
+    }
+}
+
+/// `[pstack.models]` 의 탈 — [`ModelsTrouble`] 처럼 자료다. 역할 하나가 틀리면 그 역할만 아래 층에 선다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PstackTrouble {
+    NotATable {
+        found: String,
+    },
+    NotAWord {
+        key: String,
+        found: String,
+    },
+    /// 모델이 비었거나 `|` 가 둘 이상이다 — 적힌 그대로.
+    NotARole {
+        key: String,
+        raw: String,
+    },
+    NotAnEffort {
+        key: String,
+        raw: String,
+    },
+    UnknownKey {
+        key: String,
+    },
+    /// 저장소의 `.moai/config.toml` 에서만 — 값이 큰따옴표 글이 아니다.
+    NotQuoted {
+        key: String,
+        raw: String,
+        line: usize,
+    },
+}
+
+impl PstackModels {
+    /// 역할 하나를 얹는다. **값 전체를 받거나 전체를 버린다** — effort 만 틀린 값의 모델을 살리면 사람이 적은 줄의
+    /// 반쪽만 먹어, 왜 그 effort 가 아닌지를 파일만 보고는 못 찾는다. 모델만 적으면 effort 는 그 역할의 pstack 기본이다.
+    pub fn put(
+        &mut self,
+        key: &str,
+        word: Option<&str>,
+        shown: impl FnOnce() -> String,
+    ) -> Result<&'static str, PstackTrouble> {
+        let Some(&(key, _, effort)) = PSTACK_ROLES.iter().find(|&&(known, _, _)| known == key) else {
+            return Err(PstackTrouble::UnknownKey { key: key.to_string() });
+        };
+        let Some(word) = word else {
+            return Err(PstackTrouble::NotAWord { key: key.into(), found: shown() });
+        };
+        let mut parts = word.split('|').map(str::trim);
+        let model = parts.next().unwrap_or_default();
+        let level = parts.next();
+        // 빈칸 든 모델은 upstream 의 `opus high` 꼴을 옮긴 것이다 — 모델 이름으로 받으면 `Agent` 가 거절하고 일꾼은 말없이
+        // 세션 모델로 돈다(리뷰 moai-x3nq.uq1 1번).
+        if model.is_empty() || model.contains(char::is_whitespace) || level == Some("") || parts.next().is_some() {
+            return Err(PstackTrouble::NotARole { key: key.into(), raw: word.into() });
+        }
+        if let Some(level) = level
+            && !MODEL_LEVELS.contains(&level)
+        {
+            return Err(PstackTrouble::NotAnEffort { key: key.into(), raw: level.into() });
+        }
+        self.roles.insert(key, PstackRole { model: model.into(), effort: level.unwrap_or(effort).into() });
+        Ok(key)
+    }
+
+    /// 저장소의 `[pstack.models]` 를 밑에 깐 표 — [`Models::with_repo`] 와 같은 자다. 사람이 적은 역할이 이긴다.
+    pub fn with_repo(&self, repo: &[crate::config::ModelEntry]) -> (PstackModels, Vec<PstackTrouble>) {
+        let mut out = PstackModels::default();
+        let mut problems = Vec::new();
+        for entry in repo {
+            if entry.word().is_none() && PSTACK_ROLES.iter().any(|(key, _, _)| *key == entry.key) {
+                problems.push(PstackTrouble::NotQuoted {
+                    key: entry.key.clone(),
+                    raw: entry.raw.clone(),
+                    line: entry.line,
+                });
+                continue;
+            }
+            match out.put(&entry.key, entry.word(), || entry.raw.clone()) {
+                Ok(key) if !out.repo.iter().any(|k| k == key) => out.repo.push(key.into()),
+                Ok(_) => {}
+                Err(why) => problems.push(why),
+            }
+        }
+        for key in &self.written {
+            if let Some((&k, v)) = self.roles.get_key_value(key.as_str()) {
+                out.roles.insert(k, v.clone());
+            }
+        }
+        out.repo.retain(|k| !self.written.contains(k));
+        out.written = self.written.clone();
+        (out, problems)
+    }
 }
 
 pub const WRITING: &str = "writing";
@@ -593,6 +694,9 @@ pub struct Registry {
     /// 한 파싱에서 읽은 역할별 모델과 까닭. 쓰는 길은 없다(moai-9tqo.3la).
     pub models: Models,
     pub models_problems: Vec<ModelsTrouble>,
+    /// `[pstack.models]`(`moai-x3nq`). 분할 규칙이 `pstack` 일 때만 쓰이고, 탈도 그때 `moai models` 만 낸다.
+    pub pstack_models: PstackModels,
+    pub pstack_models_problems: Vec<PstackTrouble>,
     pub writing: Writing,
     pub writing_problems: Vec<WritingTrouble>,
     pub split: Split,
@@ -941,6 +1045,9 @@ pub fn read(path: Option<&Path>) -> Registry {
             let (models, problems) = doc.models();
             reg.models = models;
             reg.models_problems = problems;
+            let (pstack_models, problems) = doc.pstack_models();
+            reg.pstack_models = pstack_models;
+            reg.pstack_models_problems = problems;
             let (writing, problems) = doc.writing();
             reg.writing = writing;
             reg.writing_problems = problems;
@@ -1533,6 +1640,31 @@ impl Doc {
             let shown = || if level { item.to_string().trim().to_string() } else { item.type_name().to_string() };
             match models.put(key, item.as_str(), shown) {
                 Ok(key) => models.written.push(key.to_string()),
+                Err(why) => problems.push(why),
+            }
+        }
+        (models, problems)
+    }
+
+    /// `[pstack.models]` — [`Doc::models`] 와 같은 자로 관대하게 읽는다. `[pstack]` 의 다른 키는 모른 척한다 — 그 표는
+    /// 앞으로 pstack 의 다른 설정이 들 자리다.
+    pub fn pstack_models(&self) -> (PstackModels, Vec<PstackTrouble>) {
+        let mut models = PstackModels::default();
+        let mut problems = Vec::new();
+        let Some(pstack) = self.doc.get("pstack") else { return (models, problems) };
+        let Some(item) = pstack.as_table_like().and_then(|p| p.get(MODELS)) else {
+            if pstack.as_table_like().is_none() {
+                problems.push(PstackTrouble::NotATable { found: pstack.type_name().to_string() });
+            }
+            return (models, problems);
+        };
+        let Some(table) = item.as_table_like() else {
+            problems.push(PstackTrouble::NotATable { found: item.type_name().to_string() });
+            return (models, problems);
+        };
+        for (key, item) in table.iter() {
+            match models.put(key, item.as_str(), || item.type_name().to_string()) {
+                Ok(key) => models.written.push(key.into()),
                 Err(why) => problems.push(why),
             }
         }

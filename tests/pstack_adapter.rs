@@ -1098,7 +1098,7 @@ fn the_steps_split_md_cites_are_in_the_playbook() {
 #[test]
 fn a_role_found_only_outside_the_first_cell_does_not_count() {
     // 역할 이름이 오른쪽 칸에만 나와도 줄이 선 것이 아니다 — 첫 칸을 견준다(moai-4jxv).
-    let tree = Tree::load().with(MOAI, |t| t.replace("| `bug-fix` | The same as", "| `bugs` | The same as `bug-fix`:"));
+    let tree = Tree::load().with(MOAI, |t| t.replace("| `bug-fix` | Role `bug-fix`.", "| `bugs` | Role `bug-fix`."));
     let problems = drift(&tree);
     assert!(says(&problems, &["`bug-fix`", "## Models"]), "{problems:?}");
 }
