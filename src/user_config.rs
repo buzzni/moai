@@ -242,7 +242,9 @@ impl PstackModels {
         let mut parts = word.split('|').map(str::trim);
         let model = parts.next().unwrap_or_default();
         let level = parts.next();
-        if model.is_empty() || level == Some("") || parts.next().is_some() {
+        // 빈칸 든 모델은 upstream 의 `opus high` 꼴을 옮긴 것이다 — 모델 이름으로 받으면 `Agent` 가 거절하고 일꾼은 말없이
+        // 세션 모델로 돈다(리뷰 moai-x3nq.uq1 1번).
+        if model.is_empty() || model.contains(char::is_whitespace) || level == Some("") || parts.next().is_some() {
             return Err(PstackTrouble::NotARole { key: key.into(), raw: word.into() });
         }
         if let Some(level) = level
@@ -1649,7 +1651,11 @@ impl Doc {
     pub fn pstack_models(&self) -> (PstackModels, Vec<PstackTrouble>) {
         let mut models = PstackModels::default();
         let mut problems = Vec::new();
-        let Some(item) = self.doc.get("pstack").and_then(|p| p.as_table_like()).and_then(|p| p.get(MODELS)) else {
+        let Some(pstack) = self.doc.get("pstack") else { return (models, problems) };
+        let Some(item) = pstack.as_table_like().and_then(|p| p.get(MODELS)) else {
+            if pstack.as_table_like().is_none() {
+                problems.push(PstackTrouble::NotATable { found: pstack.type_name().to_string() });
+            }
             return (models, problems);
         };
         let Some(table) = item.as_table_like() else {

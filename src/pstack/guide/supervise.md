@@ -22,9 +22,13 @@ stands — reclaim, pick, raise, send, check — with these changes.
   `feature-refactoring`. A member that only touches the wiki or the CHANGELOG, and the
   planner in 2-2, take `judgment-prose`. Raise one effort step, up to `xhigh`, for the hardest
   or subtlest unit, as pstack does for the hardest work. A `Model: raise to complex` answer
-  gets a new worker on the same role one effort step up. The message's `Subagents:` line
+  gets a new worker on the same role one effort step up; at `xhigh` or above the effort
+  stays, so send it again only with a stronger `model` the person has written, else let the
+  worker carry on and say so. The message's `Subagents:` line
   names `swarm-workers` for mechanical pieces and the verifier, `judgment-prose` for judgment
-  and prose, and the unit's own role for code. The Codex worker's role is `codex`.
+  and prose, and the unit's own role for code. Send no Codex worker under pstack: its steps
+  have no pstack verifier and read `review_grade`, which pstack's table does not have. Send
+  that unit to a subagent or session worker.
 - **Unfold for pstack.** When you unfold a backlog (2-2), add two lines under `Writing:`
   in the unfolding brief — `Split: pstack` and `Read <split reference> and split by it.`,
   where `<split reference>` is the absolute path of the `moai` skill's

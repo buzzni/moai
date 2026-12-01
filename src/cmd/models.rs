@@ -15,7 +15,8 @@ pub fn run(ctx: &Ctx) -> R<Vec<String>> {
     // **조각마다 잇는다**(moai-lag7.951) — `.moai/config.toml` 을 통째로 이으면 Windows 에서 가름선이 섞인 철자가 선다.
     let repo_file = repo.as_ref().map(|r| r.dir().join("config.toml"));
     let repo_path = repo_file.as_deref().filter(|_| !models.repo.is_empty());
-    // 파일 자체의 탈과 키의 탈은 따로 든다. 성한 키는 살리고 종료 0으로 알린다.
+    // 파일 자체의 탈과 키의 탈은 따로 든다. 성한 키는 살리고 종료 0으로 알린다. pstack 에서도 `[models]` 의 탈은 다 낸다 —
+    // 같은 사용자 설정을 기본 규칙 저장소가 읽으니, 여기서 안 알리면 거기서 먹지 않는 까닭을 못 찾는다(리뷰 moai-x3nq.uq1 6번).
     for line in crate::view::settings_problems(reg, lang).into_iter().chain(crate::view::models_problems(reg, lang)) {
         super::tell(&line);
     }
